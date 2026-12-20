@@ -87,8 +87,7 @@ func (roomMgrManager *GomokuRoomMgrManager) HandleRoomMgrRemoveRoute(
 // 功能：停服时关闭路由管理单例 Actor
 func (roomMgrManager *GomokuRoomMgrManager) HandleRoomMgrShutdown(
 	roomMgrActor *roommgractor.GomokuRoomMgrActor,
-	_ *rpcpb.CenterActorShutdownAsk,
-) (*rpcpb.ActorAnswer, error) {
+) (*rpcpb.CenterActorShutdownAnswer, error) {
 	roomMgrActor.Close()
-	return &rpcpb.ActorAnswer{}, nil
+	return &rpcpb.CenterActorShutdownAnswer{}, nil
 }

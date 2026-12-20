@@ -63,6 +63,11 @@ func (sessionService *SessionService) SetOnSessionClosed(callback func(sessionID
 	sessionService.sessionManager.SetOnSessionClosed(callback)
 }
 
+// 功能：设置非 Session 归属客户端消息的转发回调（由 GameStart 注入 AccountService）
+func (sessionService *SessionService) SetOnAccountClientMsg(callback func(account string, sessionID int64, msgID int32, seq int32, body []byte)) {
+	sessionService.sessionManager.SetOnAccountClientMsg(callback)
+}
+
 // 功能：握手成功后通过 PostProto 创建 SessionActor（initialState 透传底层连接写句柄）
 func (sessionService *SessionService) NotifySessionConnected(wsConn *network.WSConnection) {
 	initialState := &sessionactor.SessionActorState{
@@ -148,41 +153,41 @@ func (sessionService *SessionService) NotifySessionDisconnected(sessionID int64,
 }
 
 // 功能：Actor 邮箱内同步处理握手建连
-func (sessionService *SessionService) HandleSessionConnected(_ context.Context, sessionActor *sessionactor.SessionActor, ask *rpcpb.SessionConnectedAsk) (*rpcpb.ActorAnswer, error) {
+func (sessionService *SessionService) HandleSessionConnected(sessionActor *sessionactor.SessionActor, ask *rpcpb.SessionConnectedAsk) (*rpcpb.SessionConnectedAnswer, error) {
 	return sessionService.sessionManager.HandleSessionConnected(sessionActor, ask)
 }
 
 // 功能：Actor 邮箱内同步路由客户端上行消息
-func (sessionService *SessionService) HandleSessionClientMsg(_ context.Context, sessionActor *sessionactor.SessionActor, ask *rpcpb.SessionClientMsgAsk) (*rpcpb.ActorAnswer, error) {
+func (sessionService *SessionService) HandleSessionClientMsg(sessionActor *sessionactor.SessionActor, ask *rpcpb.SessionClientMsgAsk) (*rpcpb.SessionClientMsgAnswer, error) {
 	return sessionService.sessionManager.HandleSessionClientMsg(sessionActor, ask)
 }
 
 // 功能：在 SessionActor 邮箱内处理客户端心跳请求
-func (sessionService *SessionService) HandleHeartBeat(sessionActor *sessionactor.SessionActor, request *clientpb.HeartReq) {
-	sessionService.sessionManager.HandleHeartBeat(sessionActor, request)
+func (sessionService *SessionService) HandleHeartBeat(sessionActor *sessionactor.SessionActor) {
+	sessionService.sessionManager.HandleHeartBeat(sessionActor)
 }
 
 // 功能：Actor 邮箱内同步发送下行消息
-func (sessionService *SessionService) HandleSessionSendMsg(_ context.Context, sessionActor *sessionactor.SessionActor, ask *rpcpb.SessionSendMsgAsk) (*rpcpb.ActorAnswer, error) {
+func (sessionService *SessionService) HandleSessionSendMsg(sessionActor *sessionactor.SessionActor, ask *rpcpb.SessionSendMsgAsk) (*rpcpb.SessionSendMsgAnswer, error) {
 	return sessionService.sessionManager.HandleSessionSendMsg(sessionActor, ask)
 }
 
 // 功能：Actor 邮箱内同步绑定账号角色
-func (sessionService *SessionService) HandleSessionBindAccount(_ context.Context, sessionActor *sessionactor.SessionActor, ask *rpcpb.SessionBindAccountAsk) (*rpcpb.ActorAnswer, error) {
+func (sessionService *SessionService) HandleSessionBindAccount(sessionActor *sessionactor.SessionActor, ask *rpcpb.SessionBindAccountAsk) (*rpcpb.SessionBindAccountAnswer, error) {
 	return sessionService.sessionManager.HandleSessionBindAccount(sessionActor, ask)
 }
 
 // 功能：Actor 邮箱内同步踢出并关闭连接
-func (sessionService *SessionService) HandleSessionKickClose(_ context.Context, sessionActor *sessionactor.SessionActor, ask *rpcpb.SessionKickCloseAsk) (*rpcpb.ActorAnswer, error) {
+func (sessionService *SessionService) HandleSessionKickClose(sessionActor *sessionactor.SessionActor, ask *rpcpb.SessionKickCloseAsk) (*rpcpb.SessionKickCloseAnswer, error) {
 	return sessionService.sessionManager.HandleSessionKickClose(sessionActor, ask)
 }
 
 // 功能：Actor 邮箱内同步处理断连
-func (sessionService *SessionService) HandleSessionDisconnected(_ context.Context, sessionActor *sessionactor.SessionActor, ask *rpcpb.SessionDisconnectedAsk) (*rpcpb.ActorAnswer, error) {
+func (sessionService *SessionService) HandleSessionDisconnected(sessionActor *sessionactor.SessionActor, ask *rpcpb.SessionDisconnectedAsk) (*rpcpb.SessionDisconnectedAnswer, error) {
 	return sessionService.sessionManager.HandleSessionDisconnected(sessionActor, ask)
 }
 
 // 功能：Actor 邮箱内同步处理停服关闭
-func (sessionService *SessionService) HandleSessionShutdown(_ context.Context, sessionActor *sessionactor.SessionActor, ask *rpcpb.SessionShutdownAsk) (*rpcpb.ActorAnswer, error) {
-	return sessionService.sessionManager.HandleSessionShutdown(sessionActor, ask)
+func (sessionService *SessionService) HandleSessionShutdown(sessionActor *sessionactor.SessionActor) (*rpcpb.SessionShutdownAnswer, error) {
+	return sessionService.sessionManager.HandleSessionShutdown(sessionActor)
 }

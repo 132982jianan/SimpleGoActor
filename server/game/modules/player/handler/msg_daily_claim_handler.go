@@ -13,6 +13,6 @@ func init() {
 }
 
 // 功能：（Client -> PlayerActor）处理上海时区每日领豆请求
-func handleDailyClaimReq(playerActor *playeractor.PlayerActor, request *clientpb.DailyClaimReq) {
-	singleton.Get[*player.PlayerService]().HandleDailyClaim(playerActor, request)
+func handleDailyClaimReq(playerActor *playeractor.PlayerActor, _ *clientpb.DailyClaimReq) {
+	singleton.Get[*player.PlayerService]().HandleDailyClaim(playerActor)
 }

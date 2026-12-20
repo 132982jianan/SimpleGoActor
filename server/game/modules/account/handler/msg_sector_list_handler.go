@@ -13,6 +13,6 @@ func init() {
 }
 
 // 功能：（Client -> AccountActor）处理固定 1 服区服列表请求
-func handleSectorListReq(accountActor *accountactor.AccountActor, request *clientpb.SectorListReq) {
-	singleton.Get[*account.AccountService]().HandleSectorList(accountActor, request)
+func handleSectorListReq(accountActor *accountactor.AccountActor, _ *clientpb.SectorListReq) {
+	singleton.Get[*account.AccountService]().HandleSectorList(accountActor)
 }

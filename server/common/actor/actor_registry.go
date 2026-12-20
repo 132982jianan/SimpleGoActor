@@ -30,6 +30,10 @@ func validateProtoNaming(askType reflect.Type, answerType reflect.Type) {
 	if !strings.HasSuffix(answerName, "Answer") {
 		panic(fmt.Sprintf("actor answer message %q must end with 'Answer'", answerName))
 	}
+	expectedAnswerName := strings.TrimSuffix(askName, "Ask") + "Answer"
+	if answerName != expectedAnswerName {
+		panic(fmt.Sprintf("actor message pair mismatch: ask %q must pair with %q, got %q", askName, expectedAnswerName, answerName))
+	}
 }
 
 func protoStructName(messageType reflect.Type) string {
@@ -56,52 +60,96 @@ func defaultStateFactory[State any]() func() State {
 	}
 }
 
+// RegistryBuilder 绑定单一 ActorID / State 的消息注册构建器（与 Kotlin serve<ActorId, ActorState> 对齐）
+type RegistryBuilder[ID ActorID, State any] struct {
+	actorManager *ActorManager
+}
+
+// Serve 为指定 ActorID / State 创建类型化消息注册构建器并初始化对应 ActorGroup
+func Serve[ID ActorID, State any](actorManager *ActorManager) *RegistryBuilder[ID, State] {
+	if actorManager == nil {
+		panic("actor manager cannot be nil")
+	}
+	idType := reflect.TypeOf((*ID)(nil)).Elem()
+	actorManager.ensureGroup(idType, func() actorGroupRuntime {
+		return NewActorGroup[ID, State](defaultStateFactory[State]())
+	})
+	return &RegistryBuilder[ID, State]{actorManager: actorManager}
+}
+
+// ProtoHandler Actor 消息处理器约束：同时支持带 Ask 参数或无 Ask 参数（空通知类 Ask）的业务方法，
+// 让所有 actorhandler 注册语句保持完全一致的单行写法，同时避免在业务层暴露无用的空 Ask 参数。
+type ProtoHandler[ID ActorID, State any, Ask proto.Message, Answer proto.Message] interface {
+	func(*Actor[ID, State], Ask) (Answer, error) | func(*Actor[ID, State]) (Answer, error)
+}
+
+func adaptProtoHandler[ID ActorID, State any, Ask proto.Message, Answer proto.Message, H ProtoHandler[ID, State, Ask, Answer]](
+	handler H,
+) func(targetActor *Actor[ID, State], ask Ask, spawning bool) (Answer, error) {
+	switch typedHandler := any(handler).(type) {
+	case func(*Actor[ID, State], Ask) (Answer, error):
+		if typedHandler == nil {
+			panic("actor handler cannot be nil")
+		}
+		return func(targetActor *Actor[ID, State], ask Ask, _ bool) (Answer, error) {
+			return typedHandler(targetActor, ask)
+		}
+	case func(*Actor[ID, State]) (Answer, error):
+		if typedHandler == nil {
+			panic("actor handler cannot be nil")
+		}
+		return func(targetActor *Actor[ID, State], _ Ask, _ bool) (Answer, error) {
+			return typedHandler(targetActor)
+		}
+	default:
+		panic("unsupported actor handler signature")
+	}
+}
+
 // ProtoSpawn 注册仅在 Actor 不存在时触发创建与初始化的消息处理器（spawn=true, request=false）
-func ProtoSpawn[ID ActorID, State any, Ask proto.Message, Answer proto.Message](
-	actorManager *ActorManager,
-	handler func(ctx context.Context, targetActor *Actor[ID, State], ask Ask) (Answer, error),
+// 显式在类型参数首位声明 [Ask, Answer]，确保在 xxx_actor_handler.go 一眼看清入站与回包协议；
+// 需要超时上下文的处理器可直接通过 targetActor.Context() 获取，无需在业务层透传冗余 context 参数。
+func ProtoSpawn[Ask proto.Message, Answer proto.Message, ID ActorID, State any, H ProtoHandler[ID, State, Ask, Answer]](
+	builder *RegistryBuilder[ID, State],
+	handler H,
 ) {
-	registerProtoHandler[ID, State, Ask, Answer](
-		actorManager,
-		true,
-		false,
-		func(ctx context.Context, targetActor *Actor[ID, State], ask Ask, _ bool) (Answer, error) {
-			return handler(ctx, targetActor, ask)
-		},
-	)
+	registerProtoHandler[ID, State, Ask, Answer](builder, true, false, adaptProtoHandler[ID, State, Ask, Answer](handler))
 }
 
 // ProtoRequest 注册仅投递给已存在 Actor 的消息处理器（spawn=false, request=true）
-func ProtoRequest[ID ActorID, State any, Ask proto.Message, Answer proto.Message](
-	actorManager *ActorManager,
-	handler func(ctx context.Context, targetActor *Actor[ID, State], ask Ask) (Answer, error),
+// 显式在类型参数首位声明 [Ask, Answer]，确保在 xxx_actor_handler.go 一眼看清入站与回包协议。
+func ProtoRequest[Ask proto.Message, Answer proto.Message, ID ActorID, State any, H ProtoHandler[ID, State, Ask, Answer]](
+	builder *RegistryBuilder[ID, State],
+	handler H,
 ) {
-	registerProtoHandler[ID, State, Ask, Answer](
-		actorManager,
-		false,
-		true,
-		func(ctx context.Context, targetActor *Actor[ID, State], ask Ask, _ bool) (Answer, error) {
-			return handler(ctx, targetActor, ask)
-		},
-	)
+	registerProtoHandler[ID, State, Ask, Answer](builder, false, true, adaptProtoHandler[ID, State, Ask, Answer](handler))
 }
 
 // ProtoRequestSpawn 注册自动创建或直接投递的消息处理器（spawn=true, request=true）
-func ProtoRequestSpawn[ID ActorID, State any, Ask proto.Message, Answer proto.Message](
-	actorManager *ActorManager,
-	handler func(ctx context.Context, targetActor *Actor[ID, State], ask Ask, spawning bool) (Answer, error),
+// 显式在类型参数首位声明 [Ask, Answer]，无需关注 spawning 标记时使用本方法。
+func ProtoRequestSpawn[Ask proto.Message, Answer proto.Message, ID ActorID, State any, H ProtoHandler[ID, State, Ask, Answer]](
+	builder *RegistryBuilder[ID, State],
+	handler H,
 ) {
-	registerProtoHandler[ID, State, Ask, Answer](actorManager, true, true, handler)
+	registerProtoHandler[ID, State, Ask, Answer](builder, true, true, adaptProtoHandler[ID, State, Ask, Answer](handler))
+}
+
+// ProtoRequestSpawnWithFlag 注册自动创建或直接投递且需要区分首次创建（spawning）的消息处理器
+func ProtoRequestSpawnWithFlag[Ask proto.Message, Answer proto.Message, ID ActorID, State any](
+	builder *RegistryBuilder[ID, State],
+	handler func(targetActor *Actor[ID, State], ask Ask, spawning bool) (Answer, error),
+) {
+	registerProtoHandler[ID, State, Ask, Answer](builder, true, true, handler)
 }
 
 func registerProtoHandler[ID ActorID, State any, Ask proto.Message, Answer proto.Message](
-	actorManager *ActorManager,
+	builder *RegistryBuilder[ID, State],
 	allowSpawn bool,
 	allowRequest bool,
-	handler func(ctx context.Context, targetActor *Actor[ID, State], ask Ask, spawning bool) (Answer, error),
+	handler func(targetActor *Actor[ID, State], ask Ask, spawning bool) (Answer, error),
 ) {
-	if actorManager == nil {
-		panic("actor manager cannot be nil")
+	if builder == nil || builder.actorManager == nil {
+		panic("actor registry builder cannot be nil")
 	}
 	if handler == nil {
 		panic("actor handler cannot be nil")
@@ -113,7 +161,7 @@ func registerProtoHandler[ID ActorID, State any, Ask proto.Message, Answer proto
 
 	validateProtoNaming(askType, answerType)
 
-	actorManager.ensureGroup(idType, func() actorGroupRuntime {
+	builder.actorManager.ensureGroup(idType, func() actorGroupRuntime {
 		return NewActorGroup[ID, State](defaultStateFactory[State]())
 	})
 
@@ -121,14 +169,14 @@ func registerProtoHandler[ID ActorID, State any, Ask proto.Message, Answer proto
 		allowSpawn:   allowSpawn,
 		allowRequest: allowRequest,
 		answerType:   answerType,
-		invoke: func(ctx context.Context, actorAny any, askMessage proto.Message, spawning bool) (proto.Message, error) {
+		invoke: func(_ context.Context, actorAny any, askMessage proto.Message, spawning bool) (proto.Message, error) {
 			typedActor := actorAny.(*Actor[ID, State])
 			typedAsk := askMessage.(Ask)
-			return handler(ctx, typedActor, typedAsk, spawning)
+			return handler(typedActor, typedAsk, spawning)
 		},
 	}
 
-	actorManager.registerDescriptor(handlerKey{
+	builder.actorManager.registerDescriptor(handlerKey{
 		actorIDType: idType,
 		askType:     askType,
 	}, descriptor)

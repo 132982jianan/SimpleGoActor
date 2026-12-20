@@ -11,6 +11,7 @@ import (
 	"simplegoactor/server/common/proto/rpcpb"
 	"simplegoactor/server/common/rpc"
 	accountactor "simplegoactor/server/game/modules/account/actor"
+	"simplegoactor/server/game/modules/network"
 	"simplegoactor/server/game/modules/player"
 	"simplegoactor/server/game/modules/session"
 )
@@ -22,6 +23,7 @@ type AccountManager struct {
 	selfGameNodeID   int32
 	selfStartInstant int64
 	gomokuConfig     config.GomokuConfig
+	dispatcher       *network.ClientMsgDispatcher
 	accountRepo      *db.AccountRepository
 	playerRepo       *db.PlayerRepository
 	idService        *db.IDService
@@ -34,6 +36,7 @@ func NewAccountManager(
 	selfGameNodeID int32,
 	selfStartInstant int64,
 	gomokuConfig config.GomokuConfig,
+	dispatcher *network.ClientMsgDispatcher,
 	accountRepo *db.AccountRepository,
 	playerRepo *db.PlayerRepository,
 	idService *db.IDService,
@@ -44,6 +47,7 @@ func NewAccountManager(
 		selfGameNodeID:   selfGameNodeID,
 		selfStartInstant: selfStartInstant,
 		gomokuConfig:     gomokuConfig,
+		dispatcher:       dispatcher,
 		accountRepo:      accountRepo,
 		playerRepo:       playerRepo,
 		idService:        idService,
@@ -54,10 +58,10 @@ func NewAccountManager(
 
 // 功能：在新建 AccountActor 邮箱内执行 MongoDB db_account 原子占位，冲突时触发跨服互踢或清理失联过期占位
 func (accountManager *AccountManager) HandleAccountLogin(
-	ctx context.Context,
 	accountActor *accountactor.AccountActor,
 	ask *rpcpb.AccountLoginAsk,
 ) (*rpcpb.AccountLoginAnswer, error) {
+	ctx := accountActor.Context()
 	accountName := ask.GetAccount()
 	sessionID := ask.GetSessionId()
 	nowMillis := time.Now().UnixMilli()
@@ -113,11 +117,38 @@ func (accountManager *AccountManager) HandleAccountLogin(
 	return &rpcpb.AccountLoginAnswer{Code: clientpb.ErrorCode_ERROR_CODE_OK}, nil
 }
 
-// 功能：在 AccountActor 邮箱内处理固定 1 服区服列表请求
-func (accountManager *AccountManager) HandleSectorList(
+// 功能：在 AccountActor 邮箱内分发客户端上行请求（归属 AccountActor 的请求本层执行，其余校验已登录后转发至 PlayerActor）
+func (accountManager *AccountManager) HandleAccountClientMsg(
 	accountActor *accountactor.AccountActor,
-	_ *clientpb.SectorListReq,
-) {
+	ask *rpcpb.AccountClientMsgAsk,
+) (*rpcpb.AccountClientMsgAnswer, error) {
+	if ask.GetSessionId() != accountActor.State.SessionID {
+		return &rpcpb.AccountClientMsgAnswer{}, nil
+	}
+	msgID := clientpb.MsgId(ask.GetMsgId())
+	if network.Dispatch(accountManager.dispatcher, accountActor, msgID, ask.GetBody()) {
+		return &rpcpb.AccountClientMsgAnswer{}, nil
+	}
+	if accountActor.State.PlayerID <= 0 {
+		slog.Warn("reject player request before player login",
+			"account", accountActor.State.Account,
+			"sessionId", accountActor.State.SessionID,
+			"msgId", msgID.String(),
+		)
+		return &rpcpb.AccountClientMsgAnswer{}, nil
+	}
+	accountManager.playerService.NotifyPlayerClientMsg(
+		accountActor.State.PlayerID,
+		accountActor.State.SessionID,
+		ask.GetMsgId(),
+		ask.GetSeq(),
+		ask.GetBody(),
+	)
+	return &rpcpb.AccountClientMsgAnswer{}, nil
+}
+
+// 功能：在 AccountActor 邮箱内处理固定 1 服区服列表请求
+func (accountManager *AccountManager) HandleSectorList(accountActor *accountactor.AccountActor) {
 	accountManager.sessionService.NotifySendProto(
 		accountActor.State.SessionID,
 		clientpb.MsgId_SECTOR_LIST_RESP,
@@ -199,10 +230,10 @@ func (accountManager *AccountManager) HandlePlayerLogin(
 
 // 功能：处理同服或跨服账号互踢（先关闭 PlayerActor 刷盘、释放 DB 占位，再踢断旧连接并销毁 AccountActor）
 func (accountManager *AccountManager) HandleAccountKick(
-	ctx context.Context,
 	accountActor *accountactor.AccountActor,
 	ask *rpcpb.AccountKickAsk,
 ) (*rpcpb.AccountKickAnswer, error) {
+	ctx := accountActor.Context()
 	slog.Info("kicking local account actor",
 		"account", accountActor.State.Account,
 		"sessionId", accountActor.State.SessionID,
@@ -236,13 +267,13 @@ func (accountManager *AccountManager) HandleAccountKick(
 
 // 功能：底层会话断开时同步下线 PlayerActor 并释放账号占位
 func (accountManager *AccountManager) HandleAccountSessionClosed(
-	ctx context.Context,
 	accountActor *accountactor.AccountActor,
 	ask *rpcpb.AccountSessionClosedAsk,
-) (*rpcpb.ActorAnswer, error) {
+) (*rpcpb.AccountSessionClosedAnswer, error) {
 	if ask.GetSessionId() != accountActor.State.SessionID {
-		return &rpcpb.ActorAnswer{}, nil
+		return &rpcpb.AccountSessionClosedAnswer{}, nil
 	}
+	ctx := accountActor.Context()
 	slog.Info("account session closed, releasing account", "account", accountActor.State.Account, "sessionId", ask.GetSessionId())
 	if accountActor.State.PlayerID > 0 {
 		_ = accountManager.playerService.RequestPlayerLogout(ctx, accountActor.State.PlayerID, "session_disconnected")
@@ -253,15 +284,14 @@ func (accountManager *AccountManager) HandleAccountSessionClosed(
 		accountActor.State.ClaimedInDB = false
 	}
 	accountActor.Close()
-	return &rpcpb.ActorAnswer{}, nil
+	return &rpcpb.AccountSessionClosedAnswer{}, nil
 }
 
 // 功能：停服时先保存玩家主档，再释放 db_account 占位并关闭 AccountActor
 func (accountManager *AccountManager) HandleAccountShutdown(
-	ctx context.Context,
 	accountActor *accountactor.AccountActor,
-	_ *rpcpb.AccountShutdownAsk,
-) (*rpcpb.ActorAnswer, error) {
+) (*rpcpb.AccountShutdownAnswer, error) {
+	ctx := accountActor.Context()
 	if accountActor.State.PlayerID > 0 {
 		_ = accountManager.playerService.RequestPlayerLogout(ctx, accountActor.State.PlayerID, "server_shutdown")
 		accountActor.State.PlayerID = 0
@@ -271,7 +301,7 @@ func (accountManager *AccountManager) HandleAccountShutdown(
 		accountActor.State.ClaimedInDB = false
 	}
 	accountActor.Close()
-	return &rpcpb.ActorAnswer{}, nil
+	return &rpcpb.AccountShutdownAnswer{}, nil
 }
 
 func (accountManager *AccountManager) handleClaimConflict(

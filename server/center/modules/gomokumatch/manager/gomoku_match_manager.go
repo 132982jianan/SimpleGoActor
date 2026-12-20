@@ -33,10 +33,10 @@ func NewGomokuMatchManager(
 
 // 功能：在邮箱内处理玩家入队请求，满 2 人立即随机黑白并轮询选健康 Room 建房
 func (matchManager *GomokuMatchManager) HandleMatchStart(
-	ctx context.Context,
 	matchActor *matchactor.GomokuMatchActor,
 	ask *rpcpb.CenterGomokuMatchStartAsk,
 ) (*rpcpb.CenterGomokuMatchStartAnswer, error) {
+	ctx := matchActor.Context()
 	matchActor.State.EnsureInitialized()
 	playerID := ask.GetPlayerId()
 	if playerID <= 0 {
@@ -132,10 +132,9 @@ func (matchManager *GomokuMatchManager) HandleMatchCancel(
 // 功能：停服时关闭匹配队列单例 Actor
 func (matchManager *GomokuMatchManager) HandleMatchShutdown(
 	matchActor *matchactor.GomokuMatchActor,
-	_ *rpcpb.CenterActorShutdownAsk,
-) (*rpcpb.ActorAnswer, error) {
+) (*rpcpb.CenterActorShutdownAnswer, error) {
 	matchActor.Close()
-	return &rpcpb.ActorAnswer{}, nil
+	return &rpcpb.CenterActorShutdownAnswer{}, nil
 }
 
 func (matchManager *GomokuMatchManager) createMatchedRoom(

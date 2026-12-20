@@ -22,7 +22,6 @@ import (
 // AccountService 账号领域对外唯一服务入口
 type AccountService struct {
 	actorManager   *actor.ActorManager
-	dispatcher     *network.ClientMsgDispatcher
 	sessionService *session.SessionService
 	accountManager *manager.AccountManager
 }
@@ -42,12 +41,12 @@ func NewAccountService(
 ) *AccountService {
 	return &AccountService{
 		actorManager:   actorManager,
-		dispatcher:     dispatcher,
 		sessionService: sessionService,
 		accountManager: manager.NewAccountManager(
 			selfGameNodeID,
 			selfStartInstant,
 			gomokuConfig,
+			dispatcher,
 			accountRepo,
 			playerRepo,
 			idService,
@@ -146,15 +145,36 @@ func (accountService *AccountService) HandleAccountLoginRequest(sessionActor *se
 	accountService.NotifyAccountLogin(sessionActor.State.SessionID, request.GetAccount())
 }
 
-// 功能：在 AccountActor 邮箱内路由分发客户端上行请求（SectorListReq / PlayerLoginReq）
-func (accountService *AccountService) HandleAccountClientMsg(_ context.Context, accountActor *accountactor.AccountActor, ask *rpcpb.AccountClientMsgAsk) (*rpcpb.ActorAnswer, error) {
-	accountService.dispatcher.DispatchInAccount(accountActor, ask)
-	return &rpcpb.ActorAnswer{}, nil
+// 功能：将客户端上行消息异步投递至对应 AccountActor 邮箱
+func (accountService *AccountService) NotifyAccountClientMsg(
+	accountName string,
+	sessionID int64,
+	msgID int32,
+	seq int32,
+	body []byte,
+) {
+	if accountName == "" {
+		return
+	}
+	_ = accountService.actorManager.PostProto(
+		accountactor.AccountActorID{Account: accountName},
+		&rpcpb.AccountClientMsgAsk{
+			SessionId: sessionID,
+			MsgId:     msgID,
+			Seq:       seq,
+			Body:      body,
+		},
+	)
+}
+
+// 功能：在 AccountActor 邮箱内路由分发客户端上行请求（本层匹配则执行，否则转发至 PlayerActor）
+func (accountService *AccountService) HandleAccountClientMsg(accountActor *accountactor.AccountActor, ask *rpcpb.AccountClientMsgAsk) (*rpcpb.AccountClientMsgAnswer, error) {
+	return accountService.accountManager.HandleAccountClientMsg(accountActor, ask)
 }
 
 // 功能：在 AccountActor 邮箱内处理区服列表查询
-func (accountService *AccountService) HandleSectorList(accountActor *accountactor.AccountActor, request *clientpb.SectorListReq) {
-	accountService.accountManager.HandleSectorList(accountActor, request)
+func (accountService *AccountService) HandleSectorList(accountActor *accountactor.AccountActor) {
+	accountService.accountManager.HandleSectorList(accountActor)
 }
 
 // 功能：在 AccountActor 邮箱内处理 1 服角色登录
@@ -197,21 +217,21 @@ func (accountService *AccountService) RequestKickAccount(
 }
 
 // 功能：Actor 邮箱内同步处理账号登录占位
-func (accountService *AccountService) HandleAccountLogin(ctx context.Context, accountActor *accountactor.AccountActor, ask *rpcpb.AccountLoginAsk) (*rpcpb.AccountLoginAnswer, error) {
-	return accountService.accountManager.HandleAccountLogin(ctx, accountActor, ask)
+func (accountService *AccountService) HandleAccountLogin(accountActor *accountactor.AccountActor, ask *rpcpb.AccountLoginAsk) (*rpcpb.AccountLoginAnswer, error) {
+	return accountService.accountManager.HandleAccountLogin(accountActor, ask)
 }
 
 // 功能：Actor 邮箱内同步处理账号互踢
-func (accountService *AccountService) HandleAccountKick(ctx context.Context, accountActor *accountactor.AccountActor, ask *rpcpb.AccountKickAsk) (*rpcpb.AccountKickAnswer, error) {
-	return accountService.accountManager.HandleAccountKick(ctx, accountActor, ask)
+func (accountService *AccountService) HandleAccountKick(accountActor *accountactor.AccountActor, ask *rpcpb.AccountKickAsk) (*rpcpb.AccountKickAnswer, error) {
+	return accountService.accountManager.HandleAccountKick(accountActor, ask)
 }
 
 // 功能：Actor 邮箱内同步处理会话断开
-func (accountService *AccountService) HandleAccountSessionClosed(ctx context.Context, accountActor *accountactor.AccountActor, ask *rpcpb.AccountSessionClosedAsk) (*rpcpb.ActorAnswer, error) {
-	return accountService.accountManager.HandleAccountSessionClosed(ctx, accountActor, ask)
+func (accountService *AccountService) HandleAccountSessionClosed(accountActor *accountactor.AccountActor, ask *rpcpb.AccountSessionClosedAsk) (*rpcpb.AccountSessionClosedAnswer, error) {
+	return accountService.accountManager.HandleAccountSessionClosed(accountActor, ask)
 }
 
 // 功能：Actor 邮箱内同步处理停服关闭
-func (accountService *AccountService) HandleAccountShutdown(ctx context.Context, accountActor *accountactor.AccountActor, ask *rpcpb.AccountShutdownAsk) (*rpcpb.ActorAnswer, error) {
-	return accountService.accountManager.HandleAccountShutdown(ctx, accountActor, ask)
+func (accountService *AccountService) HandleAccountShutdown(accountActor *accountactor.AccountActor) (*rpcpb.AccountShutdownAnswer, error) {
+	return accountService.accountManager.HandleAccountShutdown(accountActor)
 }

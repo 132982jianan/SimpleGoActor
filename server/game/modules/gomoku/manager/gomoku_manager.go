@@ -35,10 +35,7 @@ func NewGomokuManager(
 }
 
 // 功能：在 PlayerActor 邮箱内串行校验余额与状态，预扣 50 豆并调用 Center 入队（失败立即回滚）
-func (gomokuManager *GomokuManager) HandleMatchStart(
-	playerActor *playeractor.PlayerActor,
-	_ *clientpb.GomokuMatchStartReq,
-) {
+func (gomokuManager *GomokuManager) HandleMatchStart(playerActor *playeractor.PlayerActor) {
 	playerModel := playerActor.State.Player
 	if playerActor.State.Matching {
 		gomokuManager.sendMsg(playerActor.State.SessionID, clientpb.MsgId_GOMOKU_MATCH_START_RESP, &clientpb.GomokuMatchStartResp{
@@ -106,10 +103,7 @@ func (gomokuManager *GomokuManager) HandleMatchStart(
 }
 
 // 功能：在 PlayerActor 邮箱内取消匹配，仅当 Center 确认 removed == true 时才退还 50 豆
-func (gomokuManager *GomokuManager) HandleMatchCancel(
-	playerActor *playeractor.PlayerActor,
-	_ *clientpb.GomokuMatchCancelReq,
-) {
+func (gomokuManager *GomokuManager) HandleMatchCancel(playerActor *playeractor.PlayerActor) {
 	playerModel := playerActor.State.Player
 	if !playerActor.State.Matching {
 		gomokuManager.sendMsg(playerActor.State.SessionID, clientpb.MsgId_GOMOKU_MATCH_CANCEL_RESP, &clientpb.GomokuMatchCancelResp{

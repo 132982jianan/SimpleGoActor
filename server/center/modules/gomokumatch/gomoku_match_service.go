@@ -84,29 +84,23 @@ func (matchService *GomokuMatchService) RequestMatchCancel(
 
 // 功能：Actor 邮箱内同步处理开始匹配
 func (matchService *GomokuMatchService) HandleMatchStart(
-	ctx context.Context,
 	matchActor *matchactor.GomokuMatchActor,
 	ask *rpcpb.CenterGomokuMatchStartAsk,
-	_ bool,
 ) (*rpcpb.CenterGomokuMatchStartAnswer, error) {
-	return matchService.matchManager.HandleMatchStart(ctx, matchActor, ask)
+	return matchService.matchManager.HandleMatchStart(matchActor, ask)
 }
 
 // 功能：Actor 邮箱内同步处理取消匹配
 func (matchService *GomokuMatchService) HandleMatchCancel(
-	_ context.Context,
 	matchActor *matchactor.GomokuMatchActor,
 	ask *rpcpb.CenterGomokuMatchCancelAsk,
-	_ bool,
 ) (*rpcpb.CenterGomokuMatchCancelAnswer, error) {
 	return matchService.matchManager.HandleMatchCancel(matchActor, ask)
 }
 
 // 功能：Actor 邮箱内同步处理停服关闭
 func (matchService *GomokuMatchService) HandleMatchShutdown(
-	_ context.Context,
 	matchActor *matchactor.GomokuMatchActor,
-	ask *rpcpb.CenterActorShutdownAsk,
-) (*rpcpb.ActorAnswer, error) {
-	return matchService.matchManager.HandleMatchShutdown(matchActor, ask)
+) (*rpcpb.CenterActorShutdownAnswer, error) {
+	return matchService.matchManager.HandleMatchShutdown(matchActor)
 }

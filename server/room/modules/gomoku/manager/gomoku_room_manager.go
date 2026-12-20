@@ -252,10 +252,9 @@ func (roomManager *GomokuRoomManager) HandleRoomPlayerReconnect(
 // 功能：停服时关闭房间 Actor
 func (roomManager *GomokuRoomManager) HandleRoomShutdown(
 	roomActor *roomactor.GomokuRoomActor,
-	_ *rpcpb.RoomShutdownAsk,
-) (*rpcpb.ActorAnswer, error) {
+) (*rpcpb.RoomShutdownAnswer, error) {
 	roomActor.Close()
-	return &rpcpb.ActorAnswer{}, nil
+	return &rpcpb.RoomShutdownAnswer{}, nil
 }
 
 func (roomManager *GomokuRoomManager) finishGame(roomActor *roomactor.GomokuRoomActor) {

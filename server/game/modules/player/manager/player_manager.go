@@ -11,6 +11,7 @@ import (
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 	"simplegoactor/server/common/rpc"
+	"simplegoactor/server/game/modules/network"
 	playeractor "simplegoactor/server/game/modules/player/actor"
 	"simplegoactor/server/game/modules/player/model"
 	"simplegoactor/server/game/modules/session"
@@ -20,6 +21,7 @@ import (
 type PlayerManager struct {
 	selfGameNodeID int32
 	gomokuConfig   config.GomokuConfig
+	dispatcher     *network.ClientMsgDispatcher
 	playerRepo     *db.PlayerRepository
 	sessionService *session.SessionService
 }
@@ -28,12 +30,14 @@ type PlayerManager struct {
 func NewPlayerManager(
 	selfGameNodeID int32,
 	gomokuConfig config.GomokuConfig,
+	dispatcher *network.ClientMsgDispatcher,
 	playerRepo *db.PlayerRepository,
 	sessionService *session.SessionService,
 ) *PlayerManager {
 	return &PlayerManager{
 		selfGameNodeID: selfGameNodeID,
 		gomokuConfig:   gomokuConfig,
+		dispatcher:     dispatcher,
 		playerRepo:     playerRepo,
 		sessionService: sessionService,
 	}
@@ -41,10 +45,10 @@ func NewPlayerManager(
 
 // 功能：角色登录初始化 PlayerActor（首次建档立即入库，登录完成检查 Center 活跃房间自动重连）
 func (playerManager *PlayerManager) HandlePlayerLogin(
-	ctx context.Context,
 	playerActor *playeractor.PlayerActor,
 	ask *rpcpb.PlayerLoginAsk,
 ) (*rpcpb.PlayerLoginAnswer, error) {
+	ctx := playerActor.Context()
 	playerID := ask.GetPlayerId()
 	playerDoc, err := playerManager.playerRepo.FindByPlayerID(ctx, playerID)
 	if err != nil {
@@ -152,11 +156,27 @@ func (playerManager *PlayerManager) HandlePlayerLogin(
 	}, nil
 }
 
-// 功能：在 PlayerActor 邮箱内按上海时区自然日串行校验并发放每日免费欢乐豆
-func (playerManager *PlayerManager) HandleDailyClaim(
+// 功能：在 PlayerActor 邮箱内分发客户端上行请求（归属 PlayerActor 的业务协议由本层执行）
+func (playerManager *PlayerManager) HandlePlayerClientMsg(
 	playerActor *playeractor.PlayerActor,
-	_ *clientpb.DailyClaimReq,
-) {
+	ask *rpcpb.PlayerClientMsgAsk,
+) (*rpcpb.PlayerClientMsgAnswer, error) {
+	if ask.GetSessionId() != playerActor.State.SessionID {
+		return &rpcpb.PlayerClientMsgAnswer{}, nil
+	}
+	msgID := clientpb.MsgId(ask.GetMsgId())
+	if !network.Dispatch(playerManager.dispatcher, playerActor, msgID, ask.GetBody()) {
+		slog.Warn("unhandled client msg id in player actor",
+			"playerId", playerActor.ID.PlayerID,
+			"sessionId", playerActor.State.SessionID,
+			"msgId", msgID.String(),
+		)
+	}
+	return &rpcpb.PlayerClientMsgAnswer{}, nil
+}
+
+// 功能：在 PlayerActor 邮箱内按上海时区自然日串行校验并发放每日免费欢乐豆
+func (playerManager *PlayerManager) HandleDailyClaim(playerActor *playeractor.PlayerActor) {
 	todayDay := model.ShanghaiTodayString()
 	playerModel := playerActor.State.Player
 	if playerModel.LastClaimDay == todayDay {
@@ -200,12 +220,10 @@ func (playerManager *PlayerManager) HandleDailyClaim(
 
 // 功能：接收后台每 5 分钟定时存盘广播，仅对脏数据写库
 func (playerManager *PlayerManager) HandlePlayerSaveTick(
-	ctx context.Context,
 	playerActor *playeractor.PlayerActor,
-	_ *rpcpb.PlayerSaveTickAsk,
-) (*rpcpb.ActorAnswer, error) {
-	playerManager.saveIfDirty(ctx, playerActor.State, false)
-	return &rpcpb.ActorAnswer{}, nil
+) (*rpcpb.PlayerSaveTickAnswer, error) {
+	playerManager.saveIfDirty(playerActor.Context(), playerActor.State, false)
+	return &rpcpb.PlayerSaveTickAnswer{}, nil
 }
 
 // 功能：向在线玩家所属会话转发下行推送消息
@@ -222,24 +240,21 @@ func (playerManager *PlayerManager) HandlePlayerPushClientMsg(
 
 // 功能：处理玩家下线（排队中自动向 Center 取消并按 removed 退豆、在房中通知 Room 离线、强制落盘后关闭 Actor）
 func (playerManager *PlayerManager) HandlePlayerLogout(
-	ctx context.Context,
 	playerActor *playeractor.PlayerActor,
 	ask *rpcpb.PlayerLogoutAsk,
-) (*rpcpb.ActorAnswer, error) {
-	playerManager.performLogoutCleanup(ctx, playerActor, ask.GetReason())
+) (*rpcpb.PlayerLogoutAnswer, error) {
+	playerManager.performLogoutCleanup(playerActor.Context(), playerActor, ask.GetReason())
 	playerActor.Close()
-	return &rpcpb.ActorAnswer{}, nil
+	return &rpcpb.PlayerLogoutAnswer{}, nil
 }
 
 // 功能：停服保存玩家主档并关闭 PlayerActor
 func (playerManager *PlayerManager) HandlePlayerShutdown(
-	ctx context.Context,
 	playerActor *playeractor.PlayerActor,
-	_ *rpcpb.PlayerShutdownAsk,
-) (*rpcpb.ActorAnswer, error) {
-	playerManager.performLogoutCleanup(ctx, playerActor, "server_shutdown")
+) (*rpcpb.PlayerShutdownAnswer, error) {
+	playerManager.performLogoutCleanup(playerActor.Context(), playerActor, "server_shutdown")
 	playerActor.Close()
-	return &rpcpb.ActorAnswer{}, nil
+	return &rpcpb.PlayerShutdownAnswer{}, nil
 }
 
 func (playerManager *PlayerManager) performLogoutCleanup(

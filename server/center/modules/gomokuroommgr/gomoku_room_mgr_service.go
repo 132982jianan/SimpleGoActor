@@ -91,39 +91,31 @@ func (roomMgrService *GomokuRoomMgrService) RequestRemoveRoute(
 
 // 功能：Actor 邮箱内同步登记房间路由
 func (roomMgrService *GomokuRoomMgrService) HandleRoomMgrRegisterRoute(
-	_ context.Context,
 	roomMgrActor *roommgractor.GomokuRoomMgrActor,
 	ask *rpcpb.RoomMgrRegisterRouteAsk,
-	_ bool,
 ) (*rpcpb.RoomMgrRegisterRouteAnswer, error) {
 	return roomMgrService.roomMgrManager.HandleRoomMgrRegisterRoute(roomMgrActor, ask)
 }
 
 // 功能：Actor 邮箱内同步查询玩家活跃房间路由
 func (roomMgrService *GomokuRoomMgrService) HandleRoomMgrQueryRoute(
-	_ context.Context,
 	roomMgrActor *roommgractor.GomokuRoomMgrActor,
 	ask *rpcpb.CenterGomokuQueryRouteAsk,
-	_ bool,
 ) (*rpcpb.CenterGomokuQueryRouteAnswer, error) {
 	return roomMgrService.roomMgrManager.HandleRoomMgrQueryRoute(roomMgrActor, ask)
 }
 
 // 功能：Actor 邮箱内同步销毁房间路由
 func (roomMgrService *GomokuRoomMgrService) HandleRoomMgrRemoveRoute(
-	_ context.Context,
 	roomMgrActor *roommgractor.GomokuRoomMgrActor,
 	ask *rpcpb.CenterGomokuRemoveRouteAsk,
-	_ bool,
 ) (*rpcpb.CenterGomokuRemoveRouteAnswer, error) {
 	return roomMgrService.roomMgrManager.HandleRoomMgrRemoveRoute(roomMgrActor, ask)
 }
 
 // 功能：Actor 邮箱内同步处理停服关闭
 func (roomMgrService *GomokuRoomMgrService) HandleRoomMgrShutdown(
-	_ context.Context,
 	roomMgrActor *roommgractor.GomokuRoomMgrActor,
-	ask *rpcpb.CenterActorShutdownAsk,
-) (*rpcpb.ActorAnswer, error) {
-	return roomMgrService.roomMgrManager.HandleRoomMgrShutdown(roomMgrActor, ask)
+) (*rpcpb.CenterActorShutdownAnswer, error) {
+	return roomMgrService.roomMgrManager.HandleRoomMgrShutdown(roomMgrActor)
 }

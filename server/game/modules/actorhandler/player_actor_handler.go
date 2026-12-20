@@ -2,9 +2,11 @@ package actorhandler
 
 import (
 	"simplegoactor/server/common/actor"
+	"simplegoactor/server/common/proto/rpcpb"
 	"simplegoactor/server/common/singleton"
 	"simplegoactor/server/game/modules/gomoku"
 	"simplegoactor/server/game/modules/player"
+	playeractor "simplegoactor/server/game/modules/player/actor"
 )
 
 // RegisterPlayerActorHandlers 注册 Game 节点 PlayerActor 全部消息处理器
@@ -12,32 +14,33 @@ func RegisterPlayerActorHandlers() {
 	actorManager := singleton.Get[*actor.ActorManager]()
 	playerService := singleton.Get[*player.PlayerService]()
 	gomokuService := singleton.Get[*gomoku.GomokuService]()
+	builder := actor.Serve[playeractor.PlayerActorID, *playeractor.PlayerActorState](actorManager)
 
 	// ==================== 玩家请求 ====================
 
-	// 功能：（AccountActor -> PlayerActor）角色登录建档、同步档案并检查五子棋断线重连
-	actor.ProtoSpawn(actorManager, playerService.HandlePlayerLogin)
+	// 功能：（Game.AccountActor -> Game.PlayerActor）角色登录建档、同步档案并检查五子棋断线重连
+	actor.ProtoSpawn[*rpcpb.PlayerLoginAsk, *rpcpb.PlayerLoginAnswer](builder, playerService.HandlePlayerLogin)
 
-	// 功能：（SessionActor -> PlayerActor）分发路由到 PlayerActor 的全部客户端请求（每日领豆 / 五子棋匹配与对弈）
-	actor.ProtoRequest(actorManager, playerService.HandlePlayerClientMsg)
+	// 功能：（Game.AccountActor -> Game.PlayerActor）分发路由到 PlayerActor 的全部客户端请求（每日领豆 / 五子棋匹配与对弈）
+	actor.ProtoRequest[*rpcpb.PlayerClientMsgAsk, *rpcpb.PlayerClientMsgAnswer](builder, playerService.HandlePlayerClientMsg)
 
 	// ==================== 非玩家请求 ====================
 
-	// 功能：（GameRpc -> PlayerActor）转发 Room/Center 下行客户端推送
-	actor.ProtoRequest(actorManager, playerService.HandlePlayerPushClientMsg)
+	// 功能：（Game.GameRpcImpl.PushClientMsg -> Game.PlayerActor）转发 Room/Center 下行客户端推送
+	actor.ProtoRequest[*rpcpb.PlayerPushClientMsgAsk, *rpcpb.PlayerPushClientMsgAnswer](builder, playerService.HandlePlayerPushClientMsg)
 
-	// 功能：（GameRpc -> PlayerActor）接收 Center 匹配成功通知并绑定房间路由
-	actor.ProtoRequest(actorManager, gomokuService.HandlePlayerMatchSuccess)
+	// 功能：（Game.GameRpcImpl.GomokuMatchSuccess -> Game.PlayerActor）接收 Center 匹配成功通知并绑定房间路由
+	actor.ProtoRequest[*rpcpb.PlayerGomokuMatchSuccessAsk, *rpcpb.PlayerGomokuMatchSuccessAnswer](builder, gomokuService.HandlePlayerMatchSuccess)
 
-	// 功能：（GameRpc -> PlayerActor）接收 Room 终局结算回调并推送战绩与积分变化
-	actor.ProtoRequest(actorManager, gomokuService.HandlePlayerGomokuSettle)
+	// 功能：（Game.GameRpcImpl.GomokuSettle -> Game.PlayerActor）接收 Room 终局结算回调并推送战绩与积分变化
+	actor.ProtoRequest[*rpcpb.PlayerGomokuSettleAsk, *rpcpb.PlayerGomokuSettleAnswer](builder, gomokuService.HandlePlayerGomokuSettle)
 
-	// 功能：（SaveTicker -> PlayerActor）每 5 分钟检查脏标记并存盘 MongoDB
-	actor.ProtoRequest(actorManager, playerService.HandlePlayerSaveTick)
+	// 功能：（Game.PlayerService.saveTickLoop -> Game.PlayerActor）每 5 分钟检查脏标记并存盘 MongoDB
+	actor.ProtoRequest[*rpcpb.PlayerSaveTickAsk, *rpcpb.PlayerSaveTickAnswer](builder, playerService.HandlePlayerSaveTick)
 
-	// 功能：（AccountActor -> PlayerActor）玩家正常/被踢下线时取消匹配/通知离线并强制存盘
-	actor.ProtoRequest(actorManager, playerService.HandlePlayerLogout)
+	// 功能：（Game.AccountActor -> Game.PlayerActor）玩家正常/被踢下线时取消匹配/通知离线并强制存盘
+	actor.ProtoRequest[*rpcpb.PlayerLogoutAsk, *rpcpb.PlayerLogoutAnswer](builder, playerService.HandlePlayerLogout)
 
-	// 功能：（Lifecycle -> PlayerActor）优雅停服强制存盘并关闭 PlayerActor
-	actor.ProtoRequest(actorManager, playerService.HandlePlayerShutdown)
+	// 功能：（Game.PlayerService.Stop -> Game.PlayerActor）优雅停服强制存盘并关闭 PlayerActor
+	actor.ProtoRequest[*rpcpb.PlayerShutdownAsk, *rpcpb.PlayerShutdownAnswer](builder, playerService.HandlePlayerShutdown)
 }

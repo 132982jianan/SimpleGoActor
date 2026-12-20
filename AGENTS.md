@@ -193,7 +193,7 @@ SimpleGoActor/
 | `UnboundedMailbox[T]` | **无锁无界邮箱**：采用经典 Vyukov MPSC 无锁链表（`sync/atomic.Pointer[mailboxNode[T]]`）实现 wait-free/lock-free 多生产者入队，搭配 1 缓冲 `notifyCh chan struct{}` 唤醒单消费者；支持 `Push`（永不阻塞、永不丢消息）、`Pop`、`Close` 与 `Drain` |
 | `Actor[ID, State]` | 运行时容器：持有 `ID`、`State`、`UnboundedMailbox`、`closeCh chan struct{}`、`doneCh chan struct{}`、`closed atomic.Bool` 与 `closeHooks []func(context.Context)`；启动唯一 `go a.mainLoop()` 串行处理消息 |
 | `ActorGroup[ID, State]` | 同类 `ActorID` 实例注册表：管理存活 Actor 映射、`acceptingSpawn atomic.Bool` 与优雅停服；处理**关闭窗口竞态**（当旧实例已标记 `closed` 但尚未执行完 `OnClose` 移除时，新到的可 `Spawn` 消息会等待旧实例 `<-existing.Done()` 后再原子创建新实例，防止同 ID 新旧重叠） |
-| `ActorRegistry[ID, State]` | 类型化消息注册表，支持三种原语：`ProtoSpawn`、`ProtoRequest`、`ProtoRequestSpawn`；启动期校验入参必须以 `Ask` 结尾、出参必须以 `Answer` 结尾（无业务返回值共用 `*rpcpb.ActorAnswer`） |
+| `ActorRegistry[ID, State]` | 类型化消息注册表，支持三种原语：`ProtoSpawn`、`ProtoRequest`、`ProtoRequestSpawn`；启动期校验入参必须以 `Ask` 结尾、出参必须以 `Answer` 结尾，且 `XxxAsk` 必须与 `XxxAnswer` 严格一一对应 |
 | `ActorManager` | 节点级 Actor 管理入口，提供 `CallProto`、`PostProto`、`BroadcastProto`、`FinalizeProto` |
 
 ### 5.2 三种消息注册原语
@@ -231,7 +231,7 @@ SimpleGoActor/
 | Game -> 客户端 响应 | `Resp` | `GomokuMatchStartResp`、`DailyClaimResp` |
 | 服务端 -> 客户端 推送 | `Push` | `GomokuRoomSnapshotPush`、`PlayerInfoPush` |
 | 服务端内部 RPC / Actor 请求或通知 | `Ask` | `CenterGomokuMatchStartAsk`、`PlayerSaveTickAsk` |
-| 服务端内部 RPC / Actor 返回 | `Answer` | `CenterGomokuMatchStartAnswer`、`ActorAnswer` |
+| 服务端内部 RPC / Actor 返回 | `Answer` | `CenterGomokuMatchStartAnswer`、`SessionSendMsgAnswer` |
 
 - `protobuf/client/msgId.proto` **仅定义 `enum MsgId`**，`Req` 必须为**奇数**，`Resp` 与 `Push` 必须为**偶数**；不设通用 `MsgErrorPush`，业务错误统一在各 `XxxResp.code` 返回。
 - 每个业务 `.proto` 中：`Req` 与 `Resp` 成对紧邻不留空行，组间留空行；`Push` 独立分组；公共结构与枚举统一写在 `//////////下面是一些结构//////////` 下方；**所有字段与枚举项带行尾中文注释，且同一块内 `//` 按列对齐**。

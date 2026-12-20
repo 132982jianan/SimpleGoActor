@@ -13,6 +13,6 @@ func init() {
 }
 
 // 功能：（Client -> PlayerActor）处理五子棋开始匹配请求
-func handleGomokuMatchStartReq(playerActor *playeractor.PlayerActor, request *clientpb.GomokuMatchStartReq) {
-	singleton.Get[*gomoku.GomokuService]().HandleMatchStart(playerActor, request)
+func handleGomokuMatchStartReq(playerActor *playeractor.PlayerActor, _ *clientpb.GomokuMatchStartReq) {
+	singleton.Get[*gomoku.GomokuService]().HandleMatchStart(playerActor)
 }

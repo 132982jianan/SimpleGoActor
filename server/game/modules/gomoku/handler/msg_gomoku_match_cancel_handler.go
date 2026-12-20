@@ -13,6 +13,6 @@ func init() {
 }
 
 // 功能：（Client -> PlayerActor）处理五子棋取消匹配请求
-func handleGomokuMatchCancelReq(playerActor *playeractor.PlayerActor, request *clientpb.GomokuMatchCancelReq) {
-	singleton.Get[*gomoku.GomokuService]().HandleMatchCancel(playerActor, request)
+func handleGomokuMatchCancelReq(playerActor *playeractor.PlayerActor, _ *clientpb.GomokuMatchCancelReq) {
+	singleton.Get[*gomoku.GomokuService]().HandleMatchCancel(playerActor)
 }

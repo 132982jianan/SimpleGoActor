@@ -8,16 +8,15 @@ import "client/error.proto";
 import "client/gomoku.proto";
 import "client/login.proto";
 
-// 通用空 Actor 响应（所有无业务返回值的 Actor 消息共用）
-message ActorAnswer {
-}
-
 // ==================== SessionActor 内部消息 ====================
 
 // WebSocket 加密握手完成创建 SessionActor
 message SessionConnectedAsk {
   int64  session_id  = 1;  // 会话唯一ID
   string remote_addr = 2;  // 客户端远端地址
+}
+// WebSocket 加密握手完成响应
+message SessionConnectedAnswer {
 }
 
 // 会话收到客户端上行 ClientMsg
@@ -26,6 +25,9 @@ message SessionClientMsgAsk {
   int32 seq    = 2;  // 请求序号
   bytes body   = 3;  // 消息体字节
 }
+// 会话处理客户端上行 ClientMsg 响应
+message SessionClientMsgAnswer {
+}
 
 // 向客户端会话下行发送消息
 message SessionSendMsgAsk {
@@ -33,11 +35,17 @@ message SessionSendMsgAsk {
   int32 seq    = 2;  // 响应序号（推送为 0）
   bytes body   = 3;  // 消息体字节
 }
+// 向客户端会话下行发送消息响应
+message SessionSendMsgAnswer {
+}
 
 // 会话绑定账号与角色信息
 message SessionBindAccountAsk {
   string account   = 1;  // 绑定的账号标识
   int64  player_id = 2;  // 绑定的角色ID（登录角色后更新）
+}
+// 会话绑定账号与角色信息响应
+message SessionBindAccountAnswer {
 }
 
 // 主动踢出并关闭会话
@@ -45,14 +53,23 @@ message SessionKickCloseAsk {
   simplegoactor.client.LogoutReason reason  = 1;  // 登出原因
   string                            message = 2;  // 提示说明
 }
+// 主动踢出并关闭会话响应
+message SessionKickCloseAnswer {
+}
 
 // 底层网络连接断开通知
 message SessionDisconnectedAsk {
   string reason = 1;  // 断开原因
 }
+// 底层网络连接断开通知响应
+message SessionDisconnectedAnswer {
+}
 
 // 停服关闭会话
 message SessionShutdownAsk {
+}
+// 停服关闭会话响应
+message SessionShutdownAnswer {
 }
 
 // ==================== AccountActor 内部消息 ====================
@@ -75,6 +92,9 @@ message AccountClientMsgAsk {
   int32 seq        = 3;  // 客户端请求序号
   bytes body       = 4;  // 消息体字节
 }
+// 账号处理客户端上行 ClientMsg 响应
+message AccountClientMsgAnswer {
+}
 
 // 账号被同服或跨服顶号踢出
 message AccountKickAsk {
@@ -90,9 +110,15 @@ message AccountKickAnswer {
 message AccountSessionClosedAsk {
   int64 session_id = 1;  // 已断开的会话ID
 }
+// 会话断开通知账号释放响应
+message AccountSessionClosedAnswer {
+}
 
 // 停服关闭账号
 message AccountShutdownAsk {
+}
+// 停服关闭账号响应
+message AccountShutdownAnswer {
 }
 
 // ==================== PlayerActor 内部消息 ====================
@@ -116,6 +142,9 @@ message PlayerClientMsgAsk {
   int32 msg_id     = 2;  // 消息ID
   int32 seq        = 3;  // 客户端请求序号
   bytes body       = 4;  // 消息体字节
+}
+// 玩家处理客户端上行 ClientMsg 响应
+message PlayerClientMsgAnswer {
 }
 
 // 转发下行推送消息至在线玩家
@@ -157,14 +186,23 @@ message PlayerGomokuSettleAnswer {
 // 后台定时脏数据存盘心跳
 message PlayerSaveTickAsk {
 }
+// 后台定时脏数据存盘心跳响应
+message PlayerSaveTickAnswer {
+}
 
 // 玩家下线（保存主档、处理退队/房间离线通知并关闭 Actor）
 message PlayerLogoutAsk {
   string reason = 1;  // 下线原因
 }
+// 玩家下线响应
+message PlayerLogoutAnswer {
+}
 
 // 停服保存并关闭玩家 Actor
 message PlayerShutdownAsk {
+}
+// 停服保存并关闭玩家 Actor 响应
+message PlayerShutdownAnswer {
 }
 
 // ==================== Center Actor 内部消息 ====================
@@ -184,9 +222,15 @@ message RoomMgrRegisterRouteAnswer {
 // 停服关闭 Center 单例 Actor
 message CenterActorShutdownAsk {
 }
+// 停服关闭 Center 单例 Actor 响应
+message CenterActorShutdownAnswer {
+}
 
 // ==================== Room Actor 内部消息 ====================
 
 // 停服关闭五子棋房间 Actor
 message RoomShutdownAsk {
+}
+// 停服关闭五子棋房间 Actor 响应
+message RoomShutdownAnswer {
 }

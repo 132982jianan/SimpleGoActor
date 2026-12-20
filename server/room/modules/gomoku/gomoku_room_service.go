@@ -174,41 +174,41 @@ func (roomService *GomokuRoomService) RequestPlayerDrawRespond(
 }
 
 // 功能：Actor 邮箱内同步处理建房
-func (roomService *GomokuRoomService) HandleRoomCreate(_ context.Context, roomActor *roomactor.GomokuRoomActor, ask *rpcpb.RoomCreateGomokuAsk) (*rpcpb.RoomCreateGomokuAnswer, error) {
+func (roomService *GomokuRoomService) HandleRoomCreate(roomActor *roomactor.GomokuRoomActor, ask *rpcpb.RoomCreateGomokuAsk) (*rpcpb.RoomCreateGomokuAnswer, error) {
 	return roomService.roomManager.HandleRoomCreate(roomActor, ask)
 }
 
 // 功能：Actor 邮箱内同步处理落子
-func (roomService *GomokuRoomService) HandleRoomMove(_ context.Context, roomActor *roomactor.GomokuRoomActor, ask *rpcpb.RoomPlayerMoveAsk) (*rpcpb.RoomPlayerMoveAnswer, error) {
+func (roomService *GomokuRoomService) HandleRoomMove(roomActor *roomactor.GomokuRoomActor, ask *rpcpb.RoomPlayerMoveAsk) (*rpcpb.RoomPlayerMoveAnswer, error) {
 	return roomService.roomManager.HandleRoomMove(roomActor, ask)
 }
 
 // 功能：Actor 邮箱内同步处理认输
-func (roomService *GomokuRoomService) HandleRoomResign(_ context.Context, roomActor *roomactor.GomokuRoomActor, ask *rpcpb.RoomPlayerResignAsk) (*rpcpb.RoomPlayerResignAnswer, error) {
+func (roomService *GomokuRoomService) HandleRoomResign(roomActor *roomactor.GomokuRoomActor, ask *rpcpb.RoomPlayerResignAsk) (*rpcpb.RoomPlayerResignAnswer, error) {
 	return roomService.roomManager.HandleRoomResign(roomActor, ask)
 }
 
 // 功能：Actor 邮箱内同步处理发起求和
-func (roomService *GomokuRoomService) HandleRoomDrawOffer(_ context.Context, roomActor *roomactor.GomokuRoomActor, ask *rpcpb.RoomPlayerDrawOfferAsk) (*rpcpb.RoomPlayerDrawOfferAnswer, error) {
+func (roomService *GomokuRoomService) HandleRoomDrawOffer(roomActor *roomactor.GomokuRoomActor, ask *rpcpb.RoomPlayerDrawOfferAsk) (*rpcpb.RoomPlayerDrawOfferAnswer, error) {
 	return roomService.roomManager.HandleRoomDrawOffer(roomActor, ask)
 }
 
 // 功能：Actor 邮箱内同步处理回应求和
-func (roomService *GomokuRoomService) HandleRoomDrawRespond(_ context.Context, roomActor *roomactor.GomokuRoomActor, ask *rpcpb.RoomPlayerDrawRespondAsk) (*rpcpb.RoomPlayerDrawRespondAnswer, error) {
+func (roomService *GomokuRoomService) HandleRoomDrawRespond(roomActor *roomactor.GomokuRoomActor, ask *rpcpb.RoomPlayerDrawRespondAsk) (*rpcpb.RoomPlayerDrawRespondAnswer, error) {
 	return roomService.roomManager.HandleRoomDrawRespond(roomActor, ask)
 }
 
 // 功能：Actor 邮箱内同步处理玩家断线
-func (roomService *GomokuRoomService) HandleRoomPlayerOffline(_ context.Context, roomActor *roomactor.GomokuRoomActor, ask *rpcpb.RoomPlayerOfflineAsk) (*rpcpb.RoomPlayerOfflineAnswer, error) {
+func (roomService *GomokuRoomService) HandleRoomPlayerOffline(roomActor *roomactor.GomokuRoomActor, ask *rpcpb.RoomPlayerOfflineAsk) (*rpcpb.RoomPlayerOfflineAnswer, error) {
 	return roomService.roomManager.HandleRoomPlayerOffline(roomActor, ask)
 }
 
 // 功能：Actor 邮箱内同步处理玩家重连
-func (roomService *GomokuRoomService) HandleRoomPlayerReconnect(_ context.Context, roomActor *roomactor.GomokuRoomActor, ask *rpcpb.RoomPlayerReconnectAsk) (*rpcpb.RoomPlayerReconnectAnswer, error) {
+func (roomService *GomokuRoomService) HandleRoomPlayerReconnect(roomActor *roomactor.GomokuRoomActor, ask *rpcpb.RoomPlayerReconnectAsk) (*rpcpb.RoomPlayerReconnectAnswer, error) {
 	return roomService.roomManager.HandleRoomPlayerReconnect(roomActor, ask)
 }
 
 // 功能：Actor 邮箱内同步处理停服关闭
-func (roomService *GomokuRoomService) HandleRoomShutdown(_ context.Context, roomActor *roomactor.GomokuRoomActor, ask *rpcpb.RoomShutdownAsk) (*rpcpb.ActorAnswer, error) {
-	return roomService.roomManager.HandleRoomShutdown(roomActor, ask)
+func (roomService *GomokuRoomService) HandleRoomShutdown(roomActor *roomactor.GomokuRoomActor) (*rpcpb.RoomShutdownAnswer, error) {
+	return roomService.roomManager.HandleRoomShutdown(roomActor)
 }

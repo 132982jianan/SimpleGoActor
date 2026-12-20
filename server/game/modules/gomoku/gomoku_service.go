@@ -85,13 +85,13 @@ func (gomokuService *GomokuService) RequestGomokuSettle(
 }
 
 // 功能：PlayerActor 邮箱内同步处理开始匹配请求
-func (gomokuService *GomokuService) HandleMatchStart(playerActor *playeractor.PlayerActor, request *clientpb.GomokuMatchStartReq) {
-	gomokuService.gomokuManager.HandleMatchStart(playerActor, request)
+func (gomokuService *GomokuService) HandleMatchStart(playerActor *playeractor.PlayerActor) {
+	gomokuService.gomokuManager.HandleMatchStart(playerActor)
 }
 
 // 功能：PlayerActor 邮箱内同步处理取消匹配请求
-func (gomokuService *GomokuService) HandleMatchCancel(playerActor *playeractor.PlayerActor, request *clientpb.GomokuMatchCancelReq) {
-	gomokuService.gomokuManager.HandleMatchCancel(playerActor, request)
+func (gomokuService *GomokuService) HandleMatchCancel(playerActor *playeractor.PlayerActor) {
+	gomokuService.gomokuManager.HandleMatchCancel(playerActor)
 }
 
 // 功能：PlayerActor 邮箱内同步处理落子请求
@@ -115,11 +115,11 @@ func (gomokuService *GomokuService) HandleDrawRespond(playerActor *playeractor.P
 }
 
 // 功能：PlayerActor 邮箱内同步处理匹配成功通知
-func (gomokuService *GomokuService) HandlePlayerMatchSuccess(_ context.Context, playerActor *playeractor.PlayerActor, ask *rpcpb.PlayerGomokuMatchSuccessAsk) (*rpcpb.PlayerGomokuMatchSuccessAnswer, error) {
+func (gomokuService *GomokuService) HandlePlayerMatchSuccess(playerActor *playeractor.PlayerActor, ask *rpcpb.PlayerGomokuMatchSuccessAsk) (*rpcpb.PlayerGomokuMatchSuccessAnswer, error) {
 	return gomokuService.gomokuManager.HandlePlayerMatchSuccess(playerActor, ask)
 }
 
 // 功能：PlayerActor 邮箱内同步处理终局结算
-func (gomokuService *GomokuService) HandlePlayerGomokuSettle(_ context.Context, playerActor *playeractor.PlayerActor, ask *rpcpb.PlayerGomokuSettleAsk) (*rpcpb.PlayerGomokuSettleAnswer, error) {
+func (gomokuService *GomokuService) HandlePlayerGomokuSettle(playerActor *playeractor.PlayerActor, ask *rpcpb.PlayerGomokuSettleAsk) (*rpcpb.PlayerGomokuSettleAnswer, error) {
 	return gomokuService.gomokuManager.HandlePlayerGomokuSettle(playerActor, ask)
 }
