@@ -1,0 +1,13 @@
+# Deploy runtime data and local env
+deploy/.env
+deploy/data/
+
+# Frontend build & dependencies
+client/node_modules/
+client/dist/
+
+# IDE & OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

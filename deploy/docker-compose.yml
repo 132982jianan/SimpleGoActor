@@ -1,0 +1,194 @@
+name: simplegoactor
+
+x-gameserver-common: &gameserver-common
+  image: ${GAME_SERVER_IMAGE}
+  working_dir: /app
+  volumes:
+    - ./data/gameserver/bin/gameserver:/app/gameserver:ro
+    - ./data/gameserver/config/default.yaml:/app/config/default.yaml:ro
+  stop_grace_period: 30s
+  restart: unless-stopped
+  networks:
+    - simplegoactor-net
+
+services:
+  etcd:
+    image: ${ETCD_IMAGE}
+    container_name: simplegoactor-etcd
+    command:
+      - /usr/local/bin/etcd
+      - --name=etcd0
+      - --data-dir=/etcd-data
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://etcd:2379
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-advertise-peer-urls=http://etcd:2380
+      - --initial-cluster=etcd0=http://etcd:2380
+      - --initial-cluster-token=simplegoactor-etcd
+      - --initial-cluster-state=new
+      - --auto-compaction-retention=1
+    ports:
+      - "${ETCD_HOST_PORT:-42379}:2379"
+    volumes:
+      - ./data/etcd:/etcd-data
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "health"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+    networks:
+      - simplegoactor-net
+
+  mongodb:
+    image: ${MONGODB_IMAGE}
+    container_name: simplegoactor-mongodb
+    command: ["mongod", "--port", "37017", "--bind_ip_all"]
+    ports:
+      - "${MONGO_HOST_PORT:-47017}:37017"
+    volumes:
+      - ./data/mongodb:/data/db
+    healthcheck:
+      test: ["CMD", "mongo", "--port", "37017", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+    networks:
+      - simplegoactor-net
+
+  center:
+    <<: *gameserver-common
+    container_name: simplegoactor-center
+    command: ["/app/gameserver", "--kind=center", "--id=1", "--config=/app/config/default.yaml"]
+    environment:
+      NODE_KIND: center
+      NODE_ID: "1"
+      NODE_PRIVATE_IP: center
+      NODE_PUBLIC_IP: ${NODE_PUBLIC_IP:-127.0.0.1}
+      RPC_CONFIG_PORT_OFFSET: ${RPC_CONFIG_PORT_OFFSET:-10000}
+      ETCD_ENDPOINTS: etcd:2379
+      MONGO_URI: mongodb://mongodb:37017
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+    ports:
+      - "${CENTER_RPC_HOST_PORT:-31300}:21300"
+    depends_on:
+      etcd:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+  room1:
+    <<: *gameserver-common
+    container_name: simplegoactor-room1
+    command: ["/app/gameserver", "--kind=room", "--id=1", "--config=/app/config/default.yaml"]
+    environment:
+      NODE_KIND: room
+      NODE_ID: "1"
+      NODE_PRIVATE_IP: room1
+      NODE_PUBLIC_IP: ${NODE_PUBLIC_IP:-127.0.0.1}
+      RPC_CONFIG_PORT_OFFSET: ${RPC_CONFIG_PORT_OFFSET:-10000}
+      ETCD_ENDPOINTS: etcd:2379
+      MONGO_URI: mongodb://mongodb:37017
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+    ports:
+      - "${ROOM1_RPC_HOST_PORT:-31400}:21400"
+    depends_on:
+      etcd:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+  room2:
+    <<: *gameserver-common
+    container_name: simplegoactor-room2
+    command: ["/app/gameserver", "--kind=room", "--id=2", "--config=/app/config/default.yaml"]
+    environment:
+      NODE_KIND: room
+      NODE_ID: "2"
+      NODE_PRIVATE_IP: room2
+      NODE_PUBLIC_IP: ${NODE_PUBLIC_IP:-127.0.0.1}
+      RPC_CONFIG_PORT_OFFSET: ${RPC_CONFIG_PORT_OFFSET:-10000}
+      ETCD_ENDPOINTS: etcd:2379
+      MONGO_URI: mongodb://mongodb:37017
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+    ports:
+      - "${ROOM2_RPC_HOST_PORT:-31401}:21401"
+    depends_on:
+      etcd:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+  game1:
+    <<: *gameserver-common
+    container_name: simplegoactor-game1
+    command: ["/app/gameserver", "--kind=game", "--id=1", "--config=/app/config/default.yaml"]
+    environment:
+      NODE_KIND: game
+      NODE_ID: "1"
+      NODE_PRIVATE_IP: game1
+      NODE_PUBLIC_IP: ${NODE_PUBLIC_IP:-127.0.0.1}
+      RPC_CONFIG_PORT_OFFSET: ${RPC_CONFIG_PORT_OFFSET:-10000}
+      ETCD_ENDPOINTS: etcd:2379
+      MONGO_URI: mongodb://mongodb:37017
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+    ports:
+      - "${GAME1_WS_HOST_PORT:-30100}:20100"
+      - "${GAME1_RPC_HOST_PORT:-31200}:21200"
+    depends_on:
+      etcd:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+  game2:
+    <<: *gameserver-common
+    container_name: simplegoactor-game2
+    command: ["/app/gameserver", "--kind=game", "--id=2", "--config=/app/config/default.yaml"]
+    environment:
+      NODE_KIND: game
+      NODE_ID: "2"
+      NODE_PRIVATE_IP: game2
+      NODE_PUBLIC_IP: ${NODE_PUBLIC_IP:-127.0.0.1}
+      RPC_CONFIG_PORT_OFFSET: ${RPC_CONFIG_PORT_OFFSET:-10000}
+      ETCD_ENDPOINTS: etcd:2379
+      MONGO_URI: mongodb://mongodb:37017
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+    ports:
+      - "${GAME2_WS_HOST_PORT:-30101}:20101"
+      - "${GAME2_RPC_HOST_PORT:-31201}:21201"
+    depends_on:
+      etcd:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+  portal:
+    <<: *gameserver-common
+    container_name: simplegoactor-portal
+    command: ["/app/gameserver", "--kind=portal", "--id=1", "--config=/app/config/default.yaml"]
+    environment:
+      NODE_KIND: portal
+      NODE_ID: "1"
+      NODE_PRIVATE_IP: portal
+      NODE_PUBLIC_IP: ${NODE_PUBLIC_IP:-127.0.0.1}
+      RPC_CONFIG_PORT_OFFSET: ${RPC_CONFIG_PORT_OFFSET:-10000}
+      ETCD_ENDPOINTS: etcd:2379
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+    ports:
+      - "${PORTAL_HTTP_HOST_PORT:-30000}:20000"
+      - "${PORTAL_RPC_HOST_PORT:-31000}:21000"
+    depends_on:
+      etcd:
+        condition: service_healthy
+
+networks:
+  simplegoactor-net:
+    driver: bridge

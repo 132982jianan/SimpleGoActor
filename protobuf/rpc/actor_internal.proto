@@ -1,0 +1,192 @@
+syntax = "proto3";
+
+package simplegoactor.rpc;
+
+option go_package = "simplegoactor/server/common/proto/rpcpb;rpcpb";
+
+import "client/error.proto";
+import "client/gomoku.proto";
+import "client/login.proto";
+
+// 通用空 Actor 响应（所有无业务返回值的 Actor 消息共用）
+message ActorAnswer {
+}
+
+// ==================== SessionActor 内部消息 ====================
+
+// WebSocket 加密握手完成创建 SessionActor
+message SessionConnectedAsk {
+  int64  session_id  = 1;  // 会话唯一ID
+  string remote_addr = 2;  // 客户端远端地址
+}
+
+// 会话收到客户端上行 ClientMsg
+message SessionClientMsgAsk {
+  int32 msg_id = 1;  // 消息ID
+  int32 seq    = 2;  // 请求序号
+  bytes body   = 3;  // 消息体字节
+}
+
+// 向客户端会话下行发送消息
+message SessionSendMsgAsk {
+  int32 msg_id = 1;  // 消息ID
+  int32 seq    = 2;  // 响应序号（推送为 0）
+  bytes body   = 3;  // 消息体字节
+}
+
+// 会话绑定账号与角色信息
+message SessionBindAccountAsk {
+  string account   = 1;  // 绑定的账号标识
+  int64  player_id = 2;  // 绑定的角色ID（登录角色后更新）
+}
+
+// 主动踢出并关闭会话
+message SessionKickCloseAsk {
+  simplegoactor.client.LogoutReason reason  = 1;  // 登出原因
+  string                            message = 2;  // 提示说明
+}
+
+// 底层网络连接断开通知
+message SessionDisconnectedAsk {
+  string reason = 1;  // 断开原因
+}
+
+// 停服关闭会话
+message SessionShutdownAsk {
+}
+
+// ==================== AccountActor 内部消息 ====================
+
+// 账号占位登录创建 AccountActor
+message AccountLoginAsk {
+  string account    = 1;  // 账号标识
+  int64  session_id = 2;  // 发起登录的会话ID
+  int32  seq        = 3;  // 客户端请求序号
+}
+// 账号占位登录响应
+message AccountLoginAnswer {
+  simplegoactor.client.ErrorCode code = 1;  // 错误码
+}
+
+// 账号收到客户端上行 ClientMsg（路由至 AccountActor 邮箱）
+message AccountClientMsgAsk {
+  int64 session_id = 1;  // 会话ID
+  int32 msg_id     = 2;  // 消息ID
+  int32 seq        = 3;  // 客户端请求序号
+  bytes body       = 4;  // 消息体字节
+}
+
+// 账号被同服或跨服顶号踢出
+message AccountKickAsk {
+  simplegoactor.client.LogoutReason reason  = 1;  // 互踢原因
+  string                            message = 2;  // 提示文案
+}
+// 账号被踢响应
+message AccountKickAnswer {
+  bool kicked = 1;  // 是否成功执行踢出
+}
+
+// 会话断开通知账号释放
+message AccountSessionClosedAsk {
+  int64 session_id = 1;  // 已断开的会话ID
+}
+
+// 停服关闭账号
+message AccountShutdownAsk {
+}
+
+// ==================== PlayerActor 内部消息 ====================
+
+// 角色登录并初始化 PlayerActor
+message PlayerLoginAsk {
+  int64  player_id  = 1;  // 玩家ID
+  string account    = 2;  // 所属账号
+  int64  session_id = 3;  // 当前会话ID
+  int32  sector_id  = 4;  // 区服ID
+}
+// 角色登录响应
+message PlayerLoginAnswer {
+  simplegoactor.client.ErrorCode code      = 1;  // 错误码
+  int64                          player_id = 2;  // 玩家ID
+}
+
+// 玩家收到客户端上行 ClientMsg（路由至 PlayerActor 邮箱）
+message PlayerClientMsgAsk {
+  int64 session_id = 1;  // 会话ID
+  int32 msg_id     = 2;  // 消息ID
+  int32 seq        = 3;  // 客户端请求序号
+  bytes body       = 4;  // 消息体字节
+}
+
+// 转发下行推送消息至在线玩家
+message PlayerPushClientMsgAsk {
+  int32 msg_id = 1;  // 消息ID
+  bytes body   = 2;  // 消息体字节
+}
+// 转发下行推送消息响应
+message PlayerPushClientMsgAnswer {
+  bool delivered = 1;  // 是否已投递
+}
+
+// 五子棋匹配成功通知玩家
+message PlayerGomokuMatchSuccessAsk {
+  int64                            room_id      = 1;  // 房间ID
+  int32                            room_node_id = 2;  // Room 节点ID
+  simplegoactor.client.GomokuColor my_color     = 3;  // 己方执子颜色
+}
+// 五子棋匹配成功响应
+message PlayerGomokuMatchSuccessAnswer {
+  bool accepted = 1;  // 是否成功受理
+}
+
+// 五子棋终局结算通知玩家
+message PlayerGomokuSettleAsk {
+  int64                                         room_id          = 1;  // 房间ID
+  simplegoactor.client.GomokuEndReason          reason           = 2;  // 终局原因
+  simplegoactor.client.GomokuColor              winner_color     = 3;  // 胜方执子颜色
+  int64                                         winner_player_id = 4;  // 胜方玩家ID
+  repeated simplegoactor.client.GomokuMovePoint winning_line     = 5;  // 五连获胜坐标列表
+  int32                                         score_delta      = 6;  // 积分变化
+  int32                                         result_type      = 7;  // 战绩类型（1=胜，2=负，3=平）
+}
+// 五子棋终局结算响应
+message PlayerGomokuSettleAnswer {
+  bool settled = 1;  // 是否完成在线结算
+}
+
+// 后台定时脏数据存盘心跳
+message PlayerSaveTickAsk {
+}
+
+// 玩家下线（保存主档、处理退队/房间离线通知并关闭 Actor）
+message PlayerLogoutAsk {
+  string reason = 1;  // 下线原因
+}
+
+// 停服保存并关闭玩家 Actor
+message PlayerShutdownAsk {
+}
+
+// ==================== Center Actor 内部消息 ====================
+
+// 登记玩家双向房间路由（匹配建房成功后由 MatchActor 调用 RoomMgrActor）
+message RoomMgrRegisterRouteAsk {
+  int64 room_id          = 1;  // 房间ID
+  int32 room_node_id     = 2;  // Room 节点ID
+  int64 black_player_id  = 3;  // 黑棋玩家ID
+  int64 white_player_id  = 4;  // 白棋玩家ID
+}
+// 登记玩家双向房间路由响应
+message RoomMgrRegisterRouteAnswer {
+  bool registered = 1;  // 是否登记成功
+}
+
+// 停服关闭 Center 单例 Actor
+message CenterActorShutdownAsk {
+}
+
+// ==================== Room Actor 内部消息 ====================
+
+// 停服关闭五子棋房间 Actor
+message RoomShutdownAsk {
+}

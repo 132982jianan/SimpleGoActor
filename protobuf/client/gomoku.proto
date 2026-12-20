@@ -1,0 +1,164 @@
+syntax = "proto3";
+
+package simplegoactor.client;
+
+option go_package = "simplegoactor/server/common/proto/clientpb;clientpb";
+
+import "client/common.proto";
+import "client/error.proto";
+
+// 五子棋开始匹配请求
+message GomokuMatchStartReq {
+}
+// 五子棋开始匹配响应
+message GomokuMatchStartResp {
+  ErrorCode code      = 1;  // 错误码
+  int64     entry_fee = 2;  // 预扣入场欢乐豆
+  int64     beans     = 3;  // 扣除后最新欢乐豆余额
+}
+
+// 五子棋取消匹配请求
+message GomokuMatchCancelReq {
+}
+// 五子棋取消匹配响应
+message GomokuMatchCancelResp {
+  ErrorCode code          = 1;  // 错误码
+  bool      refunded      = 2;  // 是否成功移出队列并退豆
+  int64     refund_beans  = 3;  // 退还欢乐豆数量
+  int64     beans         = 4;  // 最新欢乐豆余额
+}
+
+// 五子棋落子请求
+message GomokuMoveReq {
+  int64 room_id = 1;  // 房间ID
+  int32 row     = 2;  // 行坐标（0-14）
+  int32 col     = 3;  // 列坐标（0-14）
+}
+// 五子棋落子响应
+message GomokuMoveResp {
+  ErrorCode code = 1;  // 错误码
+}
+
+// 五子棋主动认输请求
+message GomokuResignReq {
+  int64 room_id = 1;  // 房间ID
+}
+// 五子棋主动认输响应
+message GomokuResignResp {
+  ErrorCode code = 1;  // 错误码
+}
+
+// 五子棋发起求和请求
+message GomokuDrawOfferReq {
+  int64 room_id = 1;  // 房间ID
+}
+// 五子棋发起求和响应
+message GomokuDrawOfferResp {
+  ErrorCode code = 1;  // 错误码
+}
+
+// 五子棋回应求和请求
+message GomokuDrawRespondReq {
+  int64 room_id = 1;  // 房间ID
+  bool  accept  = 2;  // 是否同意和棋（true=同意，false=拒绝）
+}
+// 五子棋回应求和响应
+message GomokuDrawRespondResp {
+  ErrorCode code = 1;  // 错误码
+}
+
+// 五子棋匹配成功推送
+message GomokuMatchSuccessPush {
+  int64       room_id  = 1;  // 对局房间ID
+  GomokuColor my_color = 2;  // 己方执子颜色
+}
+
+// 五子棋房间全量快照推送（开局与断线重连下发）
+message GomokuRoomSnapshotPush {
+  int64             room_id              = 1;  // 房间ID
+  int32             board_size           = 2;  // 棋盘边长（15）
+  repeated int32    cells                = 3;  // 棋盘225格（row*15+col：0空/1黑/2白）
+  GomokuColor       current_turn         = 4;  // 当前执子方颜色
+  int32             move_count           = 5;  // 已落子总步数
+  GomokuMovePoint   last_move            = 6;  // 最后一手落子坐标
+  GomokuRoomPlayer  black_player         = 7;  // 黑棋玩家信息
+  GomokuRoomPlayer  white_player         = 8;  // 白棋玩家信息
+  int64             pending_draw_from_id = 9;  // 待回应求和发起者玩家ID（0表示无）
+  bool              is_reconnect         = 10; // 是否为断线重连快照
+}
+
+// 五子棋落子广播推送
+message GomokuMovePush {
+  int64           room_id      = 1;  // 房间ID
+  int64           player_id    = 2;  // 落子玩家ID
+  GomokuColor     color        = 3;  // 落子颜色
+  int32           row          = 4;  // 行坐标（0-14）
+  int32           col          = 5;  // 列坐标（0-14）
+  int32           move_count   = 6;  // 当前总步数
+  GomokuColor     next_turn    = 7;  // 下一手执子方颜色
+}
+
+// 五子棋求和邀请推送
+message GomokuDrawOfferPush {
+  int64 room_id        = 1;  // 房间ID
+  int64 from_player_id = 2;  // 发起求和的玩家ID
+}
+
+// 五子棋求和回应结果推送
+message GomokuDrawResultPush {
+  int64 room_id        = 1;  // 房间ID
+  int64 from_player_id = 2;  // 发起求和的玩家ID
+  int64 resp_player_id = 3;  // 回应求和的玩家ID
+  bool  accepted       = 4;  // 是否同意和棋
+}
+
+// 五子棋玩家在线状态推送
+message GomokuPlayerStatusPush {
+  int64 room_id   = 1;  // 房间ID
+  int64 player_id = 2;  // 状态变化的玩家ID
+  bool  online    = 3;  // 是否在线
+}
+
+// 五子棋终局结算推送
+message GomokuGameOverPush {
+  int64                     room_id           = 1;  // 房间ID
+  GomokuEndReason           reason            = 2;  // 终局原因
+  GomokuColor               winner_color      = 3;  // 胜方执子颜色（和棋时为 NONE）
+  int64                     winner_player_id  = 4;  // 胜方玩家ID（和棋时为 0）
+  repeated GomokuMovePoint  winning_line      = 5;  // 五连获胜棋子坐标列表（五连时有值）
+  int32                     my_score_delta    = 6;  // 己方积分变化（+10 / -10 / 0）
+  int32                     my_new_score      = 7;  // 己方结算后最新积分
+  int64                     my_beans          = 8;  // 己方当前欢乐豆余额
+}
+
+//////////下面是一些结构//////////
+
+// 棋子颜色
+enum GomokuColor {
+  GOMOKU_COLOR_NONE  = 0;  // 空位/无
+  GOMOKU_COLOR_BLACK = 1;  // 黑棋（先手）
+  GOMOKU_COLOR_WHITE = 2;  // 白棋（后手）
+}
+
+// 终局原因
+enum GomokuEndReason {
+  GOMOKU_END_NONE          = 0;  // 未结束
+  GOMOKU_END_FIVE_IN_ROW   = 1;  // 五子连珠获胜
+  GOMOKU_END_RESIGN        = 2;  // 对方主动认输
+  GOMOKU_END_DRAW_AGREED   = 3;  // 双方协商同意和棋
+  GOMOKU_END_BOARD_FULL    = 4;  // 棋盘225格满盘和棋
+}
+
+// 棋盘落子坐标点
+message GomokuMovePoint {
+  int32       row   = 1;  // 行坐标（0-14，-1表示无）
+  int32       col   = 2;  // 列坐标（0-14，-1表示无）
+  GomokuColor color = 3;  // 棋子颜色
+}
+
+// 房间内玩家信息
+message GomokuRoomPlayer {
+  PlayerBrief brief  = 1;  // 玩家简要信息
+  GomokuColor color  = 2;  // 执子颜色
+  bool        online = 3;  // 当前是否在线
+}

@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package simplegoactor.rpc;
+
+option go_package = "simplegoactor/server/common/proto/rpcpb;rpcpb";
+
+import "client/gomoku.proto";
+import "client/login.proto";
+
+// Game 逻辑服对外提供的 gRPC 服务
+service GameRpcService {
+  // 跨服互踢账号
+  rpc KickAccount (GameKickAccountAsk) returns (GameKickAccountAnswer);
+  // 向指定玩家下行推送客户端消息
+  rpc PushClientMsg (GamePushClientMsgAsk) returns (GamePushClientMsgAnswer);
+  // 通知玩家五子棋匹配成功并绑定房间路由
+  rpc GomokuMatchSuccess (GameGomokuMatchSuccessAsk) returns (GameGomokuMatchSuccessAnswer);
+  // 回调在线玩家进行五子棋终局结算与推送
+  rpc GomokuSettle (GameGomokuSettleAsk) returns (GameGomokuSettleAnswer);
+}
+
+// 跨服互踢账号请求
+message GameKickAccountAsk {
+  string                        account = 1;  // 被踢账号标识
+  simplegoactor.client.LogoutReason reason  = 2;  // 互踢原因
+  string                        message = 3;  // 提示文案
+}
+// 跨服互踢账号响应
+message GameKickAccountAnswer {
+  bool kicked = 1;  // 是否成功定位并踢出本地账号
+}
+
+// 向指定玩家下行推送客户端消息请求
+message GamePushClientMsgAsk {
+  int64 player_id = 1;  // 目标玩家ID
+  int32 msg_id    = 2;  // 客户端协议号（clientpb.MsgId）
+  bytes body      = 3;  // 序列化后的客户端推送消息体
+}
+// 向指定玩家下行推送客户端消息响应
+message GamePushClientMsgAnswer {
+  bool delivered = 1;  // 是否成功投递到玩家会话
+}
+
+// 通知玩家五子棋匹配成功请求
+message GameGomokuMatchSuccessAsk {
+  int64                            player_id    = 1;  // 目标玩家ID
+  int64                            room_id      = 2;  // 对局房间ID
+  int32                            room_node_id = 3;  // 房间所在 Room 节点ID
+  simplegoactor.client.GomokuColor my_color     = 4;  // 己方执子颜色
+}
+// 通知玩家五子棋匹配成功响应
+message GameGomokuMatchSuccessAnswer {
+  bool accepted = 1;  // 玩家是否成功接收匹配通知
+}
+
+// 五子棋终局结算回调请求
+message GameGomokuSettleAsk {
+  int64                                      player_id        = 1;  // 目标玩家ID
+  int64                                      room_id          = 2;  // 对局房间ID
+  simplegoactor.client.GomokuEndReason       reason           = 3;  // 终局原因
+  simplegoactor.client.GomokuColor           winner_color     = 4;  // 胜方执子颜色
+  int64                                      winner_player_id = 5;  // 胜方玩家ID（和棋为 0）
+  repeated simplegoactor.client.GomokuMovePoint winning_line  = 6;  // 五连获胜棋子坐标列表
+  int32                                      score_delta      = 7;  // 积分变化（+10 / -10 / 0）
+  int32                                      result_type      = 8;  // 战绩类型（1=胜，2=负，3=平）
+}
+// 五子棋终局结算回调响应
+message GameGomokuSettleAnswer {
+  bool settled = 1;  // 是否由在线 PlayerActor 完成结算（false 时 Room 回退离线落库）
+}

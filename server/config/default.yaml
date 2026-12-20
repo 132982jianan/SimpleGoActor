@@ -1,0 +1,43 @@
+node:
+  kind: game
+  id: 1
+  private_ip: 127.0.0.1
+  public_ip: 127.0.0.1
+  port_offset: 0
+  portal_base_http_port: 20000
+  portal_base_rpc_port: 21000
+  game_base_ws_port: 20100
+  game_base_rpc_port: 21200
+  center_base_rpc_port: 21300
+  room_base_rpc_port: 21400
+
+log:
+  level: info
+  format: text
+
+etcd:
+  endpoints:
+    - 127.0.0.1:42379
+  key_prefix: /simplegoactor
+  dial_timeout_sec: 5
+  lease_ttl_sec: 10
+  username: ""
+  password: ""
+
+mongo:
+  uri: mongodb://127.0.0.1:47017
+  database: simple_go_actor
+  connect_timeout_sec: 10
+
+gomoku:
+  init_beans: 1000
+  init_score: 1000
+  daily_claim_beans: 200
+  match_entry_fee: 50
+  score_win_delta: 10
+  score_lose_delta: 10
+  player_save_interval_sec: 300
+  stale_account_expire_sec: 60
+  ws_read_timeout_sec: 30
+  ws_write_timeout_sec: 20
+  rpc_call_timeout_sec: 10

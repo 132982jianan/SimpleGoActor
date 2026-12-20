@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package simplegoactor.client;
+
+option go_package = "simplegoactor/server/common/proto/clientpb;clientpb";
+
+// 统一业务错误码（无通用 MsgErrorPush，全部由各 Resp.code 返回）
+enum ErrorCode {
+  ERROR_CODE_OK                   = 0;     // 成功
+  ERROR_CODE_UNKNOWN              = 1;     // 未知内部错误
+  ERROR_CODE_INVALID_PARAM        = 2;     // 参数非法
+  ERROR_CODE_NOT_LOGGED_IN        = 3;     // 未完成登录
+  ERROR_CODE_SERVICE_UNAVAILABLE  = 4;     // 远端服务暂不可用
+
+  // 登录相关（100 - 199）
+  LOGIN_ALREADY_LOGIN             = 101;   // 账号已在其他设备登录（已触发互踢，请重试）
+  LOGIN_INVALID_ACCOUNT           = 102;   // 账号名称不合法
+  LOGIN_SECTOR_NOT_FOUND          = 103;   // 目标区服不存在
+  LOGIN_PLAYER_ALREADY_ONLINE     = 104;   // 角色已在当前会话登录
+
+  // 经济与每日领豆（200 - 299）
+  DAILY_ALREADY_CLAIMED           = 201;   // 今日已领取每日欢乐豆
+  BEANS_NOT_ENOUGH                = 202;   // 欢乐豆余额不足
+
+  // 五子棋匹配与对局（300 - 399）
+  GOMOKU_ALREADY_MATCHING         = 301;   // 当前已在匹配队列中
+  GOMOKU_NOT_MATCHING             = 302;   // 当前不在匹配队列中
+  GOMOKU_ALREADY_IN_ROOM          = 303;   // 当前正在五子棋对局中
+  GOMOKU_NOT_IN_ROOM              = 304;   // 当前不在五子棋对局中
+  GOMOKU_ROOM_NOT_FOUND           = 305;   // 五子棋房间不存在或已结束
+  GOMOKU_NOT_YOUR_TURN            = 306;   // 尚未轮到你落子
+  GOMOKU_CELL_OCCUPIED            = 307;   // 该棋格已有棋子
+  GOMOKU_GAME_ALREADY_OVER        = 308;   // 本局游戏已结束
+  GOMOKU_DRAW_ALREADY_PENDING     = 309;   // 已有待回应的求和请求
+  GOMOKU_DRAW_NOT_PENDING         = 310;   // 当前没有待回应的求和请求
+  GOMOKU_DRAW_CANNOT_RESPOND_SELF = 311;   // 不能回应自己发起的求和
+}

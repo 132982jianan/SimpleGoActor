@@ -1,0 +1,106 @@
+syntax = "proto3";
+
+package simplegoactor.rpc;
+
+option go_package = "simplegoactor/server/common/proto/rpcpb;rpcpb";
+
+import "client/common.proto";
+import "client/error.proto";
+
+// Room 对局服对外提供的 gRPC 服务
+service GomokuRoomRpcService {
+  // 创建纯内存五子棋对局房间
+  rpc CreateGomokuRoom (RoomCreateGomokuAsk) returns (RoomCreateGomokuAnswer);
+  // 玩家重连恢复路由并下发全量快照
+  rpc PlayerReconnect (RoomPlayerReconnectAsk) returns (RoomPlayerReconnectAnswer);
+  // 通知房间某玩家已断线（仅广播状态，不判负不毁房）
+  rpc PlayerOffline (RoomPlayerOfflineAsk) returns (RoomPlayerOfflineAnswer);
+  // 玩家落子操作
+  rpc PlayerMove (RoomPlayerMoveAsk) returns (RoomPlayerMoveAnswer);
+  // 玩家主动认输
+  rpc PlayerResign (RoomPlayerResignAsk) returns (RoomPlayerResignAnswer);
+  // 玩家发起求和
+  rpc PlayerDrawOffer (RoomPlayerDrawOfferAsk) returns (RoomPlayerDrawOfferAnswer);
+  // 玩家回应求和
+  rpc PlayerDrawRespond (RoomPlayerDrawRespondAsk) returns (RoomPlayerDrawRespondAnswer);
+}
+
+// 创建五子棋房间请求
+message RoomCreateGomokuAsk {
+  int64                           room_id            = 1;  // 全局唯一房间ID
+  int64                           black_player_id    = 2;  // 黑棋玩家ID
+  int32                           black_game_node_id = 3;  // 黑棋玩家当前 Game 节点ID
+  simplegoactor.client.PlayerBrief black_brief       = 4;  // 黑棋玩家简要信息
+  int64                           white_player_id    = 5;  // 白棋玩家ID
+  int32                           white_game_node_id = 6;  // 白棋玩家当前 Game 节点ID
+  simplegoactor.client.PlayerBrief white_brief       = 7;  // 白棋玩家简要信息
+}
+// 创建五子棋房间响应
+message RoomCreateGomokuAnswer {
+  simplegoactor.client.ErrorCode code = 1;  // 错误码
+}
+
+// 玩家重连房间请求
+message RoomPlayerReconnectAsk {
+  int64                           room_id      = 1;  // 房间ID
+  int64                           player_id    = 2;  // 重连玩家ID
+  int32                           game_node_id = 3;  // 重连后最新的 Game 节点ID
+  simplegoactor.client.PlayerBrief brief       = 4;  // 最新玩家简要信息
+}
+// 玩家重连房间响应
+message RoomPlayerReconnectAnswer {
+  simplegoactor.client.ErrorCode code = 1;  // 错误码
+}
+
+// 玩家断线通知请求
+message RoomPlayerOfflineAsk {
+  int64 room_id   = 1;  // 房间ID
+  int64 player_id = 2;  // 断线玩家ID
+}
+// 玩家断线通知响应
+message RoomPlayerOfflineAnswer {
+  bool ok = 1;  // 处理结果
+}
+
+// 玩家落子请求
+message RoomPlayerMoveAsk {
+  int64 room_id   = 1;  // 房间ID
+  int64 player_id = 2;  // 落子玩家ID
+  int32 row       = 3;  // 行坐标（0-14）
+  int32 col       = 4;  // 列坐标（0-14）
+}
+// 玩家落子响应
+message RoomPlayerMoveAnswer {
+  simplegoactor.client.ErrorCode code = 1;  // 错误码
+}
+
+// 玩家主动认输请求
+message RoomPlayerResignAsk {
+  int64 room_id   = 1;  // 房间ID
+  int64 player_id = 2;  // 认输玩家ID
+}
+// 玩家主动认输响应
+message RoomPlayerResignAnswer {
+  simplegoactor.client.ErrorCode code = 1;  // 错误码
+}
+
+// 玩家发起求和请求
+message RoomPlayerDrawOfferAsk {
+  int64 room_id   = 1;  // 房间ID
+  int64 player_id = 2;  // 发起求和玩家ID
+}
+// 玩家发起求和响应
+message RoomPlayerDrawOfferAnswer {
+  simplegoactor.client.ErrorCode code = 1;  // 错误码
+}
+
+// 玩家回应求和请求
+message RoomPlayerDrawRespondAsk {
+  int64 room_id   = 1;  // 房间ID
+  int64 player_id = 2;  // 回应求和玩家ID
+  bool  accept    = 3;  // 是否同意和棋
+}
+// 玩家回应求和响应
+message RoomPlayerDrawRespondAnswer {
+  simplegoactor.client.ErrorCode code = 1;  // 错误码
+}

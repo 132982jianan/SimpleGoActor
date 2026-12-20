@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+package simplegoactor.rpc;
+
+option go_package = "simplegoactor/server/common/proto/rpcpb;rpcpb";
+
+import "client/common.proto";
+import "client/error.proto";
+
+// Center 中心服对外提供的 gRPC 服务
+service CenterRpcService {
+  // 加入五子棋全局匹配队列
+  rpc GomokuMatchStart (CenterGomokuMatchStartAsk) returns (CenterGomokuMatchStartAnswer);
+  // 取消五子棋匹配队列（返回 removed 决定 Game 是否退豆）
+  rpc GomokuMatchCancel (CenterGomokuMatchCancelAsk) returns (CenterGomokuMatchCancelAnswer);
+  // 查询玩家当前活跃房间路由（用于断线重连与防重校验）
+  rpc GomokuQueryRoute (CenterGomokuQueryRouteAsk) returns (CenterGomokuQueryRouteAnswer);
+  // 销毁已终局的房间路由映射
+  rpc GomokuRemoveRoute (CenterGomokuRemoveRouteAsk) returns (CenterGomokuRemoveRouteAnswer);
+}
+
+// 加入五子棋匹配队列请求
+message CenterGomokuMatchStartAsk {
+  int64                           player_id    = 1;  // 玩家ID
+  int32                           game_node_id = 2;  // 玩家当前所在 Game 节点ID
+  simplegoactor.client.PlayerBrief brief       = 3;  // 玩家简要展示信息
+}
+// 加入五子棋匹配队列响应
+message CenterGomokuMatchStartAnswer {
+  simplegoactor.client.ErrorCode code = 1;  // 错误码
+}
+
+// 取消五子棋匹配请求
+message CenterGomokuMatchCancelAsk {
+  int64 player_id = 1;  // 玩家ID
+}
+// 取消五子棋匹配响应
+message CenterGomokuMatchCancelAnswer {
+  simplegoactor.client.ErrorCode code    = 1;  // 错误码
+  bool                           removed = 2;  // 是否真正从匹配队列移出（仅 true 才允许退豆）
+}
+
+// 查询玩家活跃房间路由请求
+message CenterGomokuQueryRouteAsk {
+  int64 player_id = 1;  // 玩家ID
+}
+// 查询玩家活跃房间路由响应
+message CenterGomokuQueryRouteAnswer {
+  bool  in_room      = 1;  // 是否在未结束对局中
+  int64 room_id      = 2;  // 房间ID
+  int32 room_node_id = 3;  // 房间所在 Room 节点ID
+}
+
+// 销毁房间路由请求
+message CenterGomokuRemoveRouteAsk {
+  int64 room_id = 1;  // 已结束的房间ID
+}
+// 销毁房间路由响应
+message CenterGomokuRemoveRouteAnswer {
+  bool removed = 1;  // 是否移除成功
+}

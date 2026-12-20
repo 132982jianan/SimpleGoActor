@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package simplegoactor.client;
+
+option go_package = "simplegoactor/server/common/proto/clientpb;clientpb";
+
+// 消息ID定义：Req 为奇数，Resp 和 Push 为偶数
+enum MsgId {
+  MSG_ID_NONE                 = 0;     // 占位值
+
+  // ==================== 登录与基础（1001 - 1999） ====================
+  HEART_REQ                   = 1001;  // 心跳请求
+  HEART_RESP                  = 1002;  // 心跳响应
+  ACCOUNT_LOGIN_REQ           = 1003;  // 账号登录请求
+  ACCOUNT_LOGIN_RESP          = 1004;  // 账号登录响应
+  SECTOR_LIST_REQ             = 1005;  // 区服列表请求
+  SECTOR_LIST_RESP            = 1006;  // 区服列表响应
+  PLAYER_LOGIN_REQ            = 1007;  // 角色登录请求
+  PLAYER_LOGIN_RESP           = 1008;  // 角色登录响应
+  DAILY_CLAIM_REQ             = 1009;  // 每日领豆请求
+  DAILY_CLAIM_RESP            = 1010;  // 每日领豆响应
+
+  ACCOUNT_LOGOUT_PUSH         = 1100;  // 账号登出/被踢推送
+  ACCOUNT_FAIL_PUSH           = 1102;  // 账号登录失败推送
+  PLAYER_INFO_PUSH            = 1104;  // 玩家档案信息推送
+  PLAYER_LOGIN_FINISH_PUSH    = 1106;  // 角色登录完成推送
+
+  // ==================== 五子棋业务（2001 - 2999） ====================
+  GOMOKU_MATCH_START_REQ      = 2001;  // 五子棋开始匹配请求
+  GOMOKU_MATCH_START_RESP     = 2002;  // 五子棋开始匹配响应
+  GOMOKU_MATCH_CANCEL_REQ     = 2003;  // 五子棋取消匹配请求
+  GOMOKU_MATCH_CANCEL_RESP    = 2004;  // 五子棋取消匹配响应
+  GOMOKU_MOVE_REQ             = 2005;  // 五子棋落子请求
+  GOMOKU_MOVE_RESP            = 2006;  // 五子棋落子响应
+  GOMOKU_RESIGN_REQ           = 2007;  // 五子棋认输请求
+  GOMOKU_RESIGN_RESP          = 2008;  // 五子棋认输响应
+  GOMOKU_DRAW_OFFER_REQ       = 2009;  // 五子棋发起求和请求
+  GOMOKU_DRAW_OFFER_RESP      = 2010;  // 五子棋发起求和响应
+  GOMOKU_DRAW_RESPOND_REQ     = 2011;  // 五子棋回应求和请求
+  GOMOKU_DRAW_RESPOND_RESP    = 2012;  // 五子棋回应求和响应
+
+  GOMOKU_MATCH_SUCCESS_PUSH   = 2100;  // 五子棋匹配成功推送
+  GOMOKU_ROOM_SNAPSHOT_PUSH   = 2102;  // 五子棋房间全量快照推送
+  GOMOKU_MOVE_PUSH            = 2104;  // 五子棋落子广播推送
+  GOMOKU_DRAW_OFFER_PUSH      = 2106;  // 五子棋求和邀请推送
+  GOMOKU_DRAW_RESULT_PUSH     = 2108;  // 五子棋求和回应结果推送
+  GOMOKU_PLAYER_STATUS_PUSH   = 2110;  // 五子棋玩家在线状态推送
+  GOMOKU_GAME_OVER_PUSH       = 2112;  // 五子棋终局结算推送
+}

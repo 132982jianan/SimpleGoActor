@@ -1,0 +1,104 @@
+syntax = "proto3";
+
+package simplegoactor.client;
+
+option go_package = "simplegoactor/server/common/proto/clientpb;clientpb";
+
+import "client/common.proto";
+import "client/error.proto";
+
+// 心跳请求
+message HeartReq {
+  int64 client_time = 1;  // 客户端时间戳（毫秒）
+}
+// 心跳响应
+message HeartResp {
+  ErrorCode code        = 1;  // 错误码
+  int64     server_time = 2;  // 服务端时间戳（毫秒）
+}
+
+// 账号登录请求
+message AccountLoginReq {
+  LoginType login_type = 1;  // 登录方式
+  string    account    = 2;  // 账号标识
+}
+// 账号登录响应
+message AccountLoginResp {
+  ErrorCode code    = 1;  // 错误码
+  string    account = 2;  // 登录成功的账号标识
+}
+
+// 区服列表请求
+message SectorListReq {
+}
+// 区服列表响应
+message SectorListResp {
+  ErrorCode           code    = 1;  // 错误码
+  repeated SectorInfo sectors = 2;  // 区服列表（固定 1 服）
+}
+
+// 角色登录请求
+message PlayerLoginReq {
+  int32 sector_id = 1;  // 目标区服ID（固定为 1）
+}
+// 角色登录响应
+message PlayerLoginResp {
+  ErrorCode code      = 1;  // 错误码
+  int64     player_id = 2;  // 角色唯一ID
+}
+
+// 每日领豆请求
+message DailyClaimReq {
+}
+// 每日领豆响应
+message DailyClaimResp {
+  ErrorCode code        = 1;  // 错误码
+  int64     claim_beans = 2;  // 本次领取欢乐豆数量
+  int64     total_beans = 3;  // 领取后总欢乐豆数量
+  string    claim_day   = 4;  // 领取日期（上海时区 YYYY-MM-DD）
+}
+
+// 账号登出/被踢推送
+message AccountLogoutPush {
+  LogoutReason reason  = 1;  // 登出原因
+  string       message = 2;  // 提示说明
+}
+
+// 账号登录失败推送
+message AccountFailPush {
+  ErrorCode code    = 1;  // 失败错误码
+  string    message = 2;  // 失败提示说明
+}
+
+// 玩家档案信息推送
+message PlayerInfoPush {
+  int64  player_id      = 1;   // 玩家唯一ID
+  string account        = 2;   // 所属账号
+  string nickname       = 3;   // 玩家昵称
+  int64  beans          = 4;   // 当前欢乐豆余额
+  int32  score          = 5;   // 当前五子棋积分
+  int32  win_count      = 6;   // 累计胜场
+  int32  lose_count     = 7;   // 累计负场
+  int32  draw_count     = 8;   // 累计平场
+  string last_claim_day = 9;   // 上次每日领豆日期（YYYY-MM-DD）
+  bool   can_claim_today = 10; // 今日是否可领取每日欢乐豆
+  bool   matching       = 11;  // 当前是否处于匹配中
+  int64  room_id        = 12;  // 当前所在对局房间ID（0表示不在房间）
+}
+
+// 角色登录完成推送
+message PlayerLoginFinishPush {
+  int64 player_id       = 1;  // 玩家唯一ID
+  bool  has_active_room = 2;  // 是否存在待重连的未结束对局
+  int64 active_room_id  = 3;  // 待重连对局房间ID
+}
+
+//////////下面是一些结构//////////
+
+// 账号登出原因
+enum LogoutReason {
+  LOGOUT_REASON_NONE        = 0;  // 未指定
+  LOGOUT_OTHER_LOGIN        = 1;  // 账号在其他设备登录被顶号
+  LOGOUT_SERVER_SHUTDOWN    = 2;  // 服务器停服维护
+  LOGOUT_HEARTBEAT_TIMEOUT  = 3;  // 心跳超时断开
+}
