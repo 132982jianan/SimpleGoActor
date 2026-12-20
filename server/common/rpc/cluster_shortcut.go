@@ -24,7 +24,7 @@ func CallGame[Req any, Resp any](
 	method func(rpcpb.GameRpcServiceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
 	req Req,
 ) (Resp, error) {
-	return CallNode(nil, defaultCluster(), etcd.NodeKindGame, gameNodeID, rpcpb.NewGameRpcServiceClient,
+	return CallNode(defaultCluster(), etcd.NodeKindGame, gameNodeID, rpcpb.NewGameRpcServiceClient,
 		func(ctx context.Context, stub rpcpb.GameRpcServiceClient) (Resp, error) {
 			return method(stub, ctx, req)
 		},
@@ -50,7 +50,7 @@ func CallCenter[Req any, Resp any](
 	method func(rpcpb.CenterRpcServiceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
 	req Req,
 ) (Resp, error) {
-	return CallAny(nil, defaultCluster(), etcd.NodeKindCenter, rpcpb.NewCenterRpcServiceClient,
+	return CallAny(defaultCluster(), etcd.NodeKindCenter, rpcpb.NewCenterRpcServiceClient,
 		func(ctx context.Context, stub rpcpb.CenterRpcServiceClient) (Resp, error) {
 			return method(stub, ctx, req)
 		},
@@ -76,7 +76,7 @@ func CallGomokuRoom[Req any, Resp any](
 	method func(rpcpb.GomokuRoomRpcServiceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
 	req Req,
 ) (Resp, error) {
-	return CallNode(nil, defaultCluster(), etcd.NodeKindRoom, roomNodeID, rpcpb.NewGomokuRoomRpcServiceClient,
+	return CallNode(defaultCluster(), etcd.NodeKindRoom, roomNodeID, rpcpb.NewGomokuRoomRpcServiceClient,
 		func(ctx context.Context, stub rpcpb.GomokuRoomRpcServiceClient) (Resp, error) {
 			return method(stub, ctx, req)
 		},
@@ -103,6 +103,6 @@ func PickHealthyRoomNode() (etcd.NodeInfo, error) {
 }
 
 // PostAsync 向全局 Cluster 投递异步保序任务
-func PostAsync(label string, task func(ctx context.Context)) {
+func PostAsync(label string, task func()) {
 	defaultCluster().PostAsync(label, task)
 }

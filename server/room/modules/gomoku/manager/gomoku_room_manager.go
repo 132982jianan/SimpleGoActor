@@ -1,14 +1,15 @@
 package manager
 
 import (
-	"context"
 	"log/slog"
 	"time"
 
+	"go.mongodb.org/mongo-driver/v2/bson"
+	mongodriver "go.mongodb.org/mongo-driver/v2/mongo"
 	"google.golang.org/protobuf/proto"
 
 	"simplegoactor/server/common/config"
-	"simplegoactor/server/common/db"
+	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 	"simplegoactor/server/common/rpc"
@@ -17,20 +18,11 @@ import (
 )
 
 // GomokuRoomManager 负责在 GomokuRoomActor 邮箱内串行驱动五子棋对弈、重连与结算
-type GomokuRoomManager struct {
-	gomokuConfig config.GomokuConfig
-	playerRepo   *db.PlayerRepository
-}
+type GomokuRoomManager struct{}
 
 // NewGomokuRoomManager 创建五子棋对局房间管理器
-func NewGomokuRoomManager(
-	gomokuConfig config.GomokuConfig,
-	playerRepo *db.PlayerRepository,
-) *GomokuRoomManager {
-	return &GomokuRoomManager{
-		gomokuConfig: gomokuConfig,
-		playerRepo:   playerRepo,
-	}
+func NewGomokuRoomManager() *GomokuRoomManager {
+	return &GomokuRoomManager{}
 }
 
 // 功能：初始化纯内存对局房间并向双方下发开局全量棋盘快照
@@ -312,7 +304,7 @@ func (roomManager *GomokuRoomManager) finishGame(roomActor *roomactor.GomokuRoom
 	}
 
 	// 异步编排严格因果顺序：先销毁 Center 房间路由，再回调双方 Game 结算并推送 GomokuGameOverPush
-	rpc.PostAsync("FinishGomokuRoomSettle", func(postCtx context.Context) {
+	rpc.PostAsync("FinishGomokuRoomSettle", func() {
 		if _, err := rpc.CallCenter(rpcpb.CenterRpcServiceClient.GomokuRemoveRoute, &rpcpb.CenterGomokuRemoveRouteAsk{
 			RoomId: roomID,
 		}); err != nil {
@@ -334,7 +326,7 @@ func (roomManager *GomokuRoomManager) finishGame(roomActor *roomactor.GomokuRoom
 				}
 			}
 			if !settledOnline {
-				if err := roomManager.playerRepo.OfflineSettlePlayer(postCtx, settleTask.playerID, settleTask.scoreDelta, settleTask.resultType, nowMillis); err != nil {
+				if err := roomManager.offlineSettlePlayer(settleTask.playerID, settleTask.scoreDelta, settleTask.resultType, nowMillis); err != nil {
 					slog.Error("offline gomoku settle mongo update failed",
 						"playerId", settleTask.playerID,
 						"scoreDelta", settleTask.scoreDelta,
@@ -356,6 +348,40 @@ func (roomManager *GomokuRoomManager) finishGame(roomActor *roomactor.GomokuRoom
 	roomActor.Close()
 }
 
+// 功能：离线玩家终局结算原子落库（使用 MongoDB 5.0 聚合管道更新保证积分最低为 0）
+func (roomManager *GomokuRoomManager) offlineSettlePlayer(
+	playerID int64,
+	scoreDelta int32,
+	resultType int32,
+	nowMillis int64,
+) error {
+	var winIncrement, loseIncrement, drawIncrement int32
+	switch resultType {
+	case 1:
+		winIncrement = 1
+	case 2:
+		loseIncrement = 1
+	case 3:
+		drawIncrement = 1
+	}
+
+	updatePipeline := mongodriver.Pipeline{
+		{{Key: "$set", Value: bson.D{
+			{Key: "score", Value: bson.D{{Key: "$max", Value: bson.A{
+				int32(0),
+				bson.D{{Key: "$add", Value: bson.A{"$score", scoreDelta}}},
+			}}}},
+			{Key: "win_count", Value: bson.D{{Key: "$add", Value: bson.A{"$win_count", winIncrement}}}},
+			{Key: "lose_count", Value: bson.D{{Key: "$add", Value: bson.A{"$lose_count", loseIncrement}}}},
+			{Key: "draw_count", Value: bson.D{{Key: "$add", Value: bson.A{"$draw_count", drawIncrement}}}},
+			{Key: "updated_at", Value: nowMillis},
+		}}},
+	}
+
+	_, err := mongo.Db.DbPlayer.UpdateOne(bson.M{"_id": playerID}, updatePipeline)
+	return err
+}
+
 func (roomManager *GomokuRoomManager) computePlayerOutcome(
 	myColor clientpb.GomokuColor,
 	winnerColor clientpb.GomokuColor,
@@ -364,9 +390,9 @@ func (roomManager *GomokuRoomManager) computePlayerOutcome(
 		return 0, 3 // 平
 	}
 	if myColor == winnerColor {
-		return roomManager.gomokuConfig.ScoreWinDelta, 1 // 胜
+		return config.Global().ScoreWinDelta, 1 // 胜
 	}
-	return -roomManager.gomokuConfig.ScoreLoseDelta, 2 // 负
+	return -config.Global().ScoreLoseDelta, 2 // 负
 }
 
 func (roomManager *GomokuRoomManager) buildRoomSnapshot(roomState *roomactor.GomokuRoomActorState, isReconnect bool) *clientpb.GomokuRoomSnapshotPush {

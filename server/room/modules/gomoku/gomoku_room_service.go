@@ -1,13 +1,9 @@
 package gomoku
 
 import (
-	"context"
 	"errors"
-	"time"
 
 	"simplegoactor/server/common/actor"
-	"simplegoactor/server/common/config"
-	"simplegoactor/server/common/db"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 	roomactor "simplegoactor/server/room/modules/gomoku/actor"
@@ -23,12 +19,10 @@ type GomokuRoomService struct {
 // NewGomokuRoomService 创建五子棋对局房间领域服务
 func NewGomokuRoomService(
 	actorManager *actor.ActorManager,
-	gomokuConfig config.GomokuConfig,
-	playerRepo *db.PlayerRepository,
 ) *GomokuRoomService {
 	return &GomokuRoomService{
 		actorManager: actorManager,
-		roomManager:  manager.NewGomokuRoomManager(gomokuConfig, playerRepo),
+		roomManager:  manager.NewGomokuRoomManager(),
 	}
 }
 
@@ -38,21 +32,18 @@ func (roomService *GomokuRoomService) Name() string {
 }
 
 // Init 无阻塞初始化
-func (roomService *GomokuRoomService) Init(_ context.Context) error {
+func (roomService *GomokuRoomService) Init() error {
 	return nil
 }
 
 // Start 对局房间服务就绪
-func (roomService *GomokuRoomService) Start(_ context.Context) error {
+func (roomService *GomokuRoomService) Start() error {
 	return nil
 }
 
 // Stop 优雅关闭全部活跃对局房间 Actor
-func (roomService *GomokuRoomService) Stop(ctx context.Context) error {
-	stopCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
+func (roomService *GomokuRoomService) Stop() error {
 	return actor.FinalizeProto[roomactor.GomokuRoomActorID](
-		stopCtx,
 		roomService.actorManager,
 		&rpcpb.RoomShutdownAsk{},
 	)
@@ -60,11 +51,9 @@ func (roomService *GomokuRoomService) Stop(ctx context.Context) error {
 
 // 功能：向房间 Actor 投递创建对局房间请求
 func (roomService *GomokuRoomService) RequestCreateRoom(
-	ctx context.Context,
 	ask *rpcpb.RoomCreateGomokuAsk,
 ) (*rpcpb.RoomCreateGomokuAnswer, error) {
 	return actor.CallProto[*rpcpb.RoomCreateGomokuAnswer](
-		ctx,
 		roomService.actorManager,
 		roomactor.GomokuRoomActorID{RoomID: ask.GetRoomId()},
 		ask,
@@ -73,11 +62,9 @@ func (roomService *GomokuRoomService) RequestCreateRoom(
 
 // 功能：向房间 Actor 投递玩家断线重连请求
 func (roomService *GomokuRoomService) RequestPlayerReconnect(
-	ctx context.Context,
 	ask *rpcpb.RoomPlayerReconnectAsk,
 ) (*rpcpb.RoomPlayerReconnectAnswer, error) {
 	answer, err := actor.CallProto[*rpcpb.RoomPlayerReconnectAnswer](
-		ctx,
 		roomService.actorManager,
 		roomactor.GomokuRoomActorID{RoomID: ask.GetRoomId()},
 		ask,
@@ -90,11 +77,9 @@ func (roomService *GomokuRoomService) RequestPlayerReconnect(
 
 // 功能：向房间 Actor 投递玩家断线离线通知
 func (roomService *GomokuRoomService) RequestPlayerOffline(
-	ctx context.Context,
 	ask *rpcpb.RoomPlayerOfflineAsk,
 ) (*rpcpb.RoomPlayerOfflineAnswer, error) {
 	answer, err := actor.CallProto[*rpcpb.RoomPlayerOfflineAnswer](
-		ctx,
 		roomService.actorManager,
 		roomactor.GomokuRoomActorID{RoomID: ask.GetRoomId()},
 		ask,
@@ -107,11 +92,9 @@ func (roomService *GomokuRoomService) RequestPlayerOffline(
 
 // 功能：向房间 Actor 投递玩家落子请求
 func (roomService *GomokuRoomService) RequestPlayerMove(
-	ctx context.Context,
 	ask *rpcpb.RoomPlayerMoveAsk,
 ) (*rpcpb.RoomPlayerMoveAnswer, error) {
 	answer, err := actor.CallProto[*rpcpb.RoomPlayerMoveAnswer](
-		ctx,
 		roomService.actorManager,
 		roomactor.GomokuRoomActorID{RoomID: ask.GetRoomId()},
 		ask,
@@ -124,11 +107,9 @@ func (roomService *GomokuRoomService) RequestPlayerMove(
 
 // 功能：向房间 Actor 投递玩家认输请求
 func (roomService *GomokuRoomService) RequestPlayerResign(
-	ctx context.Context,
 	ask *rpcpb.RoomPlayerResignAsk,
 ) (*rpcpb.RoomPlayerResignAnswer, error) {
 	answer, err := actor.CallProto[*rpcpb.RoomPlayerResignAnswer](
-		ctx,
 		roomService.actorManager,
 		roomactor.GomokuRoomActorID{RoomID: ask.GetRoomId()},
 		ask,
@@ -141,11 +122,9 @@ func (roomService *GomokuRoomService) RequestPlayerResign(
 
 // 功能：向房间 Actor 投递玩家发起求和请求
 func (roomService *GomokuRoomService) RequestPlayerDrawOffer(
-	ctx context.Context,
 	ask *rpcpb.RoomPlayerDrawOfferAsk,
 ) (*rpcpb.RoomPlayerDrawOfferAnswer, error) {
 	answer, err := actor.CallProto[*rpcpb.RoomPlayerDrawOfferAnswer](
-		ctx,
 		roomService.actorManager,
 		roomactor.GomokuRoomActorID{RoomID: ask.GetRoomId()},
 		ask,
@@ -158,11 +137,9 @@ func (roomService *GomokuRoomService) RequestPlayerDrawOffer(
 
 // 功能：向房间 Actor 投递玩家回应求和请求
 func (roomService *GomokuRoomService) RequestPlayerDrawRespond(
-	ctx context.Context,
 	ask *rpcpb.RoomPlayerDrawRespondAsk,
 ) (*rpcpb.RoomPlayerDrawRespondAnswer, error) {
 	answer, err := actor.CallProto[*rpcpb.RoomPlayerDrawRespondAnswer](
-		ctx,
 		roomService.actorManager,
 		roomactor.GomokuRoomActorID{RoomID: ask.GetRoomId()},
 		ask,

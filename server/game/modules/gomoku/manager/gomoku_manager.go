@@ -17,19 +17,16 @@ import (
 // GomokuManager 负责在 PlayerActor 邮箱内串行处理五子棋无锁扣退豆、匹配接入、对局转发与终局结算
 type GomokuManager struct {
 	selfGameNodeID int32
-	gomokuConfig   config.GomokuConfig
 	sessionService *session.SessionService
 }
 
 // NewGomokuManager 创建 Game 侧五子棋领域管理器
 func NewGomokuManager(
 	selfGameNodeID int32,
-	gomokuConfig config.GomokuConfig,
 	sessionService *session.SessionService,
 ) *GomokuManager {
 	return &GomokuManager{
 		selfGameNodeID: selfGameNodeID,
-		gomokuConfig:   gomokuConfig,
 		sessionService: sessionService,
 	}
 }
@@ -51,7 +48,7 @@ func (gomokuManager *GomokuManager) HandleMatchStart(playerActor *playeractor.Pl
 		})
 		return
 	}
-	entryFee := gomokuManager.gomokuConfig.MatchEntryFee
+	entryFee := config.Global().MatchEntryFee
 	if playerModel.Beans < entryFee {
 		gomokuManager.sendMsg(playerActor.State.SessionID, clientpb.MsgId_GOMOKU_MATCH_START_RESP, &clientpb.GomokuMatchStartResp{
 			Code:  clientpb.ErrorCode_BEANS_NOT_ENOUGH,
@@ -129,7 +126,7 @@ func (gomokuManager *GomokuManager) HandleMatchCancel(playerActor *playeractor.P
 
 	playerActor.State.Matching = false
 	if cancelAnswer.GetRemoved() {
-		entryFee := gomokuManager.gomokuConfig.MatchEntryFee
+		entryFee := config.Global().MatchEntryFee
 		playerModel.Beans += entryFee
 		playerModel.UpdatedAt = time.Now().UnixMilli()
 		playerActor.State.Dirty = true

@@ -20,7 +20,7 @@ const postLaneCount = 64
 
 type postTask struct {
 	label string
-	run   func(ctx context.Context)
+	run   func()
 }
 
 type postLane struct {
@@ -56,7 +56,7 @@ func (cluster *Cluster) Name() string {
 }
 
 // Init 初始化 64 分片异步投递通道池
-func (cluster *Cluster) Init(_ context.Context) error {
+func (cluster *Cluster) Init() error {
 	for i := 0; i < postLaneCount; i++ {
 		cluster.lanes[i] = &postLane{
 			mailbox: actor.NewUnboundedMailbox[postTask](),
@@ -67,7 +67,7 @@ func (cluster *Cluster) Init(_ context.Context) error {
 }
 
 // Start 启动 64 个分片串行消费 goroutine
-func (cluster *Cluster) Start(_ context.Context) error {
+func (cluster *Cluster) Start() error {
 	for i := 0; i < postLaneCount; i++ {
 		lane := cluster.lanes[i]
 		cluster.workerGroup.Add(1)
@@ -77,7 +77,7 @@ func (cluster *Cluster) Start(_ context.Context) error {
 }
 
 // Stop 关闭投递入口并在关闭 gRPC 连接池前尽量排空所有在途异步 Post
-func (cluster *Cluster) Stop(ctx context.Context) error {
+func (cluster *Cluster) Stop() error {
 	if !cluster.closing.CompareAndSwap(false, true) {
 		return nil
 	}
@@ -100,7 +100,6 @@ func (cluster *Cluster) Stop(ctx context.Context) error {
 	case <-drainedCh:
 	case <-drainTimer.C:
 		slog.Warn("cluster post lanes drain timeout")
-	case <-ctx.Done():
 	}
 	return nil
 }
@@ -137,9 +136,7 @@ func (cluster *Cluster) executePostTask(task postTask) {
 			)
 		}
 	}()
-	postCtx, cancel := context.WithTimeout(context.Background(), cluster.defaultTimeout)
-	defer cancel()
-	task.run(postCtx)
+	task.run()
 }
 
 func (cluster *Cluster) enqueueLane(shardKey string, task postTask) {
@@ -157,18 +154,12 @@ func (cluster *Cluster) enqueueLane(shardKey string, task postTask) {
 	lane.mailbox.Push(task)
 }
 
-func (cluster *Cluster) ensureTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
-	if ctx == nil {
-		return context.WithTimeout(context.Background(), cluster.defaultTimeout)
-	}
-	if _, hasDeadline := ctx.Deadline(); hasDeadline {
-		return ctx, func() {}
-	}
-	return context.WithTimeout(ctx, cluster.defaultTimeout)
+func (cluster *Cluster) newCallContext() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), cluster.defaultTimeout)
 }
 
 // PostAsync 向指定分片键投递异步保序任务（绝不阻塞调用方 Actor）
-func (cluster *Cluster) PostAsync(label string, task func(ctx context.Context)) {
+func (cluster *Cluster) PostAsync(label string, task func()) {
 	cluster.enqueueLane(label, postTask{label: label, run: task})
 }
 
@@ -189,7 +180,6 @@ func (cluster *Cluster) HasHealthyNodes(nodeKinds ...etcd.NodeKind) bool {
 
 // CallNode 向指定 (NodeKind, NodeID) 发起强类型同步 gRPC 调用
 func CallNode[Client any, Resp any](
-	ctx context.Context,
 	cluster *Cluster,
 	nodeKind etcd.NodeKind,
 	nodeID int32,
@@ -201,14 +191,13 @@ func CallNode[Client any, Resp any](
 	if err != nil {
 		return zero, err
 	}
-	callCtx, cancel := cluster.ensureTimeout(ctx)
+	callCtx, cancel := cluster.newCallContext()
 	defer cancel()
 	return invoke(callCtx, newClient(grpcConn))
 }
 
 // CallAny 轮询选取指定 NodeKind 的健康节点发起强类型同步 gRPC 调用
 func CallAny[Client any, Resp any](
-	ctx context.Context,
 	cluster *Cluster,
 	nodeKind etcd.NodeKind,
 	newClient func(grpc.ClientConnInterface) Client,
@@ -219,7 +208,7 @@ func CallAny[Client any, Resp any](
 	if err != nil {
 		return zero, err
 	}
-	callCtx, cancel := cluster.ensureTimeout(ctx)
+	callCtx, cancel := cluster.newCallContext()
 	defer cancel()
 	return invoke(callCtx, newClient(grpcConn))
 }
@@ -236,7 +225,7 @@ func PostNode[Client any](
 	shardKey := string(nodeKind) + ":" + strconv.FormatInt(int64(nodeID), 10)
 	cluster.enqueueLane(shardKey, postTask{
 		label: label,
-		run: func(postCtx context.Context) {
+		run: func() {
 			grpcConn, err := cluster.subscriber.GetConn(nodeKind, nodeID)
 			if err != nil {
 				slog.Warn("cluster post node skipped: node unavailable",
@@ -247,6 +236,8 @@ func PostNode[Client any](
 				)
 				return
 			}
+			postCtx, cancel := cluster.newCallContext()
+			defer cancel()
 			if err := invoke(postCtx, newClient(grpcConn)); err != nil {
 				slog.Warn("cluster post node rpc failed",
 					"label", label,
@@ -269,7 +260,7 @@ func PostAny[Client any](
 ) {
 	cluster.enqueueLane(string(nodeKind)+":"+label, postTask{
 		label: label,
-		run: func(postCtx context.Context) {
+		run: func() {
 			nodeInfo, grpcConn, err := cluster.subscriber.PickConn(nodeKind)
 			if err != nil {
 				slog.Warn("cluster post any skipped: no healthy node",
@@ -279,6 +270,8 @@ func PostAny[Client any](
 				)
 				return
 			}
+			postCtx, cancel := cluster.newCallContext()
+			defer cancel()
 			if err := invoke(postCtx, newClient(grpcConn)); err != nil {
 				slog.Warn("cluster post any rpc failed",
 					"label", label,

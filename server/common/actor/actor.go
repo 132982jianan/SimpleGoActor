@@ -1,14 +1,12 @@
 package actor
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"runtime/debug"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -24,9 +22,9 @@ var (
 	ErrHandlerNotRegistered = errors.New("actor message handler not registered")
 	// ErrInvalidInitialState 初始状态类型不匹配
 	ErrInvalidInitialState = errors.New("invalid actor initial state type")
+	// ErrActorTimeout Actor 同步调用或停服等待超时
+	ErrActorTimeout = errors.New("actor operation timed out")
 )
-
-const defaultCloseHookTimeout = 15 * time.Second
 
 // ActorKey ActorID 的运行时接口约束（用于 CallProto / PostProto 参数传递）
 type ActorKey interface {
@@ -45,10 +43,9 @@ type callResult struct {
 }
 
 type messageEnvelope struct {
-	ctx      context.Context
 	ask      proto.Message
 	spawning bool
-	invoke   func(ctx context.Context, actorAny any, ask proto.Message, spawning bool) (proto.Message, error)
+	invoke   func(actorAny any, ask proto.Message, spawning bool) (proto.Message, error)
 	replyCh  chan callResult
 }
 
@@ -57,13 +54,12 @@ type messageEnvelope struct {
 type Actor[ID ActorID, State any] struct {
 	ID         ID
 	State      State
-	currentCtx context.Context
 	mailbox    *UnboundedMailbox[*messageEnvelope]
 	closeCh    chan struct{}
 	doneCh     chan struct{}
 	closed     atomic.Bool
 	hooksMu    sync.Mutex
-	closeHooks []func(context.Context)
+	closeHooks []func()
 	onExit     func()
 }
 
@@ -78,16 +74,8 @@ func newActor[ID ActorID, State any](actorID ID, state State, onExit func()) *Ac
 	}
 }
 
-// Context 返回当前正在处理消息的上下文（仅限 Actor 邮箱主循环内调用）
-func (actorInstance *Actor[ID, State]) Context() context.Context {
-	if actorInstance.currentCtx != nil {
-		return actorInstance.currentCtx
-	}
-	return context.Background()
-}
-
-// OnClose 注册 Actor 退出前执行的清理钩子（按注册顺序串行执行，使用独立超时 context）
-func (actorInstance *Actor[ID, State]) OnClose(hook func(context.Context)) {
+// OnClose 注册 Actor 退出前执行的清理钩子（按注册顺序串行执行）
+func (actorInstance *Actor[ID, State]) OnClose(hook func()) {
 	if hook == nil {
 		return
 	}
@@ -162,15 +150,7 @@ func (actorInstance *Actor[ID, State]) processEnvelope(envelope *messageEnvelope
 			}
 		}()
 
-		messageCtx := envelope.ctx
-		if messageCtx == nil {
-			messageCtx = context.Background()
-		}
-		actorInstance.currentCtx = messageCtx
-		defer func() {
-			actorInstance.currentCtx = nil
-		}()
-		answer, err = envelope.invoke(messageCtx, actorInstance, envelope.ask, envelope.spawning)
+		answer, err = envelope.invoke(actorInstance, envelope.ask, envelope.spawning)
 	}()
 
 	// 若首次 Spawn 失败且业务未手动关闭，自动关闭避免留下半初始化僵尸实例
@@ -198,16 +178,14 @@ func (actorInstance *Actor[ID, State]) cleanup() {
 		}
 	}
 
-	// 2. 依次执行所有 OnClose 钩子（使用独立超时 context，避免外部取消导致刷盘失败）
+	// 2. 依次执行所有 OnClose 钩子
 	actorInstance.hooksMu.Lock()
-	hooks := make([]func(context.Context), len(actorInstance.closeHooks))
+	hooks := make([]func(), len(actorInstance.closeHooks))
 	copy(hooks, actorInstance.closeHooks)
 	actorInstance.hooksMu.Unlock()
 
 	for _, hook := range hooks {
 		func() {
-			hookCtx, cancel := context.WithTimeout(context.Background(), defaultCloseHookTimeout)
-			defer cancel()
 			defer func() {
 				if recovered := recover(); recovered != nil {
 					slog.Error("actor OnClose hook panic recovered",
@@ -217,7 +195,7 @@ func (actorInstance *Actor[ID, State]) cleanup() {
 					)
 				}
 			}()
-			hook(hookCtx)
+			hook()
 		}()
 	}
 

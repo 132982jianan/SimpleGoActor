@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"context"
 	"fmt"
 	"log/slog"
 )
@@ -11,11 +10,11 @@ type IService interface {
 	// Name 返回服务名称，用于日志与排障
 	Name() string
 	// Init 执行依赖初始化与资源校验
-	Init(ctx context.Context) error
+	Init() error
 	// Start 启动对外监听或后台任务
-	Start(ctx context.Context) error
+	Start() error
 	// Stop 优雅停止服务并释放资源
-	Stop(ctx context.Context) error
+	Stop() error
 }
 
 // Lifecycle 管理服务的顺序初始化、顺序启动与逆序优雅停服
@@ -38,17 +37,17 @@ func (lifecycle *Lifecycle) Register(service IService) {
 }
 
 // StartAll 先按注册顺序执行全部 Init，再按注册顺序执行全部 Start
-func (lifecycle *Lifecycle) StartAll(ctx context.Context) error {
+func (lifecycle *Lifecycle) StartAll() error {
 	for _, service := range lifecycle.registeredServices {
 		slog.Info("initializing service", "service", service.Name())
-		if err := service.Init(ctx); err != nil {
+		if err := service.Init(); err != nil {
 			return fmt.Errorf("init service %s failed: %w", service.Name(), err)
 		}
 	}
 
 	for _, service := range lifecycle.registeredServices {
 		slog.Info("starting service", "service", service.Name())
-		if err := service.Start(ctx); err != nil {
+		if err := service.Start(); err != nil {
 			return fmt.Errorf("start service %s failed: %w", service.Name(), err)
 		}
 		lifecycle.startedServices = append(lifecycle.startedServices, service)
@@ -57,11 +56,11 @@ func (lifecycle *Lifecycle) StartAll(ctx context.Context) error {
 }
 
 // StopAll 按启动的严格逆序执行 Stop，确保上层业务先停、底层中间件后停
-func (lifecycle *Lifecycle) StopAll(ctx context.Context) {
+func (lifecycle *Lifecycle) StopAll() {
 	for i := len(lifecycle.startedServices) - 1; i >= 0; i-- {
 		service := lifecycle.startedServices[i]
 		slog.Info("stopping service", "service", service.Name())
-		if err := service.Stop(ctx); err != nil {
+		if err := service.Stop(); err != nil {
 			slog.Error("stop service failed", "service", service.Name(), "error", err)
 		}
 	}

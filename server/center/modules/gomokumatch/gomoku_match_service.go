@@ -1,14 +1,11 @@
 package gomokumatch
 
 import (
-	"context"
-	"time"
-
 	matchactor "simplegoactor/server/center/modules/gomokumatch/actor"
 	"simplegoactor/server/center/modules/gomokumatch/manager"
 	"simplegoactor/server/center/modules/gomokuroommgr"
 	"simplegoactor/server/common/actor"
-	"simplegoactor/server/common/db"
+	"simplegoactor/server/common/id"
 	"simplegoactor/server/common/proto/rpcpb"
 )
 
@@ -22,7 +19,7 @@ type GomokuMatchService struct {
 func NewGomokuMatchService(
 	actorManager *actor.ActorManager,
 	roomMgrService *gomokuroommgr.GomokuRoomMgrService,
-	idService *db.IDService,
+	idService *id.IDService,
 ) *GomokuMatchService {
 	return &GomokuMatchService{
 		actorManager: actorManager,
@@ -36,21 +33,18 @@ func (matchService *GomokuMatchService) Name() string {
 }
 
 // Init 无阻塞初始化
-func (matchService *GomokuMatchService) Init(_ context.Context) error {
+func (matchService *GomokuMatchService) Init() error {
 	return nil
 }
 
 // Start 匹配服务就绪
-func (matchService *GomokuMatchService) Start(_ context.Context) error {
+func (matchService *GomokuMatchService) Start() error {
 	return nil
 }
 
 // Stop 优雅关闭匹配队列单例 Actor
-func (matchService *GomokuMatchService) Stop(ctx context.Context) error {
-	stopCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
+func (matchService *GomokuMatchService) Stop() error {
 	return actor.FinalizeProto[matchactor.GomokuMatchActorID](
-		stopCtx,
 		matchService.actorManager,
 		&rpcpb.CenterActorShutdownAsk{},
 	)
@@ -58,11 +52,9 @@ func (matchService *GomokuMatchService) Stop(ctx context.Context) error {
 
 // 功能：向匹配 Actor 投递玩家加入队列请求
 func (matchService *GomokuMatchService) RequestMatchStart(
-	ctx context.Context,
 	ask *rpcpb.CenterGomokuMatchStartAsk,
 ) (*rpcpb.CenterGomokuMatchStartAnswer, error) {
 	return actor.CallProto[*rpcpb.CenterGomokuMatchStartAnswer](
-		ctx,
 		matchService.actorManager,
 		matchactor.GomokuMatchActorID{},
 		ask,
@@ -71,11 +63,9 @@ func (matchService *GomokuMatchService) RequestMatchStart(
 
 // 功能：向匹配 Actor 投递玩家取消排队请求
 func (matchService *GomokuMatchService) RequestMatchCancel(
-	ctx context.Context,
 	ask *rpcpb.CenterGomokuMatchCancelAsk,
 ) (*rpcpb.CenterGomokuMatchCancelAnswer, error) {
 	return actor.CallProto[*rpcpb.CenterGomokuMatchCancelAnswer](
-		ctx,
 		matchService.actorManager,
 		matchactor.GomokuMatchActorID{},
 		ask,

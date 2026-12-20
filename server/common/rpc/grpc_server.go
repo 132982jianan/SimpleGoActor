@@ -1,10 +1,10 @@
 package rpc
 
 import (
-	"context"
 	"fmt"
 	"log/slog"
 	"net"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/health"
@@ -44,7 +44,7 @@ func (grpcService *GRPCServerService) Server() *grpc.Server {
 }
 
 // Init 绑定 gRPC TCP 监听端口
-func (grpcService *GRPCServerService) Init(_ context.Context) error {
+func (grpcService *GRPCServerService) Init() error {
 	listenAddr := fmt.Sprintf("0.0.0.0:%d", grpcService.listenPort)
 	tcpListener, err := net.Listen("tcp", listenAddr)
 	if err != nil {
@@ -55,7 +55,7 @@ func (grpcService *GRPCServerService) Init(_ context.Context) error {
 }
 
 // Start 启动 gRPC 服务监听循环
-func (grpcService *GRPCServerService) Start(_ context.Context) error {
+func (grpcService *GRPCServerService) Start() error {
 	slog.Info("grpc server listening", "addr", grpcService.tcpListener.Addr().String())
 	go func() {
 		if err := grpcService.grpcServer.Serve(grpcService.tcpListener); err != nil {
@@ -66,7 +66,7 @@ func (grpcService *GRPCServerService) Start(_ context.Context) error {
 }
 
 // Stop 标记健康检查下线并优雅停止 gRPC 服务
-func (grpcService *GRPCServerService) Stop(ctx context.Context) error {
+func (grpcService *GRPCServerService) Stop() error {
 	grpcService.healthServer.SetServingStatus("", grpc_health_v1.HealthCheckResponse_NOT_SERVING)
 	stoppedCh := make(chan struct{})
 	go func() {
@@ -74,10 +74,13 @@ func (grpcService *GRPCServerService) Stop(ctx context.Context) error {
 		close(stoppedCh)
 	}()
 
+	stopTimer := time.NewTimer(10 * time.Second)
+	defer stopTimer.Stop()
+
 	select {
 	case <-stoppedCh:
 		return nil
-	case <-ctx.Done():
+	case <-stopTimer.C:
 		grpcService.grpcServer.Stop()
 		return nil
 	}

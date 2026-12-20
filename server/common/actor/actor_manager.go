@@ -1,7 +1,6 @@
 package actor
 
 import (
-	"context"
 	"fmt"
 	"reflect"
 	"sync"
@@ -61,7 +60,6 @@ func (actorManager *ActorManager) resolve(idType reflect.Type, ask proto.Message
 
 // CallProto 同步向目标 Actor 投递 Ask 消息并等待强类型 Answer 返回
 func CallProto[Answer proto.Message](
-	ctx context.Context,
 	actorManager *ActorManager,
 	actorID ActorKey,
 	ask proto.Message,
@@ -85,7 +83,7 @@ func CallProto[Answer proto.Message](
 		initState = initialState[0]
 	}
 
-	rawAnswer, err := actorGroup.dispatchCall(ctx, actorID, ask, descriptor, initState)
+	rawAnswer, err := actorGroup.dispatchCall(actorID, ask, descriptor, initState)
 	if err != nil {
 		return zero, err
 	}
@@ -135,7 +133,7 @@ func BroadcastProto[ID ActorID](actorManager *ActorManager, ask proto.Message) e
 }
 
 // FinalizeProto 优雅停服指定类型 ActorGroup：先拒绝新建，广播停服消息，等待全部实例退出
-func FinalizeProto[ID ActorID](ctx context.Context, actorManager *ActorManager, shutdownAsk proto.Message) error {
+func FinalizeProto[ID ActorID](actorManager *ActorManager, shutdownAsk proto.Message) error {
 	if actorManager == nil {
 		return fmt.Errorf("actor manager is nil")
 	}
@@ -155,7 +153,7 @@ func FinalizeProto[ID ActorID](ctx context.Context, actorManager *ActorManager, 
 	if actorGroup == nil {
 		return nil
 	}
-	return actorGroup.finalize(ctx, shutdownAsk, descriptor)
+	return actorGroup.finalize(shutdownAsk, descriptor)
 }
 
 // ActiveCount 返回指定 ActorID 类型的当前存活实例数量

@@ -1,7 +1,6 @@
 package manager
 
 import (
-	"context"
 	"log/slog"
 	"time"
 
@@ -45,7 +44,7 @@ func (sessionManager *SessionManager) HandleSessionConnected(
 	sessionActor.State.SessionID = ask.GetSessionId()
 	sessionActor.State.RemoteAddr = ask.GetRemoteAddr()
 
-	sessionActor.OnClose(func(_ context.Context) {
+	sessionActor.OnClose(func() {
 		if sessionActor.State.ConnWriter != nil {
 			sessionActor.State.ConnWriter.Close()
 		}

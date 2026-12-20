@@ -1,14 +1,14 @@
 package manager
 
 import (
-	"context"
+	"fmt"
 	"log/slog"
 	"math/rand/v2"
 
 	matchactor "simplegoactor/server/center/modules/gomokumatch/actor"
 	"simplegoactor/server/center/modules/gomokumatch/model"
 	"simplegoactor/server/center/modules/gomokuroommgr"
-	"simplegoactor/server/common/db"
+	"simplegoactor/server/common/id"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 	"simplegoactor/server/common/rpc"
@@ -17,13 +17,13 @@ import (
 // GomokuMatchManager 负责在 GomokuMatchActor 邮箱内串行管理全局 FIFO 匹配队列与成局建房
 type GomokuMatchManager struct {
 	roomMgrService *gomokuroommgr.GomokuRoomMgrService
-	idService      *db.IDService
+	idService      *id.IDService
 }
 
 // NewGomokuMatchManager 创建五子棋匹配管理器
 func NewGomokuMatchManager(
 	roomMgrService *gomokuroommgr.GomokuRoomMgrService,
-	idService *db.IDService,
+	idService *id.IDService,
 ) *GomokuMatchManager {
 	return &GomokuMatchManager{
 		roomMgrService: roomMgrService,
@@ -36,7 +36,6 @@ func (matchManager *GomokuMatchManager) HandleMatchStart(
 	matchActor *matchactor.GomokuMatchActor,
 	ask *rpcpb.CenterGomokuMatchStartAsk,
 ) (*rpcpb.CenterGomokuMatchStartAnswer, error) {
-	ctx := matchActor.Context()
 	matchActor.State.EnsureInitialized()
 	playerID := ask.GetPlayerId()
 	if playerID <= 0 {
@@ -47,7 +46,7 @@ func (matchManager *GomokuMatchManager) HandleMatchStart(
 	}
 
 	// 防重校验：确认玩家当前没有未结束对局
-	routeAnswer, err := matchManager.roomMgrService.RequestQueryRoute(ctx, &rpcpb.CenterGomokuQueryRouteAsk{
+	routeAnswer, err := matchManager.roomMgrService.RequestQueryRoute(&rpcpb.CenterGomokuQueryRouteAsk{
 		PlayerId: playerID,
 	})
 	if err != nil {
@@ -80,7 +79,7 @@ func (matchManager *GomokuMatchManager) HandleMatchStart(
 		delete(matchActor.State.PlayerID2EntryMap, firstEntry.PlayerID)
 		delete(matchActor.State.PlayerID2EntryMap, secondEntry.PlayerID)
 
-		if err := matchManager.createMatchedRoom(ctx, firstEntry, secondEntry); err != nil {
+		if err := matchManager.createMatchedRoom(firstEntry, secondEntry); err != nil {
 			slog.Error("create matched gomoku room failed",
 				"firstPlayerId", firstEntry.PlayerID,
 				"secondPlayerId", secondEntry.PlayerID,
@@ -138,7 +137,6 @@ func (matchManager *GomokuMatchManager) HandleMatchShutdown(
 }
 
 func (matchManager *GomokuMatchManager) createMatchedRoom(
-	ctx context.Context,
 	firstEntry *model.MatchEntry,
 	secondEntry *model.MatchEntry,
 ) error {
@@ -153,7 +151,7 @@ func (matchManager *GomokuMatchManager) createMatchedRoom(
 	if err != nil {
 		return err
 	}
-	roomID, err := matchManager.idService.NextRoomID(ctx)
+	roomID, err := matchManager.idService.NextRoomID()
 	if err != nil {
 		return err
 	}
@@ -171,11 +169,11 @@ func (matchManager *GomokuMatchManager) createMatchedRoom(
 		return err
 	}
 	if createAnswer.GetCode() != clientpb.ErrorCode_ERROR_CODE_OK {
-		return context.DeadlineExceeded
+		return fmt.Errorf("create gomoku room failed: %s", createAnswer.GetCode().String())
 	}
 
 	// 登记双向房间路由，支撑断线重连
-	_, err = matchManager.roomMgrService.RequestRegisterRoute(ctx, &rpcpb.RoomMgrRegisterRouteAsk{
+	_, err = matchManager.roomMgrService.RequestRegisterRoute(&rpcpb.RoomMgrRegisterRouteAsk{
 		RoomId:        roomID,
 		RoomNodeId:    roomNode.NodeID,
 		BlackPlayerId: blackPlayer.PlayerID,

@@ -1,14 +1,12 @@
 package player
 
 import (
-	"context"
 	"errors"
 	"log/slog"
 	"time"
 
 	"simplegoactor/server/common/actor"
 	"simplegoactor/server/common/config"
-	"simplegoactor/server/common/db"
 	"simplegoactor/server/common/proto/rpcpb"
 	"simplegoactor/server/game/modules/network"
 	playeractor "simplegoactor/server/game/modules/player/actor"
@@ -27,13 +25,11 @@ type PlayerService struct {
 // NewPlayerService 创建玩家领域服务
 func NewPlayerService(
 	selfGameNodeID int32,
-	gomokuConfig config.GomokuConfig,
 	actorManager *actor.ActorManager,
 	dispatcher *network.ClientMsgDispatcher,
-	playerRepo *db.PlayerRepository,
 	sessionService *session.SessionService,
 ) *PlayerService {
-	saveIntervalSec := gomokuConfig.PlayerSaveIntervalSec
+	saveIntervalSec := int(config.Global().PlayerSaveIntervalSec)
 	if saveIntervalSec <= 0 {
 		saveIntervalSec = 300
 	}
@@ -41,9 +37,7 @@ func NewPlayerService(
 		actorManager: actorManager,
 		playerManager: manager.NewPlayerManager(
 			selfGameNodeID,
-			gomokuConfig,
 			dispatcher,
-			playerRepo,
 			sessionService,
 		),
 		saveIntervalSec: saveIntervalSec,
@@ -57,27 +51,24 @@ func (playerService *PlayerService) Name() string {
 }
 
 // Init 无阻塞初始化
-func (playerService *PlayerService) Init(_ context.Context) error {
+func (playerService *PlayerService) Init() error {
 	return nil
 }
 
 // Start 启动每 5 分钟向所有存活 PlayerActor 广播 PlayerSaveTickAsk 的定时协程
-func (playerService *PlayerService) Start(_ context.Context) error {
+func (playerService *PlayerService) Start() error {
 	go playerService.saveTickLoop()
 	return nil
 }
 
 // Stop 先停止定时存盘触发器，再优雅刷盘并关闭全部 PlayerActor
-func (playerService *PlayerService) Stop(ctx context.Context) error {
+func (playerService *PlayerService) Stop() error {
 	select {
 	case <-playerService.stopTickerCh:
 	default:
 		close(playerService.stopTickerCh)
 	}
-	stopCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
 	return actor.FinalizeProto[playeractor.PlayerActorID](
-		stopCtx,
 		playerService.actorManager,
 		&rpcpb.PlayerShutdownAsk{},
 	)
@@ -101,14 +92,12 @@ func (playerService *PlayerService) saveTickLoop() {
 
 // 功能：向目标 PlayerActor 投递角色登录并创建 Actor 请求
 func (playerService *PlayerService) RequestPlayerLogin(
-	ctx context.Context,
 	playerID int64,
 	account string,
 	sessionID int64,
 	sectorID int32,
 ) (*rpcpb.PlayerLoginAnswer, error) {
 	return actor.CallProto[*rpcpb.PlayerLoginAnswer](
-		ctx,
 		playerService.actorManager,
 		playeractor.PlayerActorID{PlayerID: playerID},
 		&rpcpb.PlayerLoginAsk{
@@ -121,9 +110,8 @@ func (playerService *PlayerService) RequestPlayerLogin(
 }
 
 // 功能：向目标 PlayerActor 同步投递玩家下线请求（确保先刷盘再返回，供 AccountActor 释放占位）
-func (playerService *PlayerService) RequestPlayerLogout(ctx context.Context, playerID int64, reason string) error {
+func (playerService *PlayerService) RequestPlayerLogout(playerID int64, reason string) error {
 	_, err := actor.CallProto[*rpcpb.PlayerLogoutAnswer](
-		ctx,
 		playerService.actorManager,
 		playeractor.PlayerActorID{PlayerID: playerID},
 		&rpcpb.PlayerLogoutAsk{Reason: reason},
@@ -163,11 +151,9 @@ func (playerService *PlayerService) HandlePlayerClientMsg(playerActor *playeract
 
 // 功能：向在线玩家转发下行推送消息
 func (playerService *PlayerService) RequestPushClientMsg(
-	ctx context.Context,
 	ask *rpcpb.GamePushClientMsgAsk,
 ) (*rpcpb.GamePushClientMsgAnswer, error) {
 	pushAnswer, err := actor.CallProto[*rpcpb.PlayerPushClientMsgAnswer](
-		ctx,
 		playerService.actorManager,
 		playeractor.PlayerActorID{PlayerID: ask.GetPlayerId()},
 		&rpcpb.PlayerPushClientMsgAsk{

@@ -1,19 +1,24 @@
 package actor
 
 import (
-	"context"
 	"fmt"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 )
 
+const (
+	defaultCallTimeout     = 10 * time.Second
+	defaultFinalizeTimeout = 15 * time.Second
+)
+
 type actorGroupRuntime interface {
-	dispatchCall(ctx context.Context, actorIDAny any, ask proto.Message, descriptor *handlerDescriptor, initialState any) (proto.Message, error)
+	dispatchCall(actorIDAny any, ask proto.Message, descriptor *handlerDescriptor, initialState any) (proto.Message, error)
 	dispatchPost(actorIDAny any, ask proto.Message, descriptor *handlerDescriptor, initialState any) error
 	broadcastPost(ask proto.Message, descriptor *handlerDescriptor)
-	finalize(ctx context.Context, shutdownAsk proto.Message, descriptor *handlerDescriptor) error
+	finalize(shutdownAsk proto.Message, descriptor *handlerDescriptor) error
 	activeCount() int
 }
 
@@ -67,7 +72,7 @@ func (actorGroup *ActorGroup[ID, State]) buildInitialState(initialState any) (St
 }
 
 func (actorGroup *ActorGroup[ID, State]) getOrSpawn(
-	ctx context.Context,
+	timeoutCh <-chan time.Time,
 	actorID ID,
 	allowSpawn bool,
 	allowRequest bool,
@@ -89,13 +94,13 @@ func (actorGroup *ActorGroup[ID, State]) getOrSpawn(
 			if !allowSpawn {
 				return nil, false, ErrActorNotFound
 			}
-			if ctx == nil {
+			if timeoutCh == nil {
 				<-existingActor.Done()
 			} else {
 				select {
 				case <-existingActor.Done():
-				case <-ctx.Done():
-					return nil, false, ctx.Err()
+				case <-timeoutCh:
+					return nil, false, ErrActorTimeout
 				}
 			}
 			continue
@@ -129,29 +134,27 @@ func (actorGroup *ActorGroup[ID, State]) getOrSpawn(
 }
 
 func (actorGroup *ActorGroup[ID, State]) dispatchCall(
-	ctx context.Context,
 	actorIDAny any,
 	ask proto.Message,
 	descriptor *handlerDescriptor,
 	initialState any,
 ) (proto.Message, error) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
 	actorID, ok := actorIDAny.(ID)
 	if !ok {
 		return nil, fmt.Errorf("actor id type mismatch: got %T", actorIDAny)
 	}
 
+	callTimer := time.NewTimer(defaultCallTimeout)
+	defer callTimer.Stop()
+
 	for {
-		targetActor, spawning, err := actorGroup.getOrSpawn(ctx, actorID, descriptor.allowSpawn, descriptor.allowRequest, initialState)
+		targetActor, spawning, err := actorGroup.getOrSpawn(callTimer.C, actorID, descriptor.allowSpawn, descriptor.allowRequest, initialState)
 		if err != nil {
 			return nil, err
 		}
 
 		replyCh := make(chan callResult, 1)
 		envelope := &messageEnvelope{
-			ctx:      ctx,
 			ask:      ask,
 			spawning: spawning,
 			invoke:   descriptor.invoke,
@@ -163,8 +166,8 @@ func (actorGroup *ActorGroup[ID, State]) dispatchCall(
 				select {
 				case <-targetActor.Done():
 					continue
-				case <-ctx.Done():
-					return nil, ctx.Err()
+				case <-callTimer.C:
+					return nil, ErrActorTimeout
 				}
 			}
 			return nil, ErrActorNotFound
@@ -173,8 +176,8 @@ func (actorGroup *ActorGroup[ID, State]) dispatchCall(
 		select {
 		case result := <-replyCh:
 			return result.answer, result.err
-		case <-ctx.Done():
-			return nil, ctx.Err()
+		case <-callTimer.C:
+			return nil, ErrActorTimeout
 		}
 	}
 }
@@ -192,13 +195,12 @@ func (actorGroup *ActorGroup[ID, State]) dispatchPost(
 
 	// 若需要等待关闭窗口竞态，PostProto 依然允许在必要时等待旧实例退出后重建
 	for {
-		targetActor, spawning, err := actorGroup.getOrSpawn(context.Background(), actorID, descriptor.allowSpawn, descriptor.allowRequest, initialState)
+		targetActor, spawning, err := actorGroup.getOrSpawn(nil, actorID, descriptor.allowSpawn, descriptor.allowRequest, initialState)
 		if err != nil {
 			return err
 		}
 
 		envelope := &messageEnvelope{
-			ctx:      context.Background(),
 			ask:      ask,
 			spawning: spawning,
 			invoke:   descriptor.invoke,
@@ -226,7 +228,6 @@ func (actorGroup *ActorGroup[ID, State]) broadcastPost(ask proto.Message, descri
 
 	for _, targetActor := range targetActors {
 		envelope := &messageEnvelope{
-			ctx:      context.Background(),
 			ask:      ask,
 			spawning: false,
 			invoke:   descriptor.invoke,
@@ -236,7 +237,6 @@ func (actorGroup *ActorGroup[ID, State]) broadcastPost(ask proto.Message, descri
 }
 
 func (actorGroup *ActorGroup[ID, State]) finalize(
-	ctx context.Context,
 	shutdownAsk proto.Message,
 	descriptor *handlerDescriptor,
 ) error {
@@ -252,7 +252,6 @@ func (actorGroup *ActorGroup[ID, State]) finalize(
 	for _, targetActor := range targetActors {
 		if !targetActor.IsClosed() && descriptor != nil && shutdownAsk != nil {
 			envelope := &messageEnvelope{
-				ctx:      ctx,
 				ask:      shutdownAsk,
 				spawning: false,
 				invoke:   descriptor.invoke,
@@ -265,11 +264,14 @@ func (actorGroup *ActorGroup[ID, State]) finalize(
 		}
 	}
 
+	finalizeTimer := time.NewTimer(defaultFinalizeTimeout)
+	defer finalizeTimer.Stop()
+
 	for _, targetActor := range targetActors {
 		select {
 		case <-targetActor.Done():
-		case <-ctx.Done():
-			return ctx.Err()
+		case <-finalizeTimer.C:
+			return ErrActorTimeout
 		}
 	}
 	return nil

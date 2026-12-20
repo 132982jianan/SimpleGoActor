@@ -1,9 +1,7 @@
 package session
 
 import (
-	"context"
 	"log/slog"
-	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -38,21 +36,18 @@ func (sessionService *SessionService) Name() string {
 }
 
 // Init 无阻塞初始化
-func (sessionService *SessionService) Init(_ context.Context) error {
+func (sessionService *SessionService) Init() error {
 	return nil
 }
 
 // Start 会话服务就绪
-func (sessionService *SessionService) Start(_ context.Context) error {
+func (sessionService *SessionService) Start() error {
 	return nil
 }
 
 // Stop 优雅关闭所有活跃客户端会话
-func (sessionService *SessionService) Stop(ctx context.Context) error {
-	stopCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
+func (sessionService *SessionService) Stop() error {
 	return actor.FinalizeProto[sessionactor.SessionActorID](
-		stopCtx,
 		sessionService.actorManager,
 		&rpcpb.SessionShutdownAsk{},
 	)

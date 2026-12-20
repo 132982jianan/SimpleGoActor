@@ -1,14 +1,11 @@
 package account
 
 import (
-	"context"
 	"errors"
 	"strings"
-	"time"
 
 	"simplegoactor/server/common/actor"
-	"simplegoactor/server/common/config"
-	"simplegoactor/server/common/db"
+	"simplegoactor/server/common/id"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 	accountactor "simplegoactor/server/game/modules/account/actor"
@@ -30,12 +27,9 @@ type AccountService struct {
 func NewAccountService(
 	selfGameNodeID int32,
 	selfStartInstant int64,
-	gomokuConfig config.GomokuConfig,
 	actorManager *actor.ActorManager,
 	dispatcher *network.ClientMsgDispatcher,
-	accountRepo *db.AccountRepository,
-	playerRepo *db.PlayerRepository,
-	idService *db.IDService,
+	idService *id.IDService,
 	sessionService *session.SessionService,
 	playerService *player.PlayerService,
 ) *AccountService {
@@ -45,10 +39,7 @@ func NewAccountService(
 		accountManager: manager.NewAccountManager(
 			selfGameNodeID,
 			selfStartInstant,
-			gomokuConfig,
 			dispatcher,
-			accountRepo,
-			playerRepo,
 			idService,
 			sessionService,
 			playerService,
@@ -62,21 +53,18 @@ func (accountService *AccountService) Name() string {
 }
 
 // Init 无阻塞初始化
-func (accountService *AccountService) Init(_ context.Context) error {
+func (accountService *AccountService) Init() error {
 	return nil
 }
 
 // Start 账号服务就绪
-func (accountService *AccountService) Start(_ context.Context) error {
+func (accountService *AccountService) Start() error {
 	return nil
 }
 
 // Stop 优雅关闭全部在线账号（先保存玩家数据再释放 MongoDB 占位）
-func (accountService *AccountService) Stop(ctx context.Context) error {
-	stopCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
+func (accountService *AccountService) Stop() error {
 	return actor.FinalizeProto[accountactor.AccountActorID](
-		stopCtx,
 		accountService.actorManager,
 		&rpcpb.AccountShutdownAsk{},
 	)
@@ -104,11 +92,7 @@ func (accountService *AccountService) NotifyAccountLogin(sessionID int64, rawAcc
 
 	// 在独立协程执行，防止阻塞发起调用的 SessionActor 主循环
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-
 		_, err := actor.CallProto[*rpcpb.AccountLoginAnswer](
-			ctx,
 			accountService.actorManager,
 			accountactor.AccountActorID{Account: accountName},
 			&rpcpb.AccountLoginAsk{
@@ -118,7 +102,7 @@ func (accountService *AccountService) NotifyAccountLogin(sessionID int64, rawAcc
 		)
 		if errors.Is(err, actor.ErrActorAlreadyExists) {
 			// 同服已存在 AccountActor：触发踢出旧连接，并向新连接返回 AccountFailPush(LoginAlreadyLogin)
-			_, _ = accountService.RequestKickAccount(ctx, &rpcpb.GameKickAccountAsk{
+			_, _ = accountService.RequestKickAccount(&rpcpb.GameKickAccountAsk{
 				Account: accountName,
 				Reason:  clientpb.LogoutReason_LOGOUT_OTHER_LOGIN,
 				Message: "您的账号已在其他设备登录",
@@ -195,11 +179,9 @@ func (accountService *AccountService) NotifySessionClosed(sessionID int64, accou
 
 // 功能：同步执行同服或跨服账号互踢
 func (accountService *AccountService) RequestKickAccount(
-	ctx context.Context,
 	ask *rpcpb.GameKickAccountAsk,
 ) (*rpcpb.GameKickAccountAnswer, error) {
 	kickAnswer, err := actor.CallProto[*rpcpb.AccountKickAnswer](
-		ctx,
 		accountService.actorManager,
 		accountactor.AccountActorID{Account: ask.GetAccount()},
 		&rpcpb.AccountKickAsk{

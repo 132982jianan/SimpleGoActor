@@ -19,8 +19,6 @@ type RoomStart struct {
 func NewRoomStart(commonStart *common.CommonStart) *RoomStart {
 	roomService := singleton.Register(gomoku.NewGomokuRoomService(
 		commonStart.ActorManager,
-		commonStart.Config.Gomoku,
-		commonStart.PlayerRepo,
 	))
 
 	actorhandler.RegisterGomokuRoomActorHandlers()

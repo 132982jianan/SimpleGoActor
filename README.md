@@ -167,14 +167,15 @@ SimpleGoActor/
 ├── README.md                         # 项目说明文档
 ├── AGENTS.md                         # 完整架构共识、Actor 模型与编码规范
 ├── docs/images/                      # 运行效果截图
+├── excel/                            # Luban 4.11.0 游戏配置表与一键导出脚本（GlobalConfig.xlsx）
 ├── protobuf/                         # 全链路 Protobuf 协议定义与导出脚本
 │   ├── client/                       # 客户端 <-> Game 业务协议（Req 奇数、Resp/Push 偶数）
 │   ├── rpc/                          # 节点间 gRPC 与 Actor 内部协议（Ask / Answer）
 │   └── 导出协议.bat                   # Docker 生成 Go .pb.go + 前端静态 JS/TS
 ├── server/                           # Go 1.24 单模块多包服务端工程
-│   ├── cmd/server/main.go            # 统一入口（--kind / --id / --config）
-│   ├── config/default.yaml           # 节点默认端口与五子棋玩法参数
-│   ├── common/                       # 公共基础设施（actor / rpc / etcd / db / crypto / singleton / lifecycle）
+│   ├── server/main.go                # 统一入口（--kind / --id / --config）
+│   ├── config/                       # 节点部署配置 default.yaml 与 Luban 导出 JSON（config/json/）
+│   ├── common/                       # 公共基础设施（actor / rpc / etcd / mongo / db / id / xls / config / crypto / singleton / lifecycle）
 │   ├── portal/                       # Portal 入口服
 │   ├── game/                         # Game 逻辑服（session / account / player / gomoku / network）
 │   ├── center/                       # Center 中心服（gomokumatch / gomokuroommgr）

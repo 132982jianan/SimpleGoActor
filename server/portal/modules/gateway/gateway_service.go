@@ -33,7 +33,7 @@ func (gatewayService *GatewayService) Name() string {
 }
 
 // Init 初始化 HTTP 路由与服务器实例
-func (gatewayService *GatewayService) Init(_ context.Context) error {
+func (gatewayService *GatewayService) Init() error {
 	serveMux := http.NewServeMux()
 	gatewayService.gameController.RegisterRoutes(serveMux)
 
@@ -46,7 +46,7 @@ func (gatewayService *GatewayService) Init(_ context.Context) error {
 }
 
 // Start 启动 Portal HTTP 监听
-func (gatewayService *GatewayService) Start(_ context.Context) error {
+func (gatewayService *GatewayService) Start() error {
 	slog.Info("portal http server listening", "addr", gatewayService.httpServer.Addr)
 	go func() {
 		if err := gatewayService.httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -57,11 +57,11 @@ func (gatewayService *GatewayService) Start(_ context.Context) error {
 }
 
 // Stop 优雅关闭 Portal HTTP 服务
-func (gatewayService *GatewayService) Stop(ctx context.Context) error {
+func (gatewayService *GatewayService) Stop() error {
 	if gatewayService.httpServer == nil {
 		return nil
 	}
-	shutdownCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return gatewayService.httpServer.Shutdown(shutdownCtx)
 }

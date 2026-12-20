@@ -32,32 +32,32 @@ func NewGameRpcImpl(
 
 // 功能：接收其他 Game 节点发起的跨服账号互踢请求
 func (gameRpc *GameRpcImpl) KickAccount(
-	ctx context.Context,
+	_ context.Context,
 	ask *rpcpb.GameKickAccountAsk,
 ) (*rpcpb.GameKickAccountAnswer, error) {
-	return gameRpc.accountService.RequestKickAccount(ctx, ask)
+	return gameRpc.accountService.RequestKickAccount(ask)
 }
 
 // 功能：接收 Room/Center 投递的玩家下行推送消息
 func (gameRpc *GameRpcImpl) PushClientMsg(
-	ctx context.Context,
+	_ context.Context,
 	ask *rpcpb.GamePushClientMsgAsk,
 ) (*rpcpb.GamePushClientMsgAnswer, error) {
-	return gameRpc.playerService.RequestPushClientMsg(ctx, ask)
+	return gameRpc.playerService.RequestPushClientMsg(ask)
 }
 
 // 功能：接收 Center 通知五子棋匹配成功并绑定房间路由
 func (gameRpc *GameRpcImpl) GomokuMatchSuccess(
-	ctx context.Context,
+	_ context.Context,
 	ask *rpcpb.GameGomokuMatchSuccessAsk,
 ) (*rpcpb.GameGomokuMatchSuccessAnswer, error) {
-	return gameRpc.gomokuService.RequestMatchSuccess(ctx, ask)
+	return gameRpc.gomokuService.RequestMatchSuccess(ask)
 }
 
 // 功能：接收 Room 回调在线玩家执行五子棋终局结算
 func (gameRpc *GameRpcImpl) GomokuSettle(
-	ctx context.Context,
+	_ context.Context,
 	ask *rpcpb.GameGomokuSettleAsk,
 ) (*rpcpb.GameGomokuSettleAnswer, error) {
-	return gameRpc.gomokuService.RequestGomokuSettle(ctx, ask)
+	return gameRpc.gomokuService.RequestGomokuSettle(ask)
 }

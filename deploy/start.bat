@@ -38,7 +38,7 @@ docker run --rm ^
     -v "%ROOT_DIR%:/workspace" ^
     -v "%DEPLOY_DIR%\data\go-cache:/go-cache" ^
     -w /workspace/server ^
-    %GO_BUILDER_IMAGE% sh -c "set -e; go vet ./...; go test -v ./...; CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o /workspace/deploy/data/gameserver/bin/gameserver ./cmd/server"
+    %GO_BUILDER_IMAGE% sh -c "set -e; go vet ./...; go test -v ./...; CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o /workspace/deploy/data/gameserver/bin/gameserver ./server"
 
 if errorlevel 1 (
     echo [错误] Go 测试或编译失败，已终止启动！
@@ -46,7 +46,9 @@ if errorlevel 1 (
     goto :finish
 )
 
+if not exist "%DEPLOY_DIR%\data\gameserver\config\json" mkdir "%DEPLOY_DIR%\data\gameserver\config\json"
 copy /Y "%ROOT_DIR%\server\config\default.yaml" "%DEPLOY_DIR%\data\gameserver\config\default.yaml" >nul
+copy /Y "%ROOT_DIR%\server\config\json\*.json" "%DEPLOY_DIR%\data\gameserver\config\json\" >nul
 
 echo ==================================================
 echo [2/3] 启动基础设施容器（etcd + mongodb）并等待就绪...

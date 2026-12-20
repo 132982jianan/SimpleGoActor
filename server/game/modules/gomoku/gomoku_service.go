@@ -1,11 +1,9 @@
 package gomoku
 
 import (
-	"context"
 	"errors"
 
 	"simplegoactor/server/common/actor"
-	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 	"simplegoactor/server/game/modules/gomoku/manager"
@@ -22,23 +20,20 @@ type GomokuService struct {
 // NewGomokuService 创建 Game 侧五子棋领域服务
 func NewGomokuService(
 	selfGameNodeID int32,
-	gomokuConfig config.GomokuConfig,
 	actorManager *actor.ActorManager,
 	sessionService *session.SessionService,
 ) *GomokuService {
 	return &GomokuService{
 		actorManager:  actorManager,
-		gomokuManager: manager.NewGomokuManager(selfGameNodeID, gomokuConfig, sessionService),
+		gomokuManager: manager.NewGomokuManager(selfGameNodeID, sessionService),
 	}
 }
 
 // 功能：接收 Center RPC 通知玩家匹配成功
 func (gomokuService *GomokuService) RequestMatchSuccess(
-	ctx context.Context,
 	ask *rpcpb.GameGomokuMatchSuccessAsk,
 ) (*rpcpb.GameGomokuMatchSuccessAnswer, error) {
 	matchAnswer, err := actor.CallProto[*rpcpb.PlayerGomokuMatchSuccessAnswer](
-		ctx,
 		gomokuService.actorManager,
 		playeractor.PlayerActorID{PlayerID: ask.GetPlayerId()},
 		&rpcpb.PlayerGomokuMatchSuccessAsk{
@@ -58,11 +53,9 @@ func (gomokuService *GomokuService) RequestMatchSuccess(
 
 // 功能：接收 Room RPC 回调在线玩家终局结算
 func (gomokuService *GomokuService) RequestGomokuSettle(
-	ctx context.Context,
 	ask *rpcpb.GameGomokuSettleAsk,
 ) (*rpcpb.GameGomokuSettleAnswer, error) {
 	settleAnswer, err := actor.CallProto[*rpcpb.PlayerGomokuSettleAnswer](
-		ctx,
 		gomokuService.actorManager,
 		playeractor.PlayerActorID{PlayerID: ask.GetPlayerId()},
 		&rpcpb.PlayerGomokuSettleAsk{

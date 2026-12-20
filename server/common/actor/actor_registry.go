@@ -1,7 +1,6 @@
 package actor
 
 import (
-	"context"
 	"fmt"
 	"reflect"
 	"strings"
@@ -18,7 +17,7 @@ type handlerDescriptor struct {
 	allowSpawn   bool
 	allowRequest bool
 	answerType   reflect.Type
-	invoke       func(ctx context.Context, actorAny any, ask proto.Message, spawning bool) (proto.Message, error)
+	invoke       func(actorAny any, ask proto.Message, spawning bool) (proto.Message, error)
 }
 
 func validateProtoNaming(askType reflect.Type, answerType reflect.Type) {
@@ -107,8 +106,7 @@ func adaptProtoHandler[ID ActorID, State any, Ask proto.Message, Answer proto.Me
 }
 
 // ProtoSpawn 注册仅在 Actor 不存在时触发创建与初始化的消息处理器（spawn=true, request=false）
-// 显式在类型参数首位声明 [Ask, Answer]，确保在 xxx_actor_handler.go 一眼看清入站与回包协议；
-// 需要超时上下文的处理器可直接通过 targetActor.Context() 获取，无需在业务层透传冗余 context 参数。
+// 显式在类型参数首位声明 [Ask, Answer]，确保在 xxx_actor_handler.go 一眼看清入站与回包协议。
 func ProtoSpawn[Ask proto.Message, Answer proto.Message, ID ActorID, State any, H ProtoHandler[ID, State, Ask, Answer]](
 	builder *RegistryBuilder[ID, State],
 	handler H,
@@ -169,7 +167,7 @@ func registerProtoHandler[ID ActorID, State any, Ask proto.Message, Answer proto
 		allowSpawn:   allowSpawn,
 		allowRequest: allowRequest,
 		answerType:   answerType,
-		invoke: func(_ context.Context, actorAny any, askMessage proto.Message, spawning bool) (proto.Message, error) {
+		invoke: func(actorAny any, askMessage proto.Message, spawning bool) (proto.Message, error) {
 			typedActor := actorAny.(*Actor[ID, State])
 			typedAsk := askMessage.(Ask)
 			return handler(typedActor, typedAsk, spawning)

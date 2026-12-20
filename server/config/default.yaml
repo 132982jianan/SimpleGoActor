@@ -28,16 +28,3 @@ mongo:
   uri: mongodb://127.0.0.1:47017
   database: simple_go_actor
   connect_timeout_sec: 10
-
-gomoku:
-  init_beans: 1000
-  init_score: 1000
-  daily_claim_beans: 200
-  match_entry_fee: 50
-  score_win_delta: 10
-  score_lose_delta: 10
-  player_save_interval_sec: 300
-  stale_account_expire_sec: 60
-  ws_read_timeout_sec: 30
-  ws_write_timeout_sec: 20
-  rpc_call_timeout_sec: 10

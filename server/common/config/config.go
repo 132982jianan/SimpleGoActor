@@ -9,13 +9,12 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// AppConfig 全局节点与业务配置
+// AppConfig 全局节点部署配置（纯基础设施与网络参数，游戏数值配置统一由 Luban 策划表托管）
 type AppConfig struct {
-	Node   NodeConfig   `yaml:"node"`
-	Log    LogConfig    `yaml:"log"`
-	Etcd   EtcdConfig   `yaml:"etcd"`
-	Mongo  MongoConfig  `yaml:"mongo"`
-	Gomoku GomokuConfig `yaml:"gomoku"`
+	Node  NodeConfig  `yaml:"node"`
+	Log   LogConfig   `yaml:"log"`
+	Etcd  EtcdConfig  `yaml:"etcd"`
+	Mongo MongoConfig `yaml:"mongo"`
 }
 
 // NodeConfig 节点角色、ID、地址与端口基准配置
@@ -56,21 +55,6 @@ type MongoConfig struct {
 	ConnectTimeoutSec int    `yaml:"connect_timeout_sec"`
 }
 
-// GomokuConfig 五子棋经济与运行时参数配置
-type GomokuConfig struct {
-	InitBeans             int64 `yaml:"init_beans"`
-	InitScore             int32 `yaml:"init_score"`
-	DailyClaimBeans       int64 `yaml:"daily_claim_beans"`
-	MatchEntryFee         int64 `yaml:"match_entry_fee"`
-	ScoreWinDelta         int32 `yaml:"score_win_delta"`
-	ScoreLoseDelta        int32 `yaml:"score_lose_delta"`
-	PlayerSaveIntervalSec int   `yaml:"player_save_interval_sec"`
-	StaleAccountExpireSec int   `yaml:"stale_account_expire_sec"`
-	WSReadTimeoutSec      int   `yaml:"ws_read_timeout_sec"`
-	WSWriteTimeoutSec     int   `yaml:"ws_write_timeout_sec"`
-	RPCCallTimeoutSec     int   `yaml:"rpc_call_timeout_sec"`
-}
-
 // DefaultConfig 返回默认配置值
 func DefaultConfig() *AppConfig {
 	return &AppConfig{
@@ -101,19 +85,6 @@ func DefaultConfig() *AppConfig {
 			URI:               "mongodb://127.0.0.1:47017",
 			Database:          "simple_go_actor",
 			ConnectTimeoutSec: 10,
-		},
-		Gomoku: GomokuConfig{
-			InitBeans:             1000,
-			InitScore:             1000,
-			DailyClaimBeans:       200,
-			MatchEntryFee:         50,
-			ScoreWinDelta:         10,
-			ScoreLoseDelta:        10,
-			PlayerSaveIntervalSec: 300,
-			StaleAccountExpireSec: 60,
-			WSReadTimeoutSec:      30,
-			WSWriteTimeoutSec:     20,
-			RPCCallTimeoutSec:     10,
 		},
 	}
 }
@@ -177,12 +148,6 @@ func applyEnvOverrides(appConfig *AppConfig) {
 
 	overrideString(&appConfig.Mongo.URI, "MONGO_URI")
 	overrideString(&appConfig.Mongo.Database, "MONGO_DATABASE")
-
-	overrideInt64(&appConfig.Gomoku.InitBeans, "GOMOKU_INIT_BEANS")
-	overrideInt32(&appConfig.Gomoku.InitScore, "GOMOKU_INIT_SCORE")
-	overrideInt64(&appConfig.Gomoku.DailyClaimBeans, "GOMOKU_DAILY_CLAIM_BEANS")
-	overrideInt64(&appConfig.Gomoku.MatchEntryFee, "GOMOKU_MATCH_ENTRY_FEE")
-	overrideInt(&appConfig.Gomoku.PlayerSaveIntervalSec, "GOMOKU_PLAYER_SAVE_INTERVAL_SEC")
 }
 
 // ListenRPCPort 计算当前节点内部 gRPC 监听端口：baseRpcPort + id - 1

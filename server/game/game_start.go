@@ -2,6 +2,7 @@ package game
 
 import (
 	"simplegoactor/server/common"
+	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/proto/rpcpb"
 	"simplegoactor/server/common/singleton"
 	"simplegoactor/server/game/modules/account"
@@ -38,26 +39,20 @@ func NewGameStart(commonStart *common.CommonStart) *GameStart {
 	sessionService := singleton.Register(session.NewSessionService(commonStart.ActorManager, dispatcher))
 	playerService := singleton.Register(player.NewPlayerService(
 		appConfig.Node.ID,
-		appConfig.Gomoku,
 		commonStart.ActorManager,
 		dispatcher,
-		commonStart.PlayerRepo,
 		sessionService,
 	))
 	gomokuService := singleton.Register(gomoku.NewGomokuService(
 		appConfig.Node.ID,
-		appConfig.Gomoku,
 		commonStart.ActorManager,
 		sessionService,
 	))
 	accountService := singleton.Register(account.NewAccountService(
 		appConfig.Node.ID,
 		selfInfo.StartInstant,
-		appConfig.Gomoku,
 		commonStart.ActorManager,
 		dispatcher,
-		commonStart.AccountRepo,
-		commonStart.PlayerRepo,
 		commonStart.IDService,
 		sessionService,
 		playerService,
@@ -87,10 +82,11 @@ func NewGameStart(commonStart *common.CommonStart) *GameStart {
 	rpcpb.RegisterGameRpcServiceServer(commonStart.GRPCServer.Server(), gameRpcImpl)
 
 	// 3. 创建 WebSocket 网关
+	globalCfg := config.Global()
 	wsServer := network.NewWSServerService(
 		appConfig.Node.ListenWSPort(),
-		appConfig.Gomoku.WSReadTimeoutSec,
-		appConfig.Gomoku.WSWriteTimeoutSec,
+		int(globalCfg.WsReadTimeoutSec),
+		int(globalCfg.WsWriteTimeoutSec),
 		network.WSConnectionHooks{
 			OnHandshakeDone: sessionService.NotifySessionConnected,
 			OnClientMsg:     sessionService.NotifyClientMsg,

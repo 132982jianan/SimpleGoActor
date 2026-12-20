@@ -5,10 +5,11 @@ import (
 
 	"simplegoactor/server/common/actor"
 	"simplegoactor/server/common/config"
-	"simplegoactor/server/common/db"
 	"simplegoactor/server/common/etcd"
+	"simplegoactor/server/common/id"
 	"simplegoactor/server/common/lifecycle"
 	"simplegoactor/server/common/logging"
+	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/rpc"
 	"simplegoactor/server/common/singleton"
 )
@@ -16,13 +17,12 @@ import (
 // CommonStart 公共基础设施唯一模块启动入口，按显式依赖注入组装全部共享服务
 type CommonStart struct {
 	Config         *config.AppConfig
+	ConfigService  *config.ConfigService
 	NodeKind       etcd.NodeKind
 	Lifecycle      *lifecycle.Lifecycle
 	ActorManager   *actor.ActorManager
-	MongoService   *db.MongoService
-	AccountRepo    *db.AccountRepository
-	PlayerRepo     *db.PlayerRepository
-	IDService      *db.IDService
+	MongoService   *mongo.MongoService
+	IDService      *id.IDService
 	EtcdService    *etcd.EtcdService
 	GRPCServer     *rpc.GRPCServerService
 	NodeSubscriber *rpc.NodeSubscriber
@@ -38,21 +38,23 @@ func NewCommonStart(appConfig *config.AppConfig) (*CommonStart, error) {
 
 	logging.InitLogger(appConfig.Log.Level, appConfig.Log.Format, string(nodeKind), appConfig.Node.ID)
 
+	// 优先加载 Luban 策划配置表，确保后续基础设施与业务领域可直接读取全局只读配置快照
+	configService := config.NewConfigService("")
+	if err := configService.Load(); err != nil {
+		return nil, fmt.Errorf("load luban config failed: %w", err)
+	}
+
 	lifecycleMgr := lifecycle.NewLifecycle()
 	actorManager := actor.NewActorManager()
 
 	var (
-		mongoService *db.MongoService
-		accountRepo  *db.AccountRepository
-		playerRepo   *db.PlayerRepository
-		idService    *db.IDService
+		mongoService *mongo.MongoService
+		idService    *id.IDService
 	)
 	// Portal 仅负责健康检查与网关分配，无需连接 MongoDB
 	if nodeKind != etcd.NodeKindPortal {
-		mongoService = db.NewMongoService(appConfig.Mongo)
-		accountRepo = db.NewAccountRepository(mongoService)
-		playerRepo = db.NewPlayerRepository(mongoService)
-		idService = db.NewIDService(mongoService)
+		mongoService = mongo.NewMongoService(appConfig.Mongo)
+		idService = id.NewIDService()
 		lifecycleMgr.Register(mongoService)
 	}
 
@@ -73,11 +75,12 @@ func NewCommonStart(appConfig *config.AppConfig) (*CommonStart, error) {
 	nodeSubscriber := rpc.NewNodeSubscriber(etcdService, watchKinds)
 	lifecycleMgr.Register(nodeSubscriber)
 
-	cluster := rpc.NewCluster(nodeSubscriber, appConfig.Gomoku.RPCCallTimeoutSec)
+	cluster := rpc.NewCluster(nodeSubscriber, int(config.Global().RpcCallTimeoutSec))
 	lifecycleMgr.Register(cluster)
 
 	// 将全部公共核心单例注册到全局容器，便于业务层按 singleton.Get[T]() 获取
 	singleton.Register(appConfig)
+	singleton.Register(configService)
 	singleton.Register(actorManager)
 	singleton.Register(etcdService)
 	singleton.Register(grpcServer)
@@ -85,19 +88,16 @@ func NewCommonStart(appConfig *config.AppConfig) (*CommonStart, error) {
 	singleton.Register(cluster)
 	if mongoService != nil {
 		singleton.Register(mongoService)
-		singleton.Register(accountRepo)
-		singleton.Register(playerRepo)
 		singleton.Register(idService)
 	}
 
 	return &CommonStart{
 		Config:         appConfig,
+		ConfigService:  configService,
 		NodeKind:       nodeKind,
 		Lifecycle:      lifecycleMgr,
 		ActorManager:   actorManager,
 		MongoService:   mongoService,
-		AccountRepo:    accountRepo,
-		PlayerRepo:     playerRepo,
 		IDService:      idService,
 		EtcdService:    etcdService,
 		GRPCServer:     grpcServer,

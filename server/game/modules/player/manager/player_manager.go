@@ -1,13 +1,13 @@
 package manager
 
 import (
-	"context"
 	"fmt"
 	"log/slog"
 	"time"
 
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
+	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 	"simplegoactor/server/common/rpc"
@@ -20,25 +20,19 @@ import (
 // PlayerManager 负责在 PlayerActor 邮箱内串行处理角色建档、每日领豆、定时存盘与下线/重连联动
 type PlayerManager struct {
 	selfGameNodeID int32
-	gomokuConfig   config.GomokuConfig
 	dispatcher     *network.ClientMsgDispatcher
-	playerRepo     *db.PlayerRepository
 	sessionService *session.SessionService
 }
 
 // NewPlayerManager 创建玩家领域管理器
 func NewPlayerManager(
 	selfGameNodeID int32,
-	gomokuConfig config.GomokuConfig,
 	dispatcher *network.ClientMsgDispatcher,
-	playerRepo *db.PlayerRepository,
 	sessionService *session.SessionService,
 ) *PlayerManager {
 	return &PlayerManager{
 		selfGameNodeID: selfGameNodeID,
-		gomokuConfig:   gomokuConfig,
 		dispatcher:     dispatcher,
-		playerRepo:     playerRepo,
 		sessionService: sessionService,
 	}
 }
@@ -48,22 +42,22 @@ func (playerManager *PlayerManager) HandlePlayerLogin(
 	playerActor *playeractor.PlayerActor,
 	ask *rpcpb.PlayerLoginAsk,
 ) (*rpcpb.PlayerLoginAnswer, error) {
-	ctx := playerActor.Context()
 	playerID := ask.GetPlayerId()
-	playerDoc, err := playerManager.playerRepo.FindByPlayerID(ctx, playerID)
+	dbPlayer, err := mongo.Db.DbPlayer.FindOne(playerID)
 	if err != nil {
 		return nil, err
 	}
 
 	nowMillis := time.Now().UnixMilli()
-	if playerDoc == nil {
-		playerDoc = &db.PlayerDoc{
+	if dbPlayer == nil {
+		globalCfg := config.Global()
+		dbPlayer = &db.DbPlayer{
 			PlayerID:     playerID,
 			Account:      ask.GetAccount(),
 			SectorID:     ask.GetSectorId(),
 			Nickname:     fmt.Sprintf("棋手%d", playerID),
-			Beans:        playerManager.gomokuConfig.InitBeans,
-			Score:        playerManager.gomokuConfig.InitScore,
+			Beans:        globalCfg.InitBeans,
+			Score:        globalCfg.InitScore,
 			WinCount:     0,
 			LoseCount:    0,
 			DrawCount:    0,
@@ -72,18 +66,18 @@ func (playerManager *PlayerManager) HandlePlayerLogin(
 			UpdatedAt:    nowMillis,
 		}
 		// 首次建档立即落盘 MongoDB
-		if err := playerManager.playerRepo.InsertPlayer(ctx, playerDoc); err != nil {
+		if _, err := mongo.Db.DbPlayer.Insert(dbPlayer); err != nil {
 			return nil, err
 		}
 		slog.Info("new player created and persisted",
 			"playerId", playerID,
 			"account", ask.GetAccount(),
-			"beans", playerDoc.Beans,
-			"score", playerDoc.Score,
+			"beans", dbPlayer.Beans,
+			"score", dbPlayer.Score,
 		)
 	}
 
-	playerActor.State.Player = model.FromDoc(playerDoc)
+	playerActor.State.Player = model.FromDbPlayer(dbPlayer)
 	playerActor.State.SessionID = ask.GetSessionId()
 	playerActor.State.Dirty = false
 	playerActor.State.Matching = false
@@ -91,8 +85,8 @@ func (playerManager *PlayerManager) HandlePlayerLogin(
 	playerActor.State.RoomNodeID = 0
 
 	// 兜底退出钩子：确保任何退出路径都能将脏主档刷入 MongoDB
-	playerActor.OnClose(func(closeCtx context.Context) {
-		playerManager.saveIfDirty(closeCtx, playerActor.State, false)
+	playerActor.OnClose(func() {
+		playerManager.saveIfDirty(playerActor.State, false)
 	})
 
 	// 1. 推送最新玩家档案
@@ -193,7 +187,8 @@ func (playerManager *PlayerManager) HandleDailyClaim(playerActor *playeractor.Pl
 		return
 	}
 
-	playerModel.Beans += playerManager.gomokuConfig.DailyClaimBeans
+	claimBeans := config.Global().DailyClaimBeans
+	playerModel.Beans += claimBeans
 	playerModel.LastClaimDay = todayDay
 	playerModel.UpdatedAt = time.Now().UnixMilli()
 	playerActor.State.Dirty = true
@@ -203,7 +198,7 @@ func (playerManager *PlayerManager) HandleDailyClaim(playerActor *playeractor.Pl
 		clientpb.MsgId_DAILY_CLAIM_RESP,
 		&clientpb.DailyClaimResp{
 			Code:       clientpb.ErrorCode_ERROR_CODE_OK,
-			ClaimBeans: playerManager.gomokuConfig.DailyClaimBeans,
+			ClaimBeans: claimBeans,
 			TotalBeans: playerModel.Beans,
 			ClaimDay:   todayDay,
 		},
@@ -213,7 +208,7 @@ func (playerManager *PlayerManager) HandleDailyClaim(playerActor *playeractor.Pl
 	slog.Info("player claimed daily beans",
 		"playerId", playerModel.PlayerID,
 		"claimDay", todayDay,
-		"claimBeans", playerManager.gomokuConfig.DailyClaimBeans,
+		"claimBeans", claimBeans,
 		"totalBeans", playerModel.Beans,
 	)
 }
@@ -222,7 +217,7 @@ func (playerManager *PlayerManager) HandleDailyClaim(playerActor *playeractor.Pl
 func (playerManager *PlayerManager) HandlePlayerSaveTick(
 	playerActor *playeractor.PlayerActor,
 ) (*rpcpb.PlayerSaveTickAnswer, error) {
-	playerManager.saveIfDirty(playerActor.Context(), playerActor.State, false)
+	playerManager.saveIfDirty(playerActor.State, false)
 	return &rpcpb.PlayerSaveTickAnswer{}, nil
 }
 
@@ -243,7 +238,7 @@ func (playerManager *PlayerManager) HandlePlayerLogout(
 	playerActor *playeractor.PlayerActor,
 	ask *rpcpb.PlayerLogoutAsk,
 ) (*rpcpb.PlayerLogoutAnswer, error) {
-	playerManager.performLogoutCleanup(playerActor.Context(), playerActor, ask.GetReason())
+	playerManager.performLogoutCleanup(playerActor, ask.GetReason())
 	playerActor.Close()
 	return &rpcpb.PlayerLogoutAnswer{}, nil
 }
@@ -252,13 +247,12 @@ func (playerManager *PlayerManager) HandlePlayerLogout(
 func (playerManager *PlayerManager) HandlePlayerShutdown(
 	playerActor *playeractor.PlayerActor,
 ) (*rpcpb.PlayerShutdownAnswer, error) {
-	playerManager.performLogoutCleanup(playerActor.Context(), playerActor, "server_shutdown")
+	playerManager.performLogoutCleanup(playerActor, "server_shutdown")
 	playerActor.Close()
 	return &rpcpb.PlayerShutdownAnswer{}, nil
 }
 
 func (playerManager *PlayerManager) performLogoutCleanup(
-	ctx context.Context,
 	playerActor *playeractor.PlayerActor,
 	reason string,
 ) {
@@ -274,12 +268,13 @@ func (playerManager *PlayerManager) performLogoutCleanup(
 		})
 		playerActor.State.Matching = false
 		if err == nil && cancelAnswer.GetRemoved() {
-			playerModel.Beans += playerManager.gomokuConfig.MatchEntryFee
+			refundBeans := config.Global().MatchEntryFee
+			playerModel.Beans += refundBeans
 			playerModel.UpdatedAt = time.Now().UnixMilli()
 			playerActor.State.Dirty = true
 			slog.Info("refunded match entry fee on logout cancel",
 				"playerId", playerModel.PlayerID,
-				"refundBeans", playerManager.gomokuConfig.MatchEntryFee,
+				"refundBeans", refundBeans,
 				"reason", reason,
 			)
 		}
@@ -294,28 +289,22 @@ func (playerManager *PlayerManager) performLogoutCleanup(
 	}
 
 	// 3. 强制保存最终主档到 MongoDB
-	playerManager.saveIfDirty(ctx, playerActor.State, true)
+	playerManager.saveIfDirty(playerActor.State, true)
 	slog.Info("player logged out and persisted",
 		"playerId", playerModel.PlayerID,
 		"reason", reason,
 	)
 }
 
-func (playerManager *PlayerManager) saveIfDirty(ctx context.Context, playerState *playeractor.PlayerActorState, forceSave bool) {
+func (playerManager *PlayerManager) saveIfDirty(playerState *playeractor.PlayerActorState, forceSave bool) {
 	if playerState.Player == nil {
 		return
 	}
 	if !forceSave && !playerState.Dirty {
 		return
 	}
-	saveCtx := ctx
-	if saveCtx == nil || saveCtx.Err() != nil {
-		var cancel context.CancelFunc
-		saveCtx, cancel = context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-	}
 	playerState.Player.UpdatedAt = time.Now().UnixMilli()
-	if err := playerManager.playerRepo.SavePlayer(saveCtx, playerState.Player.ToDoc()); err != nil {
+	if err := mongo.Db.DbPlayer.Replace(playerState.Player.PlayerID, playerState.Player.ToDbPlayer()); err != nil {
 		slog.Error("save player doc to mongodb failed",
 			"playerId", playerState.Player.PlayerID,
 			"error", err,

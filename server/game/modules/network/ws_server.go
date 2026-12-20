@@ -67,7 +67,7 @@ func (wsServer *WSServerService) Name() string {
 }
 
 // Init 初始化 HTTP 路由与 /ws 端点
-func (wsServer *WSServerService) Init(_ context.Context) error {
+func (wsServer *WSServerService) Init() error {
 	serveMux := http.NewServeMux()
 	serveMux.HandleFunc("/ws", wsServer.handleWSUpgrade)
 	serveMux.HandleFunc("/health", func(writer http.ResponseWriter, _ *http.Request) {
@@ -84,7 +84,7 @@ func (wsServer *WSServerService) Init(_ context.Context) error {
 }
 
 // Start 启动 WebSocket 监听
-func (wsServer *WSServerService) Start(_ context.Context) error {
+func (wsServer *WSServerService) Start() error {
 	slog.Info("game websocket server listening", "addr", wsServer.httpServer.Addr, "path", "/ws")
 	go func() {
 		if err := wsServer.httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -95,11 +95,11 @@ func (wsServer *WSServerService) Start(_ context.Context) error {
 }
 
 // Stop 优雅停止接收新的 WebSocket 连接
-func (wsServer *WSServerService) Stop(ctx context.Context) error {
+func (wsServer *WSServerService) Stop() error {
 	if wsServer.httpServer == nil {
 		return nil
 	}
-	shutdownCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return wsServer.httpServer.Shutdown(shutdownCtx)
 }

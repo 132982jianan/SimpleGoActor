@@ -19,7 +19,7 @@
 | 入口服 Portal | Go 标准库 `net/http`（`GET /game` 返回 JSON，支持 CORS，不使用 Protobuf） |
 | 服务注册与发现 | **etcd v3.5.17** + Go 官方 `go.etcd.io/etcd/client/v3`（节点级 `NodeKind + NodeId` 基于 Lease/KeepAlive 临时注册与 Prefix Watch 订阅） |
 | 数据库 | **MongoDB 5.0.14** + `go.mongodb.org/mongo-driver/v2/mongo`（账号原子占位与跨服互踢、玩家主档存盘、原子自增 ID；**不引入 Redis**） |
-| 游戏数值与节点配置 | YAML 配置文件（`gopkg.in/yaml.v3`）+ 环境变量覆盖（**不引入 Luban Excel**） |
+| 游戏数值与节点配置 | 节点/基础设施配置使用 YAML（`gopkg.in/yaml.v3`）+ 环境变量覆盖；游戏内数值与规则配置统一使用 **Luban 4.11.0 Excel**（`excel/Excels/GlobalConfig.xlsx` 导出 Go 代码 `server/common/xls` 与 JSON `server/config/json/`） |
 | 日志与命令行 | Go 标准库 `log/slog`（结构化日志，支持文本/JSON）+ 标准库 `flag` |
 | 游戏客户端 | 精简版 **Vue 3 + Vite + TypeScript + Pinia** + `protobufjs`（静态导出）+ `node-forge`（RSA/AES），独立本地运行，不打入 Docker |
 | 编译、测试与部署 | **纯 Docker 编译与运行**（宿主机无需安装 Go）：华为云 SWR 加速镜像，`golang:1.24-alpine` 容器负责 `go test` 与交叉编译，产物挂载至 `alpine:3.20` 容器，通过 `deploy/start.bat` / `stop.bat` 一键管理 **8 容器集群** |
@@ -59,6 +59,12 @@
 SimpleGoActor/
 ├── AGENTS.md                         # 本架构共识与编码规范文档
 ├── README.md                         # 项目说明与快速启动文档
+├── excel/                            # Luban 4.11.0 策划配置表与一键导出脚本（对齐 Kotlin / Java 版）
+│   ├── Excels/                       # GlobalConfig.xlsx / __tables__.xlsx / __beans__.xlsx / __enums__.xlsx
+│   ├── Defines/                      # Luban 内置 schema 定义
+│   ├── Tools/Luban/                  # 自包含 Luban 4.11.0 工具链（含 go-json / typescript-json）
+│   ├── luban.conf                    # Luban 导出目标定义（server -> xls / client -> cfg）
+│   └── 导出配置.bat                   # 一键导出 Go 代码（server/common/xls）、JSON 与前端 TS
 ├── protobuf/                         # 全链路 Protobuf 定义与一键导出脚本
 │   ├── client/                       # 客户端 <-> 服务端业务协议
 │   │   ├── msgId.proto               # 仅定义 enum MsgId（Req 奇数、Resp/Push 偶数）
@@ -76,10 +82,11 @@ SimpleGoActor/
 │   ├── go.mod                        # 模块名：simplegoactor/server
 │   ├── go.sum
 │   ├── config/
-│   │   └── default.yaml              # 默认节点配置与五子棋业务参数（支持环境变量覆盖）
-│   ├── cmd/
-│   │   └── server/
-│   │       └── main.go               # 统一启动入口：解析 --kind / --id / --config，拉起对应节点
+│   │   ├── default.yaml              # 节点与基础设施部署配置（node / log / etcd / mongo，支持环境变量覆盖）
+│   │   ├── embed.go                  # //go:embed json/*.json（内嵌 Luban JSON 作为默认兜底数据源）
+│   │   └── json/                     # Luban 导出的服务端配置 JSON（tbglobalconfig.json）
+│   ├── server/
+│   │   └── main.go                   # 统一启动入口：解析 --kind / --id / --config，拉起对应节点
 │   ├── common/                       # 公共基础设施与生成协议代码
 │   │   ├── common_start.go           # 唯一模块启动入口（CommonStart）
 │   │   ├── actor/                    # 组合式 Go Actor 框架（MPSC 无锁无界邮箱 + ActorGroup + ActorManager）
@@ -89,13 +96,19 @@ SimpleGoActor/
 │   │   │   ├── actor_registry.go     # ProtoSpawn / ProtoRequest / ProtoRequestSpawn 注册器与校验
 │   │   │   ├── actor_manager.go      # 全局 ActorManager（CallProto / PostProto / BroadcastProto / FinalizeProto）
 │   │   │   └── actor_test.go         # Actor 串行性、无锁并发、关闭竞态、OnClose 与优雅排空单测
-│   │   ├── config/                   # YAML 加载、环境变量覆盖、NodeConfig & GomokuConfig
+│   │   ├── config/                   # 部署 YAML 加载与 Luban ConfigService（含 Global() 只读快照与热重载校验）
+│   │   ├── xls/                      # Luban 导出的 Go 强类型策划表代码（Tables / TbGlobalConfig / GlobalConfig）
 │   │   ├── crypto/                   # RSA 密钥交换与 AES-128/ECB/PKCS5Padding 加解密编解码
-│   │   ├── db/                       # MongoDB 集合与文档定义
-│   │   │   ├── mongo.go              # MongoDB 客户端连接与生命周期
-│   │   │   ├── db_account.go         # db_account 集合模型与原子占位/抢占查询
-│   │   │   ├── db_player.go          # db_player 集合模型与主档读写/离线结算更新
-│   │   │   └── id_service.go         # db_id_seq 原子自增 ID 服务（playerId / roomId）
+│   │   ├── db/                       # 纯 MongoDB 持久化文档定义（对齐 Kotlin/Java common/db，无 Repository）
+│   │   │   ├── db_account.go         # DbAccount 账号占位文档（db_account）
+│   │   │   ├── db_player.go          # DbPlayer 玩家主档文档（db_player）
+│   │   │   └── db_id_seq.go          # DbIdSeq 原子自增序列文档（db_id_seq）
+│   │   ├── mongo/                    # MongoDB 基础设施（对齐 Kotlin/Java common/mongo）
+│   │   │   ├── mongo.go              # MongoService 客户端连接与生命周期
+│   │   │   ├── db_collection.go      # 泛型 DbCollection[ID, Data] 集合封装（内置超时 context）
+│   │   │   └── db.go                 # 全局 Db 集合注册表（Db.DbAccount / Db.DbPlayer / Db.DbIdSeq）
+│   │   ├── id/                       # 原子自增 ID 服务（对齐 Kotlin/Java IdService）
+│   │   │   └── id_service.go         # db_id_seq 原子自增 ID 分配（playerId / roomId）
 │   │   ├── lifecycle/                # 统一服务接口 IService 与顺序启动/逆序关闭管理
 │   │   ├── logging/                  # slog 结构化日志初始化与调用来源上下文
 │   │   ├── etcd/                     # etcd v3 Lease 注册、Prefix Watch 订阅、NodeKind/NodeId/NodeInfo 与轮询发现
@@ -191,7 +204,7 @@ SimpleGoActor/
 | --- | --- |
 | `ActorID` 约束 | `comparable` + `String() string`，支持作为 Go map key（如 `PlayerActorID{PlayerID int64}`、单例 `GomokuMatchActorID{}`） |
 | `UnboundedMailbox[T]` | **无锁无界邮箱**：采用经典 Vyukov MPSC 无锁链表（`sync/atomic.Pointer[mailboxNode[T]]`）实现 wait-free/lock-free 多生产者入队，搭配 1 缓冲 `notifyCh chan struct{}` 唤醒单消费者；支持 `Push`（永不阻塞、永不丢消息）、`Pop`、`Close` 与 `Drain` |
-| `Actor[ID, State]` | 运行时容器：持有 `ID`、`State`、`UnboundedMailbox`、`closeCh chan struct{}`、`doneCh chan struct{}`、`closed atomic.Bool` 与 `closeHooks []func(context.Context)`；启动唯一 `go a.mainLoop()` 串行处理消息 |
+| `Actor[ID, State]` | 运行时容器：持有 `ID`、`State`、`UnboundedMailbox`、`closeCh chan struct{}`、`doneCh chan struct{}`、`closed atomic.Bool` 与 `closeHooks []func()`；启动唯一 `go a.mainLoop()` 串行处理消息 |
 | `ActorGroup[ID, State]` | 同类 `ActorID` 实例注册表：管理存活 Actor 映射、`acceptingSpawn atomic.Bool` 与优雅停服；处理**关闭窗口竞态**（当旧实例已标记 `closed` 但尚未执行完 `OnClose` 移除时，新到的可 `Spawn` 消息会等待旧实例 `<-existing.Done()` 后再原子创建新实例，防止同 ID 新旧重叠） |
 | `ActorRegistry[ID, State]` | 类型化消息注册表，支持三种原语：`ProtoSpawn`、`ProtoRequest`、`ProtoRequestSpawn`；启动期校验入参必须以 `Ask` 结尾、出参必须以 `Answer` 结尾，且 `XxxAsk` 必须与 `XxxAnswer` 严格一一对应 |
 | `ActorManager` | 节点级 Actor 管理入口，提供 `CallProto`、`PostProto`、`BroadcastProto`、`FinalizeProto` |
@@ -208,11 +221,11 @@ SimpleGoActor/
 
 1. **串行无锁保证**：每个 Actor 只有唯一一个 `mainLoop` goroutine 消费邮箱，单条消息从开始到返回（即使内部执行了 MongoDB I/O 或 `Cluster.Call`）期间不会取出下一条消息，因此对 `actor.State` 的一切读写均天然并发安全、无需加锁。
 2. **`CallProto` 与 `PostProto`**：
-   - `CallProto(ctx, id, ask)`：为请求分配 1 缓冲 `replyCh`，投递至邮箱后通过 `select { case res := <-replyCh: ... case <-ctx.Done(): ... }` 等待；Handler 内的 `panic` 会被 `recover` 捕获记录日志并作为 `error` 传回调用方。
+   - `CallProto(actorManager, id, ask)`：为请求分配 1 缓冲 `replyCh`，投递至邮箱后内置默认超时等待返回（无需在业务层透传 `context.Context`）；Handler 内的 `panic` 会被 `recover` 捕获记录日志并作为 `error` 传回调用方。
    - `PostProto(id, ask, initialState...)`：非阻塞投递，不等待结果（`initialState` 仅允许搭配 `ProtoSpawn` 传入不可序列化的进程内对象，如 `*websocket.Conn`）；Handler 内的 `panic` 会被 `recover` 捕获记录错误日志，**不导致该 Actor 主循环崩溃退出**。
 3. **优雅关闭与排空**：
    - 在邮箱内调用 `actor.Close()` 标记关闭并触发 `closeCh`；当前消息处理完毕后退出 `mainLoop`。
-   - `defer` 清理流程严格按序执行：① 排空邮箱残留消息并向等待中的 `CallProto` 返回 `ErrActorNotFound` -> ② 依次执行所有 `OnClose` 钩子（使用独立超时 context，避免取消导致刷盘失败） -> ③ 从 `ActorGroup` 移除自身 -> ④ `close(doneCh)` 唤醒所有 `Join` / 重建等待者。
+   - `defer` 清理流程严格按序执行：① 排空邮箱残留消息并向等待中的 `CallProto` 返回 `ErrActorNotFound` -> ② 依次执行所有 `OnClose` 钩子 -> ③ 从 `ActorGroup` 移除自身 -> ④ `close(doneCh)` 唤醒所有 `Join` / 重建等待者。
    - 停服阶段调用 `FinalizeProto`：先关闭 `acceptingSpawn` 拒绝新建 -> 广播停服消息（处理器中保存数据并调用 `actor.Close()`）-> 等待组内全部 Actor `<-doneCh` 退出（带优雅超时保护）。
 4. **并发红线（严禁触碰）**：
    - **严禁自调用死锁**：Actor A 绝对禁止在自身邮箱内 `CallProto` 自己（内部逻辑直接调函数，异步自发请用 `PostProto`）。

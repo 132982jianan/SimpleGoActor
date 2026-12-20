@@ -1,7 +1,6 @@
 package rpc
 
 import (
-	"context"
 	"fmt"
 	"log/slog"
 	"sort"
@@ -56,15 +55,15 @@ func (nodeSubscriber *NodeSubscriber) Name() string {
 }
 
 // Init 无前置阻塞动作
-func (nodeSubscriber *NodeSubscriber) Init(_ context.Context) error {
+func (nodeSubscriber *NodeSubscriber) Init() error {
 	return nil
 }
 
 // Start 拉取初始节点快照、注册 etcd Watch 并启动周期补偿刷新
-func (nodeSubscriber *NodeSubscriber) Start(ctx context.Context) error {
+func (nodeSubscriber *NodeSubscriber) Start() error {
 	for _, watchKind := range nodeSubscriber.watchKinds {
 		targetKind := watchKind
-		if nodes, err := nodeSubscriber.etcdService.SelectHealthyNodes(ctx, targetKind); err == nil {
+		if nodes, err := nodeSubscriber.etcdService.SelectHealthyNodes(targetKind); err == nil {
 			nodeSubscriber.reconcileKind(targetKind, nodes)
 		}
 		if err := nodeSubscriber.etcdService.WatchKind(targetKind, func(nodes []etcd.NodeInfo) {
@@ -79,7 +78,7 @@ func (nodeSubscriber *NodeSubscriber) Start(ctx context.Context) error {
 }
 
 // Stop 停止补偿刷新并关闭连接池中所有 gRPC 连接
-func (nodeSubscriber *NodeSubscriber) Stop(_ context.Context) error {
+func (nodeSubscriber *NodeSubscriber) Stop() error {
 	select {
 	case <-nodeSubscriber.stopCh:
 	default:
@@ -111,7 +110,7 @@ func (nodeSubscriber *NodeSubscriber) periodicSyncLoop() {
 			return
 		case <-ticker.C:
 			for _, watchKind := range nodeSubscriber.watchKinds {
-				nodes, err := nodeSubscriber.etcdService.SelectHealthyNodes(context.Background(), watchKind)
+				nodes, err := nodeSubscriber.etcdService.SelectHealthyNodes(watchKind)
 				if err == nil {
 					nodeSubscriber.reconcileKind(watchKind, nodes)
 				}

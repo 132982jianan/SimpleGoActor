@@ -80,7 +80,7 @@ func (etcdService *EtcdService) selfKey() string {
 }
 
 // Init 初始化并连接 etcd v3 客户端
-func (etcdService *EtcdService) Init(ctx context.Context) error {
+func (etcdService *EtcdService) Init() error {
 	dialTimeout := etcdService.etcdConfig.DialTimeoutSec
 	if dialTimeout <= 0 {
 		dialTimeout = 5
@@ -99,7 +99,7 @@ func (etcdService *EtcdService) Init(ctx context.Context) error {
 	// 连通性检查（带重试应对容器启动顺序窗口）
 	var lastErr error
 	for attempt := 1; attempt <= 15; attempt++ {
-		pingCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		pingCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		_, err = etcdService.etcdClient.Status(pingCtx, etcdService.etcdConfig.Endpoints[0])
 		cancel()
 		if err == nil {
@@ -108,27 +108,23 @@ func (etcdService *EtcdService) Init(ctx context.Context) error {
 		}
 		lastErr = err
 		slog.Warn("waiting for etcd ready", "attempt", attempt, "error", err)
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(1 * time.Second):
-		}
+		time.Sleep(1 * time.Second)
 	}
 	return fmt.Errorf("connect etcd failed after retries: %w", lastErr)
 }
 
 // Start 通过 Lease + KeepAlive 向 etcd 注册本节点，并启动断线自动续租协程
-func (etcdService *EtcdService) Start(ctx context.Context) error {
-	return etcdService.registerWithLease(ctx)
+func (etcdService *EtcdService) Start() error {
+	return etcdService.registerWithLease()
 }
 
-func (etcdService *EtcdService) registerWithLease(ctx context.Context) error {
+func (etcdService *EtcdService) registerWithLease() error {
 	leaseTTL := etcdService.etcdConfig.LeaseTTLSec
 	if leaseTTL <= 0 {
 		leaseTTL = 10
 	}
 
-	grantCtx, cancelGrant := context.WithTimeout(ctx, 5*time.Second)
+	grantCtx, cancelGrant := context.WithTimeout(context.Background(), 5*time.Second)
 	leaseResp, err := etcdService.etcdClient.Grant(grantCtx, leaseTTL)
 	cancelGrant()
 	if err != nil {
@@ -140,7 +136,7 @@ func (etcdService *EtcdService) registerWithLease(ctx context.Context) error {
 		return fmt.Errorf("marshal node info failed: %w", err)
 	}
 
-	putCtx, cancelPut := context.WithTimeout(ctx, 5*time.Second)
+	putCtx, cancelPut := context.WithTimeout(context.Background(), 5*time.Second)
 	_, err = etcdService.etcdClient.Put(putCtx, etcdService.selfKey(), string(payloadBytes), clientv3.WithLease(leaseResp.ID))
 	cancelPut()
 	if err != nil {
@@ -191,7 +187,7 @@ func (etcdService *EtcdService) maintainLeaseLoop(keepCtx context.Context, keepA
 						return
 					case <-time.After(2 * time.Second):
 					}
-					if err := etcdService.registerWithLease(context.Background()); err != nil {
+					if err := etcdService.registerWithLease(); err != nil {
 						slog.Warn("etcd re-register failed", "error", err)
 						continue
 					}
@@ -203,7 +199,7 @@ func (etcdService *EtcdService) maintainLeaseLoop(keepCtx context.Context, keepA
 }
 
 // Stop 撤销租约立即下线本节点，停止全部 Watch 并关闭 etcd 客户端
-func (etcdService *EtcdService) Stop(ctx context.Context) error {
+func (etcdService *EtcdService) Stop() error {
 	etcdService.mu.Lock()
 	cancelKeep := etcdService.cancelKeep
 	etcdService.cancelKeep = nil
@@ -223,7 +219,7 @@ func (etcdService *EtcdService) Stop(ctx context.Context) error {
 		return nil
 	}
 	if leaseID != 0 {
-		revokeCtx, cancelRevoke := context.WithTimeout(ctx, 5*time.Second)
+		revokeCtx, cancelRevoke := context.WithTimeout(context.Background(), 5*time.Second)
 		if _, err := etcdService.etcdClient.Revoke(revokeCtx, leaseID); err != nil {
 			slog.Warn("revoke etcd lease failed", "leaseId", leaseID, "error", err)
 		}
@@ -233,11 +229,11 @@ func (etcdService *EtcdService) Stop(ctx context.Context) error {
 }
 
 // SelectHealthyNodes 查询指定 NodeKind 当前在 etcd 中存活的全部节点（按 NodeID 升序）
-func (etcdService *EtcdService) SelectHealthyNodes(ctx context.Context, nodeKind NodeKind) ([]NodeInfo, error) {
+func (etcdService *EtcdService) SelectHealthyNodes(nodeKind NodeKind) ([]NodeInfo, error) {
 	if etcdService.etcdClient == nil {
 		return nil, fmt.Errorf("etcd client is not initialized")
 	}
-	queryCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	queryCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	getResp, err := etcdService.etcdClient.Get(queryCtx, etcdService.kindPrefix(nodeKind), clientv3.WithPrefix())
@@ -295,7 +291,7 @@ func (etcdService *EtcdService) WatchKind(nodeKind NodeKind, onChange func([]Nod
 				if len(watchResp.Events) == 0 {
 					continue
 				}
-				nodes, err := etcdService.SelectHealthyNodes(watchCtx, nodeKind)
+				nodes, err := etcdService.SelectHealthyNodes(nodeKind)
 				if err != nil {
 					slog.Warn("refresh nodes after etcd watch event failed", "kind", nodeKind, "error", err)
 					continue

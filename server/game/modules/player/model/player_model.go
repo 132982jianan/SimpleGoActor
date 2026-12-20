@@ -38,27 +38,27 @@ type PlayerModel struct {
 	UpdatedAt    int64
 }
 
-// FromDoc 从 MongoDB 玩家文档构建内存模型
-func FromDoc(playerDoc *db.PlayerDoc) *PlayerModel {
+// FromDbPlayer 从 MongoDB 玩家文档构建内存模型
+func FromDbPlayer(dbPlayer *db.DbPlayer) *PlayerModel {
 	return &PlayerModel{
-		PlayerID:     playerDoc.PlayerID,
-		Account:      playerDoc.Account,
-		SectorID:     playerDoc.SectorID,
-		Nickname:     playerDoc.Nickname,
-		Beans:        playerDoc.Beans,
-		Score:        playerDoc.Score,
-		WinCount:     playerDoc.WinCount,
-		LoseCount:    playerDoc.LoseCount,
-		DrawCount:    playerDoc.DrawCount,
-		LastClaimDay: playerDoc.LastClaimDay,
-		CreatedAt:    playerDoc.CreatedAt,
-		UpdatedAt:    playerDoc.UpdatedAt,
+		PlayerID:     dbPlayer.PlayerID,
+		Account:      dbPlayer.Account,
+		SectorID:     dbPlayer.SectorID,
+		Nickname:     dbPlayer.Nickname,
+		Beans:        dbPlayer.Beans,
+		Score:        dbPlayer.Score,
+		WinCount:     dbPlayer.WinCount,
+		LoseCount:    dbPlayer.LoseCount,
+		DrawCount:    dbPlayer.DrawCount,
+		LastClaimDay: dbPlayer.LastClaimDay,
+		CreatedAt:    dbPlayer.CreatedAt,
+		UpdatedAt:    dbPlayer.UpdatedAt,
 	}
 }
 
-// ToDoc 转换为 MongoDB 存盘文档
-func (playerModel *PlayerModel) ToDoc() *db.PlayerDoc {
-	return &db.PlayerDoc{
+// ToDbPlayer 转换为 MongoDB 存盘文档
+func (playerModel *PlayerModel) ToDbPlayer() *db.DbPlayer {
+	return &db.DbPlayer{
 		PlayerID:     playerModel.PlayerID,
 		Account:      playerModel.Account,
 		SectorID:     playerModel.SectorID,

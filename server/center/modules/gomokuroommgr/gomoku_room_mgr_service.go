@@ -1,9 +1,6 @@
 package gomokuroommgr
 
 import (
-	"context"
-	"time"
-
 	roommgractor "simplegoactor/server/center/modules/gomokuroommgr/actor"
 	"simplegoactor/server/center/modules/gomokuroommgr/manager"
 	"simplegoactor/server/common/actor"
@@ -30,21 +27,18 @@ func (roomMgrService *GomokuRoomMgrService) Name() string {
 }
 
 // Init 无阻塞初始化
-func (roomMgrService *GomokuRoomMgrService) Init(_ context.Context) error {
+func (roomMgrService *GomokuRoomMgrService) Init() error {
 	return nil
 }
 
 // Start 路由管理服务就绪
-func (roomMgrService *GomokuRoomMgrService) Start(_ context.Context) error {
+func (roomMgrService *GomokuRoomMgrService) Start() error {
 	return nil
 }
 
 // Stop 优雅关闭路由管理单例 Actor
-func (roomMgrService *GomokuRoomMgrService) Stop(ctx context.Context) error {
-	stopCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
+func (roomMgrService *GomokuRoomMgrService) Stop() error {
 	return actor.FinalizeProto[roommgractor.GomokuRoomMgrActorID](
-		stopCtx,
 		roomMgrService.actorManager,
 		&rpcpb.CenterActorShutdownAsk{},
 	)
@@ -52,11 +46,9 @@ func (roomMgrService *GomokuRoomMgrService) Stop(ctx context.Context) error {
 
 // 功能：向路由管理 Actor 投递登记房间路由请求
 func (roomMgrService *GomokuRoomMgrService) RequestRegisterRoute(
-	ctx context.Context,
 	ask *rpcpb.RoomMgrRegisterRouteAsk,
 ) (*rpcpb.RoomMgrRegisterRouteAnswer, error) {
 	return actor.CallProto[*rpcpb.RoomMgrRegisterRouteAnswer](
-		ctx,
 		roomMgrService.actorManager,
 		roommgractor.GomokuRoomMgrActorID{},
 		ask,
@@ -65,11 +57,9 @@ func (roomMgrService *GomokuRoomMgrService) RequestRegisterRoute(
 
 // 功能：向路由管理 Actor 投递查询玩家活跃房间路由请求
 func (roomMgrService *GomokuRoomMgrService) RequestQueryRoute(
-	ctx context.Context,
 	ask *rpcpb.CenterGomokuQueryRouteAsk,
 ) (*rpcpb.CenterGomokuQueryRouteAnswer, error) {
 	return actor.CallProto[*rpcpb.CenterGomokuQueryRouteAnswer](
-		ctx,
 		roomMgrService.actorManager,
 		roommgractor.GomokuRoomMgrActorID{},
 		ask,
@@ -78,11 +68,9 @@ func (roomMgrService *GomokuRoomMgrService) RequestQueryRoute(
 
 // 功能：向路由管理 Actor 投递销毁房间路由请求
 func (roomMgrService *GomokuRoomMgrService) RequestRemoveRoute(
-	ctx context.Context,
 	ask *rpcpb.CenterGomokuRemoveRouteAsk,
 ) (*rpcpb.CenterGomokuRemoveRouteAnswer, error) {
 	return actor.CallProto[*rpcpb.CenterGomokuRemoveRouteAnswer](
-		ctx,
 		roomMgrService.actorManager,
 		roommgractor.GomokuRoomMgrActorID{},
 		ask,
