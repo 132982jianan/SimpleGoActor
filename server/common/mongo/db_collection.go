@@ -24,66 +24,66 @@ func NewDbCollection[ID comparable, Data any](database *mongodriver.Database, co
 }
 
 // FindOne 按主键 _id 查询单条文档，不存在时返回 (nil, nil)
-func (dbColl *DbCollection[ID, Data]) FindOne(id ID) (*Data, error) {
-	return dbColl.FindFirst(bson.M{"_id": id})
+func (dbCollection *DbCollection[ID, Data]) FindOne(id ID) (*Data, error) {
+	return dbCollection.FindFirst(bson.M{"_id": id})
 }
 
 // FindFirst 按条件查询首条文档，不存在时返回 (nil, nil)
-func (dbColl *DbCollection[ID, Data]) FindFirst(filter any) (*Data, error) {
+func (dbCollection *DbCollection[ID, Data]) FindFirst(filter any) (*Data, error) {
 	dbCtx, cancel := newDBContext()
 	defer cancel()
 
 	var doc Data
-	err := dbColl.mongoCollection.FindOne(dbCtx, filter).Decode(&doc)
+	err := dbCollection.mongoCollection.FindOne(dbCtx, filter).Decode(&doc)
 	if errors.Is(err, mongodriver.ErrNoDocuments) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("find %s failed: %w", dbColl.collectionName, err)
+		return nil, fmt.Errorf("find %s failed: %w", dbCollection.collectionName, err)
 	}
 	return &doc, nil
 }
 
 // Insert 插入新文档；若触发主键/唯一键冲突（E11000）返回 (false, nil) 而非错误
-func (dbColl *DbCollection[ID, Data]) Insert(data *Data) (bool, error) {
+func (dbCollection *DbCollection[ID, Data]) Insert(data *Data) (bool, error) {
 	dbCtx, cancel := newDBContext()
 	defer cancel()
 
-	if _, err := dbColl.mongoCollection.InsertOne(dbCtx, data); err != nil {
+	if _, err := dbCollection.mongoCollection.InsertOne(dbCtx, data); err != nil {
 		if mongodriver.IsDuplicateKeyError(err) {
 			return false, nil
 		}
-		return false, fmt.Errorf("insert %s failed: %w", dbColl.collectionName, err)
+		return false, fmt.Errorf("insert %s failed: %w", dbCollection.collectionName, err)
 	}
 	return true, nil
 }
 
 // Replace 按主键 _id 全量替换文档（upsert = true）
-func (dbColl *DbCollection[ID, Data]) Replace(id ID, data *Data) error {
+func (dbCollection *DbCollection[ID, Data]) Replace(id ID, data *Data) error {
 	dbCtx, cancel := newDBContext()
 	defer cancel()
 
 	replaceOptions := options.Replace().SetUpsert(true)
-	if _, err := dbColl.mongoCollection.ReplaceOne(dbCtx, bson.M{"_id": id}, data, replaceOptions); err != nil {
-		return fmt.Errorf("replace %s id=%v failed: %w", dbColl.collectionName, id, err)
+	if _, err := dbCollection.mongoCollection.ReplaceOne(dbCtx, bson.M{"_id": id}, data, replaceOptions); err != nil {
+		return fmt.Errorf("replace %s id=%v failed: %w", dbCollection.collectionName, id, err)
 	}
 	return nil
 }
 
 // UpdateOne 按条件更新单条文档（支持 bson.M 或聚合管道 mongo.Pipeline），返回实际修改条数
-func (dbColl *DbCollection[ID, Data]) UpdateOne(filter any, update any) (int64, error) {
+func (dbCollection *DbCollection[ID, Data]) UpdateOne(filter any, update any) (int64, error) {
 	dbCtx, cancel := newDBContext()
 	defer cancel()
 
-	updateResult, err := dbColl.mongoCollection.UpdateOne(dbCtx, filter, update)
+	updateResult, err := dbCollection.mongoCollection.UpdateOne(dbCtx, filter, update)
 	if err != nil {
-		return 0, fmt.Errorf("update %s failed: %w", dbColl.collectionName, err)
+		return 0, fmt.Errorf("update %s failed: %w", dbCollection.collectionName, err)
 	}
 	return updateResult.ModifiedCount, nil
 }
 
 // FindOneAndUpdate 原子查找并更新单条文档，返回更新后的文档；未命中时返回 (nil, nil)
-func (dbColl *DbCollection[ID, Data]) FindOneAndUpdate(filter any, update any, upsert bool) (*Data, error) {
+func (dbCollection *DbCollection[ID, Data]) FindOneAndUpdate(filter any, update any, upsert bool) (*Data, error) {
 	dbCtx, cancel := newDBContext()
 	defer cancel()
 
@@ -91,18 +91,18 @@ func (dbColl *DbCollection[ID, Data]) FindOneAndUpdate(filter any, update any, u
 	findOptions := options.FindOneAndUpdate().
 		SetUpsert(upsert).
 		SetReturnDocument(options.After)
-	err := dbColl.mongoCollection.FindOneAndUpdate(dbCtx, filter, update, findOptions).Decode(&updated)
+	err := dbCollection.mongoCollection.FindOneAndUpdate(dbCtx, filter, update, findOptions).Decode(&updated)
 	if errors.Is(err, mongodriver.ErrNoDocuments) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("findOneAndUpdate %s failed: %w", dbColl.collectionName, err)
+		return nil, fmt.Errorf("findOneAndUpdate %s failed: %w", dbCollection.collectionName, err)
 	}
 	return &updated, nil
 }
 
 // CreateUniqueIndex 创建唯一索引
-func (dbColl *DbCollection[ID, Data]) CreateUniqueIndex(indexName string, keys bson.D) error {
+func (dbCollection *DbCollection[ID, Data]) CreateUniqueIndex(indexName string, keys bson.D) error {
 	dbCtx, cancel := newDBContext()
 	defer cancel()
 
@@ -110,8 +110,8 @@ func (dbColl *DbCollection[ID, Data]) CreateUniqueIndex(indexName string, keys b
 		Keys:    keys,
 		Options: options.Index().SetUnique(true).SetName(indexName),
 	}
-	if _, err := dbColl.mongoCollection.Indexes().CreateOne(dbCtx, indexModel); err != nil {
-		return fmt.Errorf("create unique index %s on %s failed: %w", indexName, dbColl.collectionName, err)
+	if _, err := dbCollection.mongoCollection.Indexes().CreateOne(dbCtx, indexModel); err != nil {
+		return fmt.Errorf("create unique index %s on %s failed: %w", indexName, dbCollection.collectionName, err)
 	}
 	return nil
 }

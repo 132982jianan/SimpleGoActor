@@ -19,11 +19,6 @@ const (
 // IDService 基于 MongoDB db_id_seq 集合的原子自增 ID 分配服务（对齐 Kotlin / Java 版 IdService）
 type IDService struct{}
 
-// NewIDService 创建原子自增 ID 服务
-func NewIDService() *IDService {
-	return &IDService{}
-}
-
 func (idService *IDService) nextSeq(seqKey string) (int64, error) {
 	dbIdSeq, err := mongo.Db.DbIdSeq.FindOneAndUpdate(
 		bson.M{"_id": seqKey},

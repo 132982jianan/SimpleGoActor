@@ -23,12 +23,12 @@ type GomokuRoomActorState struct {
 }
 
 // FindPlayerSlot 根据 playerID 查找己方与对手席位
-func (roomState *GomokuRoomActorState) FindPlayerSlot(playerID int64) (selfSlot *RoomPlayerSlot, opponentSlot *RoomPlayerSlot) {
-	if roomState.BlackPlayer != nil && roomState.BlackPlayer.PlayerID == playerID {
-		return roomState.BlackPlayer, roomState.WhitePlayer
+func (gomokuRoomActorState *GomokuRoomActorState) FindPlayerSlot(playerID int64) (selfSlot *RoomPlayerSlot, opponentSlot *RoomPlayerSlot) {
+	if gomokuRoomActorState.BlackPlayer != nil && gomokuRoomActorState.BlackPlayer.PlayerID == playerID {
+		return gomokuRoomActorState.BlackPlayer, gomokuRoomActorState.WhitePlayer
 	}
-	if roomState.WhitePlayer != nil && roomState.WhitePlayer.PlayerID == playerID {
-		return roomState.WhitePlayer, roomState.BlackPlayer
+	if gomokuRoomActorState.WhitePlayer != nil && gomokuRoomActorState.WhitePlayer.PlayerID == playerID {
+		return gomokuRoomActorState.WhitePlayer, gomokuRoomActorState.BlackPlayer
 	}
 	return nil, nil
 }

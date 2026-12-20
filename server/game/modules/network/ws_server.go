@@ -11,72 +11,70 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"simplegoactor/server/common/config"
+	"simplegoactor/server/common/di"
 	"simplegoactor/server/common/proto/clientpb"
 )
 
-// WSConnectionHooks WebSocket 生命周期回调接口，用于与 SessionService 解耦衔接
-type WSConnectionHooks struct {
-	OnHandshakeDone func(wsConn *WSConnection)
-	OnClientMsg     func(sessionID int64, clientMsg *clientpb.ClientMsg)
-	OnDisconnected  func(sessionID int64, reason string)
+// WSConnectionHandler WebSocket 连接生命周期事件处理接口（由 SessionService 自动按接口注入）
+type WSConnectionHandler interface {
+	NotifySessionConnected(wsConn *WSConnection)
+	NotifyClientMsg(sessionID int64, clientMsg *clientpb.ClientMsg)
+	NotifySessionDisconnected(sessionID int64, reason string)
 }
 
 // WSServerService Game 节点 WebSocket 长连接网关服务，实现统一 Lifecycle 接口
 type WSServerService struct {
-	listenPort   int32
+	appConfig *config.AppConfig   `inject:""`
+	handler   WSConnectionHandler `inject:""`
+
 	readTimeout  time.Duration
 	writeTimeout time.Duration
-	hooks        WSConnectionHooks
-
 	httpServer   *http.Server
 	upgrader     websocket.Upgrader
 	sessionIDSeq atomic.Int64
 }
 
-// NewWSServerService 创建 WebSocket 长连接网关服务
-func NewWSServerService(
-	listenPort int32,
-	readTimeoutSec int,
-	writeTimeoutSec int,
-	hooks WSConnectionHooks,
-) *WSServerService {
-	if readTimeoutSec <= 0 {
-		readTimeoutSec = 30
-	}
-	if writeTimeoutSec <= 0 {
-		writeTimeoutSec = 20
-	}
-	return &WSServerService{
-		listenPort:   listenPort,
-		readTimeout:  time.Duration(readTimeoutSec) * time.Second,
-		writeTimeout: time.Duration(writeTimeoutSec) * time.Second,
-		hooks:        hooks,
-		upgrader: websocket.Upgrader{
-			ReadBufferSize:  4096,
-			WriteBufferSize: 4096,
-			CheckOrigin: func(_ *http.Request) bool {
-				return true
-			},
-		},
-	}
-}
-
 // Name 返回服务名称
-func (wsServer *WSServerService) Name() string {
+func (wsServerService *WSServerService) Name() string {
 	return "GameWSServerService"
 }
 
-// Init 初始化 HTTP 路由与 /ws 端点
-func (wsServer *WSServerService) Init() error {
+// Order 返回网关层启动优先级（最后启动、最先停止拒绝新连接）
+func (wsServerService *WSServerService) Order() int {
+	return di.OrderGateway
+}
+
+// Init 读取超时配置、初始化 WebSocket 升级器与 /ws 端点
+func (wsServerService *WSServerService) Init() error {
+	globalCfg := config.Global()
+	readTimeoutSec := int(globalCfg.WsReadTimeoutSec)
+	if readTimeoutSec <= 0 {
+		readTimeoutSec = 30
+	}
+	writeTimeoutSec := int(globalCfg.WsWriteTimeoutSec)
+	if writeTimeoutSec <= 0 {
+		writeTimeoutSec = 20
+	}
+	wsServerService.readTimeout = time.Duration(readTimeoutSec) * time.Second
+	wsServerService.writeTimeout = time.Duration(writeTimeoutSec) * time.Second
+	wsServerService.upgrader = websocket.Upgrader{
+		ReadBufferSize:  4096,
+		WriteBufferSize: 4096,
+		CheckOrigin: func(_ *http.Request) bool {
+			return true
+		},
+	}
+
 	serveMux := http.NewServeMux()
-	serveMux.HandleFunc("/ws", wsServer.handleWSUpgrade)
+	serveMux.HandleFunc("/ws", wsServerService.handleWSUpgrade)
 	serveMux.HandleFunc("/health", func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusOK)
 		_, _ = writer.Write([]byte(`{"status":"ok"}`))
 	})
 
-	wsServer.httpServer = &http.Server{
-		Addr:              fmt.Sprintf("0.0.0.0:%d", wsServer.listenPort),
+	wsServerService.httpServer = &http.Server{
+		Addr:              fmt.Sprintf("0.0.0.0:%d", wsServerService.appConfig.Node.ListenWSPort()),
 		Handler:           serveMux,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
@@ -84,10 +82,10 @@ func (wsServer *WSServerService) Init() error {
 }
 
 // Start 启动 WebSocket 监听
-func (wsServer *WSServerService) Start() error {
-	slog.Info("game websocket server listening", "addr", wsServer.httpServer.Addr, "path", "/ws")
+func (wsServerService *WSServerService) Start() error {
+	slog.Info("game websocket server listening", "addr", wsServerService.httpServer.Addr, "path", "/ws")
 	go func() {
-		if err := wsServer.httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := wsServerService.httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			slog.Error("game websocket server exited unexpectedly", "error", err)
 		}
 	}()
@@ -95,29 +93,29 @@ func (wsServer *WSServerService) Start() error {
 }
 
 // Stop 优雅停止接收新的 WebSocket 连接
-func (wsServer *WSServerService) Stop() error {
-	if wsServer.httpServer == nil {
+func (wsServerService *WSServerService) Stop() error {
+	if wsServerService.httpServer == nil {
 		return nil
 	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return wsServer.httpServer.Shutdown(shutdownCtx)
+	return wsServerService.httpServer.Shutdown(shutdownCtx)
 }
 
-func (wsServer *WSServerService) handleWSUpgrade(writer http.ResponseWriter, request *http.Request) {
-	rawConn, err := wsServer.upgrader.Upgrade(writer, request, nil)
+func (wsServerService *WSServerService) handleWSUpgrade(writer http.ResponseWriter, request *http.Request) {
+	rawConn, err := wsServerService.upgrader.Upgrade(writer, request, nil)
 	if err != nil {
 		slog.Warn("websocket upgrade failed", "remoteAddr", request.RemoteAddr, "error", err)
 		return
 	}
 
-	sessionID := wsServer.sessionIDSeq.Add(1)
-	wsConn := NewWSConnection(sessionID, rawConn, wsServer.readTimeout, wsServer.writeTimeout)
+	sessionID := wsServerService.sessionIDSeq.Add(1)
+	wsConn := NewWSConnection(sessionID, rawConn, wsServerService.readTimeout, wsServerService.writeTimeout)
 
-	go wsServer.serveConnection(wsConn)
+	go wsServerService.serveConnection(wsConn)
 }
 
-func (wsServer *WSServerService) serveConnection(wsConn *WSConnection) {
+func (wsServerService *WSServerService) serveConnection(wsConn *WSConnection) {
 	if err := wsConn.PerformHandshake(); err != nil {
 		slog.Warn("websocket RSA/AES handshake failed",
 			"sessionId", wsConn.SessionID(),
@@ -129,17 +127,11 @@ func (wsServer *WSServerService) serveConnection(wsConn *WSConnection) {
 	}
 
 	wsConn.StartWriteLoop()
-	if wsServer.hooks.OnHandshakeDone != nil {
-		wsServer.hooks.OnHandshakeDone(wsConn)
-	}
+	wsServerService.handler.NotifySessionConnected(wsConn)
 
 	disconnectReason := wsConn.ReadLoop(func(clientMsg *clientpb.ClientMsg) {
-		if wsServer.hooks.OnClientMsg != nil {
-			wsServer.hooks.OnClientMsg(wsConn.SessionID(), clientMsg)
-		}
+		wsServerService.handler.NotifyClientMsg(wsConn.SessionID(), clientMsg)
 	})
 
-	if wsServer.hooks.OnDisconnected != nil {
-		wsServer.hooks.OnDisconnected(wsConn.SessionID(), disconnectReason)
-	}
+	wsServerService.handler.NotifySessionDisconnected(wsConn.SessionID(), disconnectReason)
 }

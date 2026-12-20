@@ -13,7 +13,7 @@
 | 服务端语言与运行时 | **Go 1.24**（静态编译 `CGO_ENABLED=0 GOOS=linux GOARCH=amd64`，内嵌 `_ "time/tzdata"` 支持上海时区） |
 | 服务端模块组织 | `server/go.mod` 单模块多包聚合，编译为单一可执行文件 `gameserver`，按 `--kind` / `--id` 启动四类节点 |
 | 并发与 Actor 模型 | **组合式 Go Actor 框架**：`Actor[ID, State]` + `ActorGroup` + `ActorManager`，单 goroutine 串行消费 **无锁 MPSC 无界队列 + 1 缓冲 `chan struct{}` 唤醒信号**，业务层**严禁使用分布式锁** |
-| 依赖注入与生命周期 | Go 静态编译不支持运行时包扫描，采用**显式构造函数注入** + 统一 `Lifecycle` 管理顺序初始化与逆序优雅停服 |
+| 依赖注入与生命周期 | 轻量级结构体字段自动注入容器 `common/di`（小写私有字段 `` `inject:""` `` + 接口自动匹配 + 零长参构造）+ 各子模块 `*_start.go` 集中注册 + 统一 `Lifecycle` 分层顺序初始化与逆序优雅停服 |
 | 跨进程通信 | 显式 Protobuf + gRPC（`google.golang.org/grpc` + `google.golang.org/protobuf`），经 `Cluster` 门面提供 `Call(ctx, ...)` 与异步 `Post(...)` |
 | 客户端长连接网关 | `github.com/gorilla/websocket`（`/ws`），完整复现 `SimpleKtActor` 帧协议：varint32 长度分帧 + RSA 密钥交换 / 128-bit AES 全帧加密 + `ClientMsg` Protobuf |
 | 入口服 Portal | Go 标准库 `net/http`（`GET /game` 返回 JSON，支持 CORS，不使用 Protobuf） |
@@ -111,6 +111,7 @@ SimpleGoActor/
 │   │   │   └── id_service.go         # db_id_seq 原子自增 ID 分配（playerId / roomId）
 │   │   ├── lifecycle/                # 统一服务接口 IService 与顺序启动/逆序关闭管理
 │   │   ├── logging/                  # slog 结构化日志初始化与调用来源上下文
+│   │   ├── di/                       # 轻量级结构体字段自动注入容器（支持小写私有字段 `inject:""`、接口匹配与分层启停）
 │   │   ├── etcd/                     # etcd v3 Lease 注册、Prefix Watch 订阅、NodeKind/NodeId/NodeInfo 与轮询发现
 │   │   ├── netcodec/                 # varint32 长度分帧编解码工具
 │   │   ├── proto/                    # protoc 生成的 Go 代码（clientpb / rpcpb）

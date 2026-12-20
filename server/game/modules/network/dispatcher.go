@@ -10,8 +10,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"simplegoactor/server/common/di"
 	"simplegoactor/server/common/proto/clientpb"
 )
+
+var protoMessageType = reflect.TypeOf((*proto.Message)(nil)).Elem()
 
 type clientHandlerEntry struct {
 	ownerType reflect.Type
@@ -19,54 +22,69 @@ type clientHandlerEntry struct {
 	invoke    func(ownerAny any, body []byte)
 }
 
-var defaultDispatcher = NewClientMsgDispatcher()
-
-// DefaultDispatcher 返回 Game 节点全局唯一的客户端协议分发器单例
-func DefaultDispatcher() *ClientMsgDispatcher {
-	return defaultDispatcher
-}
-
-// ClientMsgDispatcher 框架层客户端协议注册与分发器（零业务耦合）
+// ClientMsgDispatcher 框架层客户端协议注册与分发器（零业务耦合、无全局状态）
 // 仅负责 MsgId -> (OwnerType, Handler) 映射、Protobuf 自动反序列化与按 Owner 类型匹配触发，
-// 不感知任何业务 Actor 类型（Session / Account / Player）或会话路由状态；
-// 消息在 Session / Account / Player 之间的逐层转发决策完全归属各业务领域层。
+// 不感知任何业务 Actor 类型（Session / Account / Player）或会话路由状态。
 type ClientMsgDispatcher struct {
 	mu             sync.RWMutex
 	msgID2EntryMap map[clientpb.MsgId]*clientHandlerEntry
 }
 
-// NewClientMsgDispatcher 创建独立的客户端协议分发器实例
-func NewClientMsgDispatcher() *ClientMsgDispatcher {
-	return &ClientMsgDispatcher{
-		msgID2EntryMap: make(map[clientpb.MsgId]*clientHandlerEntry),
+// PostInject 在容器完成全部字段注入后，强制校验全部奇数客户端请求协议（*_REQ）均已完成绑定
+func (clientMsgDispatcher *ClientMsgDispatcher) PostInject(_ *di.Container) error {
+	return clientMsgDispatcher.ValidateAllRequestsRegistered()
+}
+
+// BindHandlers 统一将全部客户端协议处理器注册进 DI 容器（参与 `inject:""` 自动注入）并绑定至分发器
+// 每个 handler 必须为非 nil 结构体指针且定义 `Handle(owner OwnerT, request ReqProto)` 方法。
+func BindHandlers(
+	container *di.Container,
+	clientMsgDispatcher *ClientMsgDispatcher,
+	routes map[clientpb.MsgId]any,
+) {
+	if container == nil {
+		panic("di container cannot be nil")
+	}
+	if clientMsgDispatcher == nil {
+		panic("client msg clientMsgDispatcher cannot be nil")
+	}
+
+	msgIDs := make([]clientpb.MsgId, 0, len(routes))
+	for msgID := range routes {
+		msgIDs = append(msgIDs, msgID)
+	}
+	sort.Slice(msgIDs, func(leftIndex, rightIndex int) bool {
+		return msgIDs[leftIndex] < msgIDs[rightIndex]
+	})
+
+	for _, msgID := range msgIDs {
+		handler := routes[msgID]
+		if handler == nil {
+			panic(fmt.Sprintf("client request handler cannot be nil for msgId=%s", msgID.String()))
+		}
+		container.Provide(handler)
+		bindSingleHandler(clientMsgDispatcher, msgID, handler)
 	}
 }
 
-// RegisterClientRequest 向全局默认分发器注册客户端请求处理器（供各业务 msg_xxx_handler.go 在 init() 中自注册）
-func RegisterClientRequest[OwnerT any, Req proto.Message](
-	msgID clientpb.MsgId,
-	handler func(owner OwnerT, request Req),
-) {
-	RegisterClientRequestTo(defaultDispatcher, msgID, handler)
-}
-
-// RegisterClientRequestTo 向指定分发器注册客户端请求处理器
-func RegisterClientRequestTo[OwnerT any, Req proto.Message](
-	dispatcher *ClientMsgDispatcher,
-	msgID clientpb.MsgId,
-	handler func(owner OwnerT, request Req),
-) {
-	if dispatcher == nil {
-		panic("client msg dispatcher cannot be nil")
-	}
-	if handler == nil {
-		panic(fmt.Sprintf("client request handler cannot be nil for msgId=%s", msgID.String()))
+func bindSingleHandler(clientMsgDispatcher *ClientMsgDispatcher, msgID clientpb.MsgId, handler any) {
+	handlerValue := reflect.ValueOf(handler)
+	methodValue := handlerValue.MethodByName("Handle")
+	if !methodValue.IsValid() {
+		panic(fmt.Sprintf("client handler %T for msgId=%s must define Handle(owner, request) method", handler, msgID.String()))
 	}
 
-	ownerType := reflect.TypeOf((*OwnerT)(nil)).Elem()
-	reqType := reflect.TypeOf((*Req)(nil)).Elem()
-	if reqType.Kind() != reflect.Ptr {
-		panic(fmt.Sprintf("client request proto type must be pointer, got %v", reqType))
+	methodType := methodValue.Type()
+	if methodType.NumIn() != 2 || methodType.NumOut() != 0 {
+		panic(fmt.Sprintf("client handler %T.Handle for msgId=%s must have signature func(owner, request), got %v",
+			handler, msgID.String(), methodType))
+	}
+
+	ownerType := methodType.In(0)
+	reqType := methodType.In(1)
+	if reqType.Kind() != reflect.Ptr || !reqType.Implements(protoMessageType) {
+		panic(fmt.Sprintf("client handler %T.Handle second parameter for msgId=%s must be proto.Message pointer, got %v",
+			handler, msgID.String(), reqType))
 	}
 	reqElemType := reqType.Elem()
 
@@ -74,9 +92,9 @@ func RegisterClientRequestTo[OwnerT any, Req proto.Message](
 		ownerType: ownerType,
 		msgID:     msgID,
 		invoke: func(ownerAny any, body []byte) {
-			requestMessage := reflect.New(reqElemType).Interface().(Req)
+			reqVal := reflect.New(reqElemType)
 			if len(body) > 0 {
-				if err := proto.Unmarshal(body, requestMessage); err != nil {
+				if err := proto.Unmarshal(body, reqVal.Interface().(proto.Message)); err != nil {
 					slog.Warn("unmarshal client request proto failed",
 						"msgId", msgID.String(),
 						"error", err,
@@ -84,31 +102,34 @@ func RegisterClientRequestTo[OwnerT any, Req proto.Message](
 					return
 				}
 			}
-			handler(ownerAny.(OwnerT), requestMessage)
+			methodValue.Call([]reflect.Value{reflect.ValueOf(ownerAny), reqVal})
 		},
 	}
 
-	dispatcher.mu.Lock()
-	defer dispatcher.mu.Unlock()
-	if _, exists := dispatcher.msgID2EntryMap[msgID]; exists {
+	clientMsgDispatcher.mu.Lock()
+	defer clientMsgDispatcher.mu.Unlock()
+	if clientMsgDispatcher.msgID2EntryMap == nil {
+		clientMsgDispatcher.msgID2EntryMap = make(map[clientpb.MsgId]*clientHandlerEntry)
+	}
+	if _, exists := clientMsgDispatcher.msgID2EntryMap[msgID]; exists {
 		panic(fmt.Sprintf("duplicate client request handler for msgId=%s", msgID.String()))
 	}
-	dispatcher.msgID2EntryMap[msgID] = entry
+	clientMsgDispatcher.msgID2EntryMap[msgID] = entry
 }
 
 // Dispatch 按 Owner 类型精确匹配并分发客户端消息；若该 MsgId 未注册或归属其他 Owner 类型则返回 false
 func Dispatch[OwnerT any](
-	dispatcher *ClientMsgDispatcher,
+	clientMsgDispatcher *ClientMsgDispatcher,
 	owner OwnerT,
 	msgID clientpb.MsgId,
 	body []byte,
 ) bool {
-	if dispatcher == nil {
+	if clientMsgDispatcher == nil {
 		return false
 	}
-	dispatcher.mu.RLock()
-	entry := dispatcher.msgID2EntryMap[msgID]
-	dispatcher.mu.RUnlock()
+	clientMsgDispatcher.mu.RLock()
+	entry := clientMsgDispatcher.msgID2EntryMap[msgID]
+	clientMsgDispatcher.mu.RUnlock()
 
 	if entry == nil || entry.ownerType != reflect.TypeOf((*OwnerT)(nil)).Elem() {
 		return false
@@ -118,16 +139,16 @@ func Dispatch[OwnerT any](
 }
 
 // ValidateAllRequestsRegistered 启动期校验所有奇数客户端请求协议（*_REQ）均已注册处理器
-func (dispatcher *ClientMsgDispatcher) ValidateAllRequestsRegistered() error {
-	dispatcher.mu.RLock()
-	defer dispatcher.mu.RUnlock()
+func (clientMsgDispatcher *ClientMsgDispatcher) ValidateAllRequestsRegistered() error {
+	clientMsgDispatcher.mu.RLock()
+	defer clientMsgDispatcher.mu.RUnlock()
 
 	var missingMsgNames []string
 	for msgValue, msgName := range clientpb.MsgId_name {
 		if msgValue <= 0 || msgValue%2 == 0 {
 			continue
 		}
-		if _, exists := dispatcher.msgID2EntryMap[clientpb.MsgId(msgValue)]; !exists {
+		if _, exists := clientMsgDispatcher.msgID2EntryMap[clientpb.MsgId(msgValue)]; !exists {
 			missingMsgNames = append(missingMsgNames, msgName)
 		}
 	}

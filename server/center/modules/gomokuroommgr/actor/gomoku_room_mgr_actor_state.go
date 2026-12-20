@@ -9,11 +9,11 @@ type GomokuRoomMgrActorState struct {
 }
 
 // EnsureInitialized 延迟初始化内存映射表
-func (roomMgrState *GomokuRoomMgrActorState) EnsureInitialized() {
-	if roomMgrState.PlayerID2RoomRouteMap == nil {
-		roomMgrState.PlayerID2RoomRouteMap = make(map[int64]*model.RoomRoute)
+func (gomokuRoomMgrActorState *GomokuRoomMgrActorState) EnsureInitialized() {
+	if gomokuRoomMgrActorState.PlayerID2RoomRouteMap == nil {
+		gomokuRoomMgrActorState.PlayerID2RoomRouteMap = make(map[int64]*model.RoomRoute)
 	}
-	if roomMgrState.RoomID2PlayersMap == nil {
-		roomMgrState.RoomID2PlayersMap = make(map[int64][]int64)
+	if gomokuRoomMgrActorState.RoomID2PlayersMap == nil {
+		gomokuRoomMgrActorState.RoomID2PlayersMap = make(map[int64][]int64)
 	}
 }

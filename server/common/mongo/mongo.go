@@ -11,6 +11,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 
 	"simplegoactor/server/common/config"
+	"simplegoactor/server/common/di"
 )
 
 // defaultDBTimeout 数据库单次操作默认超时时间
@@ -22,14 +23,10 @@ func newDBContext() (context.Context, context.CancelFunc) {
 
 // MongoService MongoDB 连接管理服务，实现统一 Lifecycle 接口
 type MongoService struct {
-	mongoConfig config.MongoConfig
+	appConfig *config.AppConfig `inject:""`
+
 	mongoClient *mongodriver.Client
 	database    *mongodriver.Database
-}
-
-// NewMongoService 创建 MongoDB 连接管理服务
-func NewMongoService(mongoConfig config.MongoConfig) *MongoService {
-	return &MongoService{mongoConfig: mongoConfig}
 }
 
 // Name 返回服务名称
@@ -37,16 +34,22 @@ func (mongoService *MongoService) Name() string {
 	return "MongoService"
 }
 
+// Order 返回数据库层启动优先级（最先初始化、最后关闭，确保停服刷盘期间数据库可用）
+func (mongoService *MongoService) Order() int {
+	return di.OrderDatabase
+}
+
 // Init 连接 MongoDB、注册全部 DbCollection 并初始化必要索引
 func (mongoService *MongoService) Init() error {
-	timeoutSec := mongoService.mongoConfig.ConnectTimeoutSec
+	mongoConfig := mongoService.appConfig.Mongo
+	timeoutSec := mongoConfig.ConnectTimeoutSec
 	if timeoutSec <= 0 {
 		timeoutSec = 10
 	}
 	connectCtx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSec)*time.Second)
 	defer cancel()
 
-	clientOptions := options.Client().ApplyURI(mongoService.mongoConfig.URI)
+	clientOptions := options.Client().ApplyURI(mongoConfig.URI)
 	mongoClient, err := mongodriver.Connect(clientOptions)
 	if err != nil {
 		return fmt.Errorf("connect mongodb failed: %w", err)
@@ -57,13 +60,13 @@ func (mongoService *MongoService) Init() error {
 	}
 
 	mongoService.mongoClient = mongoClient
-	mongoService.database = mongoClient.Database(mongoService.mongoConfig.Database)
+	mongoService.database = mongoClient.Database(mongoConfig.Database)
 
 	if err := initCollections(mongoService.database); err != nil {
 		return err
 	}
 
-	slog.Info("mongodb connected", "database", mongoService.mongoConfig.Database)
+	slog.Info("mongodb connected", "database", mongoConfig.Database)
 	return nil
 }
 

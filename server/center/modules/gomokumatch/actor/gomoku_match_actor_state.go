@@ -9,8 +9,8 @@ type GomokuMatchActorState struct {
 }
 
 // EnsureInitialized 延迟初始化队列与索引映射
-func (matchState *GomokuMatchActorState) EnsureInitialized() {
-	if matchState.PlayerID2EntryMap == nil {
-		matchState.PlayerID2EntryMap = make(map[int64]*model.MatchEntry)
+func (gomokuMatchActorState *GomokuMatchActorState) EnsureInitialized() {
+	if gomokuMatchActorState.PlayerID2EntryMap == nil {
+		gomokuMatchActorState.PlayerID2EntryMap = make(map[int64]*model.MatchEntry)
 	}
 }

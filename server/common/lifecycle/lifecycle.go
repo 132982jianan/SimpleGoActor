@@ -36,15 +36,19 @@ func (lifecycle *Lifecycle) Register(service IService) {
 	lifecycle.registeredServices = append(lifecycle.registeredServices, service)
 }
 
-// StartAll 先按注册顺序执行全部 Init，再按注册顺序执行全部 Start
-func (lifecycle *Lifecycle) StartAll() error {
+// InitAll 按注册顺序执行全部 Init
+func (lifecycle *Lifecycle) InitAll() error {
 	for _, service := range lifecycle.registeredServices {
 		slog.Info("initializing service", "service", service.Name())
 		if err := service.Init(); err != nil {
 			return fmt.Errorf("init service %s failed: %w", service.Name(), err)
 		}
 	}
+	return nil
+}
 
+// StartServices 按注册顺序执行全部 Start
+func (lifecycle *Lifecycle) StartServices() error {
 	for _, service := range lifecycle.registeredServices {
 		slog.Info("starting service", "service", service.Name())
 		if err := service.Start(); err != nil {
@@ -53,6 +57,14 @@ func (lifecycle *Lifecycle) StartAll() error {
 		lifecycle.startedServices = append(lifecycle.startedServices, service)
 	}
 	return nil
+}
+
+// StartAll 先按注册顺序执行全部 Init，再按注册顺序执行全部 Start
+func (lifecycle *Lifecycle) StartAll() error {
+	if err := lifecycle.InitAll(); err != nil {
+		return err
+	}
+	return lifecycle.StartServices()
 }
 
 // StopAll 按启动的严格逆序执行 Stop，确保上层业务先停、底层中间件后停

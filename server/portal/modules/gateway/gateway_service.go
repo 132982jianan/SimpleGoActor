@@ -8,28 +8,27 @@ import (
 	"net/http"
 	"time"
 
-	"simplegoactor/server/common/rpc"
+	"simplegoactor/server/common/config"
+	"simplegoactor/server/common/di"
 	"simplegoactor/server/portal/modules/gateway/controller"
 )
 
 // GatewayService Portal HTTP 网关服务，实现统一 Lifecycle 接口
 type GatewayService struct {
-	listenPort     int32
-	gameController *controller.GameController
-	httpServer     *http.Server
-}
+	appConfig      *config.AppConfig          `inject:""`
+	gameController *controller.GameController `inject:""`
 
-// NewGatewayService 创建 Portal HTTP 网关服务
-func NewGatewayService(listenPort int32, cluster *rpc.Cluster) *GatewayService {
-	return &GatewayService{
-		listenPort:     listenPort,
-		gameController: controller.NewGameController(cluster),
-	}
+	httpServer *http.Server
 }
 
 // Name 返回服务名称
 func (gatewayService *GatewayService) Name() string {
 	return "PortalGatewayService"
+}
+
+// Order 返回网关层启动优先级（最后启动、最先停止）
+func (gatewayService *GatewayService) Order() int {
+	return di.OrderGateway
 }
 
 // Init 初始化 HTTP 路由与服务器实例
@@ -38,7 +37,7 @@ func (gatewayService *GatewayService) Init() error {
 	gatewayService.gameController.RegisterRoutes(serveMux)
 
 	gatewayService.httpServer = &http.Server{
-		Addr:              fmt.Sprintf("0.0.0.0:%d", gatewayService.listenPort),
+		Addr:              fmt.Sprintf("0.0.0.0:%d", gatewayService.appConfig.Node.ListenHTTPPort()),
 		Handler:           serveMux,
 		ReadHeaderTimeout: 10 * time.Second,
 	}

@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"simplegoactor/server/common/di"
 	"simplegoactor/server/common/xls"
 	configdata "simplegoactor/server/config"
 )
@@ -39,6 +40,11 @@ func NewConfigService(jsonDir string) *ConfigService {
 // Name 返回服务名称
 func (configService *ConfigService) Name() string {
 	return "ConfigService"
+}
+
+// Order 返回最高基础设施启动优先级，确保 Luban 策划配置先于其他组件就绪
+func (configService *ConfigService) Order() int {
+	return di.OrderConfig
 }
 
 // Init 启动期加载并校验全套 Luban 配置表

@@ -12,44 +12,32 @@ import (
 	sessionactor "simplegoactor/server/game/modules/session/actor"
 )
 
+// SessionEventListener 会话上游事件监听接口（由 AccountService 自动按接口注入，避免循环包依赖）
+type SessionEventListener interface {
+	NotifySessionClosed(sessionID int64, account string)
+	NotifyAccountClientMsg(account string, sessionID int64, msgID int32, seq int32, body []byte)
+}
+
 // SessionManager 负责在 SessionActor 邮箱内串行管理连接状态与协议路由
 type SessionManager struct {
-	dispatcher         *network.ClientMsgDispatcher
-	onSessionClosed    func(sessionID int64, account string)
-	onAccountClientMsg func(account string, sessionID int64, msgID int32, seq int32, body []byte)
-}
-
-// NewSessionManager 创建会话领域管理器
-func NewSessionManager(dispatcher *network.ClientMsgDispatcher) *SessionManager {
-	return &SessionManager{
-		dispatcher: dispatcher,
-	}
-}
-
-// SetOnSessionClosed 设置会话关闭时的上游通知回调（用于通知 AccountService 释放占位）
-func (sessionManager *SessionManager) SetOnSessionClosed(callback func(sessionID int64, account string)) {
-	sessionManager.onSessionClosed = callback
-}
-
-// SetOnAccountClientMsg 设置非 Session 归属客户端消息的转发回调（转发至 AccountActor）
-func (sessionManager *SessionManager) SetOnAccountClientMsg(callback func(account string, sessionID int64, msgID int32, seq int32, body []byte)) {
-	sessionManager.onAccountClientMsg = callback
+	dispatcher *network.ClientMsgDispatcher `inject:""`
+	listener   SessionEventListener         `inject:""`
 }
 
 // 功能：握手完成初始化 SessionActor，并注册 OnClose 断开联动清理钩子
 func (sessionManager *SessionManager) HandleSessionConnected(
 	sessionActor *sessionactor.SessionActor,
-	ask *rpcpb.SessionConnectedAsk,
+	sessionConnectedAsk *rpcpb.SessionConnectedAsk,
 ) (*rpcpb.SessionConnectedAnswer, error) {
-	sessionActor.State.SessionID = ask.GetSessionId()
-	sessionActor.State.RemoteAddr = ask.GetRemoteAddr()
+	sessionActor.State.SessionID = sessionConnectedAsk.GetSessionId()
+	sessionActor.State.RemoteAddr = sessionConnectedAsk.GetRemoteAddr()
 
 	sessionActor.OnClose(func() {
 		if sessionActor.State.ConnWriter != nil {
 			sessionActor.State.ConnWriter.Close()
 		}
-		if sessionActor.State.Account != "" && sessionManager.onSessionClosed != nil {
-			sessionManager.onSessionClosed(sessionActor.State.SessionID, sessionActor.State.Account)
+		if sessionActor.State.Account != "" && sessionManager.listener != nil {
+			sessionManager.listener.NotifySessionClosed(sessionActor.State.SessionID, sessionActor.State.Account)
 		}
 	})
 
@@ -63,10 +51,10 @@ func (sessionManager *SessionManager) HandleSessionConnected(
 // 功能：处理客户端上行消息（归属 SessionActor 的请求本层直接执行，其余由业务层校验已登录后转发至 AccountActor）
 func (sessionManager *SessionManager) HandleSessionClientMsg(
 	sessionActor *sessionactor.SessionActor,
-	ask *rpcpb.SessionClientMsgAsk,
+	sessionClientMsgAsk *rpcpb.SessionClientMsgAsk,
 ) (*rpcpb.SessionClientMsgAnswer, error) {
-	msgID := clientpb.MsgId(ask.GetMsgId())
-	if network.Dispatch(sessionManager.dispatcher, sessionActor, msgID, ask.GetBody()) {
+	msgID := clientpb.MsgId(sessionClientMsgAsk.GetMsgId())
+	if network.Dispatch(sessionManager.dispatcher, sessionActor, msgID, sessionClientMsgAsk.GetBody()) {
 		return &rpcpb.SessionClientMsgAnswer{}, nil
 	}
 
@@ -77,13 +65,13 @@ func (sessionManager *SessionManager) HandleSessionClientMsg(
 		)
 		return &rpcpb.SessionClientMsgAnswer{}, nil
 	}
-	if sessionManager.onAccountClientMsg != nil {
-		sessionManager.onAccountClientMsg(
+	if sessionManager.listener != nil {
+		sessionManager.listener.NotifyAccountClientMsg(
 			sessionActor.State.Account,
 			sessionActor.State.SessionID,
-			ask.GetMsgId(),
-			ask.GetSeq(),
-			ask.GetBody(),
+			sessionClientMsgAsk.GetMsgId(),
+			sessionClientMsgAsk.GetSeq(),
+			sessionClientMsgAsk.GetBody(),
 		)
 	}
 	return &rpcpb.SessionClientMsgAnswer{}, nil
@@ -107,15 +95,15 @@ func (sessionManager *SessionManager) HandleHeartBeat(sessionActor *sessionactor
 // 功能：向当前客户端连接发送响应或推送消息
 func (sessionManager *SessionManager) HandleSessionSendMsg(
 	sessionActor *sessionactor.SessionActor,
-	ask *rpcpb.SessionSendMsgAsk,
+	sessionSendMsgAsk *rpcpb.SessionSendMsgAsk,
 ) (*rpcpb.SessionSendMsgAnswer, error) {
 	if sessionActor.State.ConnWriter == nil {
 		return &rpcpb.SessionSendMsgAnswer{}, nil
 	}
-	if err := sessionActor.State.ConnWriter.SendClientMsg(ask.GetMsgId(), ask.GetSeq(), ask.GetBody()); err != nil {
+	if err := sessionActor.State.ConnWriter.SendClientMsg(sessionSendMsgAsk.GetMsgId(), sessionSendMsgAsk.GetSeq(), sessionSendMsgAsk.GetBody()); err != nil {
 		slog.Debug("session send client msg failed",
 			"sessionId", sessionActor.State.SessionID,
-			"msgId", ask.GetMsgId(),
+			"msgId", sessionSendMsgAsk.GetMsgId(),
 			"error", err,
 		)
 	}
@@ -125,13 +113,13 @@ func (sessionManager *SessionManager) HandleSessionSendMsg(
 // 功能：在会话上绑定已登录账号与角色 ID
 func (sessionManager *SessionManager) HandleSessionBindAccount(
 	sessionActor *sessionactor.SessionActor,
-	ask *rpcpb.SessionBindAccountAsk,
+	sessionBindAccountAsk *rpcpb.SessionBindAccountAsk,
 ) (*rpcpb.SessionBindAccountAnswer, error) {
-	if ask.GetAccount() != "" {
-		sessionActor.State.Account = ask.GetAccount()
+	if sessionBindAccountAsk.GetAccount() != "" {
+		sessionActor.State.Account = sessionBindAccountAsk.GetAccount()
 	}
-	if ask.GetPlayerId() > 0 {
-		sessionActor.State.PlayerID = ask.GetPlayerId()
+	if sessionBindAccountAsk.GetPlayerId() > 0 {
+		sessionActor.State.PlayerID = sessionBindAccountAsk.GetPlayerId()
 	}
 	return &rpcpb.SessionBindAccountAnswer{}, nil
 }
@@ -139,22 +127,22 @@ func (sessionManager *SessionManager) HandleSessionBindAccount(
 // 功能：推送账号被踢/登出消息并主动关闭连接与 SessionActor
 func (sessionManager *SessionManager) HandleSessionKickClose(
 	sessionActor *sessionactor.SessionActor,
-	ask *rpcpb.SessionKickCloseAsk,
+	sessionKickCloseAsk *rpcpb.SessionKickCloseAsk,
 ) (*rpcpb.SessionKickCloseAnswer, error) {
-	sessionManager.sendLogoutPushAndClose(sessionActor, ask.GetReason(), ask.GetMessage())
+	sessionManager.sendLogoutPushAndClose(sessionActor, sessionKickCloseAsk.GetReason(), sessionKickCloseAsk.GetMessage())
 	return &rpcpb.SessionKickCloseAnswer{}, nil
 }
 
 // 功能：处理底层网络连接断开并关闭 SessionActor
 func (sessionManager *SessionManager) HandleSessionDisconnected(
 	sessionActor *sessionactor.SessionActor,
-	ask *rpcpb.SessionDisconnectedAsk,
+	sessionDisconnectedAsk *rpcpb.SessionDisconnectedAsk,
 ) (*rpcpb.SessionDisconnectedAnswer, error) {
 	slog.Info("session disconnected",
 		"sessionId", sessionActor.State.SessionID,
 		"account", sessionActor.State.Account,
 		"playerId", sessionActor.State.PlayerID,
-		"reason", ask.GetReason(),
+		"reason", sessionDisconnectedAsk.GetReason(),
 	)
 	sessionActor.Close()
 	return &rpcpb.SessionDisconnectedAnswer{}, nil

@@ -2,17 +2,16 @@ package handler
 
 import (
 	"simplegoactor/server/common/proto/clientpb"
-	"simplegoactor/server/common/singleton"
 	"simplegoactor/server/game/modules/account"
 	accountactor "simplegoactor/server/game/modules/account/actor"
-	"simplegoactor/server/game/modules/network"
 )
 
-func init() {
-	network.RegisterClientRequest(clientpb.MsgId_SECTOR_LIST_REQ, handleSectorListReq)
+// MsgSectorListHandler 固定 1 服区服列表请求处理器
+type MsgSectorListHandler struct {
+	accountService *account.AccountService `inject:""`
 }
 
 // 功能：（Client -> AccountActor）处理固定 1 服区服列表请求
-func handleSectorListReq(accountActor *accountactor.AccountActor, _ *clientpb.SectorListReq) {
-	singleton.Get[*account.AccountService]().HandleSectorList(accountActor)
+func (msgSectorListHandler *MsgSectorListHandler) Handle(accountActor *accountactor.AccountActor, _ *clientpb.SectorListReq) {
+	msgSectorListHandler.accountService.HandleSectorList(accountActor)
 }

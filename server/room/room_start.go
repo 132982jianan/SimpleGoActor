@@ -1,35 +1,24 @@
 package room
 
 import (
-	"simplegoactor/server/common"
-	"simplegoactor/server/common/proto/rpcpb"
-	"simplegoactor/server/common/singleton"
+	"simplegoactor/server/common/di"
 	"simplegoactor/server/room/modules/actorhandler"
 	"simplegoactor/server/room/modules/gomoku"
+	roommgr "simplegoactor/server/room/modules/gomoku/manager"
 	roomrpc "simplegoactor/server/room/modules/rpc"
 )
 
-// RoomStart Room 对局服唯一模块启动入口
-type RoomStart struct {
-	Common      *common.CommonStart
-	RoomService *gomoku.GomokuRoomService
-}
+// RegisterRoom 统一注册 Room 对局服全部单例到 DI 容器
+func RegisterRoom(container *di.Container) {
+	container.Provide(
+		// 领域 Manager & Service
+		&roommgr.GomokuRoomManager{},
+		&gomoku.GomokuRoomService{},
 
-// NewRoomStart 组装 Room 节点全部领域服务单例、Actor 处理器与 gRPC 接口
-func NewRoomStart(commonStart *common.CommonStart) *RoomStart {
-	roomService := singleton.Register(gomoku.NewGomokuRoomService(
-		commonStart.ActorManager,
-	))
+		// ActorHandler（自动触发 RegisterActorHandlers）
+		&actorhandler.GomokuRoomActorHandler{},
 
-	actorhandler.RegisterGomokuRoomActorHandlers()
-
-	roomRpcImpl := roomrpc.NewGomokuRoomRpcImpl(roomService)
-	rpcpb.RegisterGomokuRoomRpcServiceServer(commonStart.GRPCServer.Server(), roomRpcImpl)
-
-	commonStart.Lifecycle.Register(roomService)
-
-	return &RoomStart{
-		Common:      commonStart,
-		RoomService: roomService,
-	}
+		// 对外 gRPC 服务（自动挂载到 GRPCServer）
+		&roomrpc.GomokuRoomRpcImpl{},
+	)
 }

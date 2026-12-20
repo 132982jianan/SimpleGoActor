@@ -34,70 +34,70 @@ func NewGomokuBoard() *GomokuBoard {
 }
 
 // PlaceStone 执行一次落子并判定胜负或满盘和棋
-func (board *GomokuBoard) PlaceStone(row int32, col int32, stoneColor clientpb.GomokuColor) clientpb.ErrorCode {
-	if board.Finished {
+func (gomokuBoard *GomokuBoard) PlaceStone(row int32, col int32, stoneColor clientpb.GomokuColor) clientpb.ErrorCode {
+	if gomokuBoard.Finished {
 		return clientpb.ErrorCode_GOMOKU_GAME_ALREADY_OVER
 	}
 	if row < 0 || row >= BoardSize || col < 0 || col >= BoardSize {
 		return clientpb.ErrorCode_ERROR_CODE_INVALID_PARAM
 	}
-	if stoneColor != board.CurrentTurn {
+	if stoneColor != gomokuBoard.CurrentTurn {
 		return clientpb.ErrorCode_GOMOKU_NOT_YOUR_TURN
 	}
 	cellIndex := int(row)*BoardSize + int(col)
-	if board.Cells[cellIndex] != clientpb.GomokuColor_GOMOKU_COLOR_NONE {
+	if gomokuBoard.Cells[cellIndex] != clientpb.GomokuColor_GOMOKU_COLOR_NONE {
 		return clientpb.ErrorCode_GOMOKU_CELL_OCCUPIED
 	}
 
-	board.Cells[cellIndex] = stoneColor
-	board.MoveCount++
-	board.LastMoveRow = row
-	board.LastMoveCol = col
-	board.LastMoveColor = stoneColor
-	board.PendingDrawFromID = 0
+	gomokuBoard.Cells[cellIndex] = stoneColor
+	gomokuBoard.MoveCount++
+	gomokuBoard.LastMoveRow = row
+	gomokuBoard.LastMoveCol = col
+	gomokuBoard.LastMoveColor = stoneColor
+	gomokuBoard.PendingDrawFromID = 0
 
-	if winningLine := board.detectWinningLine(row, col, stoneColor); len(winningLine) >= 5 {
-		board.Finished = true
-		board.WinnerColor = stoneColor
-		board.EndReason = clientpb.GomokuEndReason_GOMOKU_END_FIVE_IN_ROW
-		board.WinningLine = winningLine
+	if winningLine := gomokuBoard.detectWinningLine(row, col, stoneColor); len(winningLine) >= 5 {
+		gomokuBoard.Finished = true
+		gomokuBoard.WinnerColor = stoneColor
+		gomokuBoard.EndReason = clientpb.GomokuEndReason_GOMOKU_END_FIVE_IN_ROW
+		gomokuBoard.WinningLine = winningLine
 		return clientpb.ErrorCode_ERROR_CODE_OK
 	}
 
-	if board.MoveCount >= BoardCellCount {
-		board.Finished = true
-		board.WinnerColor = clientpb.GomokuColor_GOMOKU_COLOR_NONE
-		board.EndReason = clientpb.GomokuEndReason_GOMOKU_END_BOARD_FULL
+	if gomokuBoard.MoveCount >= BoardCellCount {
+		gomokuBoard.Finished = true
+		gomokuBoard.WinnerColor = clientpb.GomokuColor_GOMOKU_COLOR_NONE
+		gomokuBoard.EndReason = clientpb.GomokuEndReason_GOMOKU_END_BOARD_FULL
 		return clientpb.ErrorCode_ERROR_CODE_OK
 	}
 
 	if stoneColor == clientpb.GomokuColor_GOMOKU_COLOR_BLACK {
-		board.CurrentTurn = clientpb.GomokuColor_GOMOKU_COLOR_WHITE
+		gomokuBoard.CurrentTurn = clientpb.GomokuColor_GOMOKU_COLOR_WHITE
 	} else {
-		board.CurrentTurn = clientpb.GomokuColor_GOMOKU_COLOR_BLACK
+		gomokuBoard.CurrentTurn = clientpb.GomokuColor_GOMOKU_COLOR_BLACK
 	}
 	return clientpb.ErrorCode_ERROR_CODE_OK
 }
 
 // SnapshotCells 返回长度为 225 的棋盘格快照切片
-func (board *GomokuBoard) SnapshotCells() []int32 {
+func (gomokuBoard *GomokuBoard) SnapshotCells() []int32 {
 	cells := make([]int32, BoardCellCount)
-	for i, stoneColor := range board.Cells {
+	for i, stoneColor := range gomokuBoard.Cells {
 		cells[i] = int32(stoneColor)
 	}
 	return cells
 }
 
 // LastMovePoint 返回最后一手落子坐标点
-func (board *GomokuBoard) LastMovePoint() *clientpb.GomokuMovePoint {
+func (gomokuBoard *GomokuBoard) LastMovePoint() *clientpb.GomokuMovePoint {
 	return &clientpb.GomokuMovePoint{
-		Row:   board.LastMoveRow,
-		Col:   board.LastMoveCol,
-		Color: board.LastMoveColor,
+		Row:   gomokuBoard.LastMoveRow,
+		Col:   gomokuBoard.LastMoveCol,
+		Color: gomokuBoard.LastMoveColor,
 	}
 }
 
-func (board *GomokuBoard) detectWinningLine(row int32, col int32, stoneColor clientpb.GomokuColor) []*clientpb.GomokuMovePoint {
+func (gomokuBoard *GomokuBoard) detectWinningLine(row int32, col int32, stoneColor clientpb.GomokuColor) []*clientpb.GomokuMovePoint {
 	directions := [][2]int32{
 		{0, 1},  // 横向
 		{1, 0},  // 纵向
@@ -113,7 +113,7 @@ func (board *GomokuBoard) detectWinningLine(row int32, col int32, stoneColor cli
 		startRow, startCol := row, col
 		for {
 			prevRow, prevCol := startRow-deltaRow, startCol-deltaCol
-			if !board.isSameColor(prevRow, prevCol, stoneColor) {
+			if !gomokuBoard.isSameColor(prevRow, prevCol, stoneColor) {
 				break
 			}
 			startRow, startCol = prevRow, prevCol
@@ -121,7 +121,7 @@ func (board *GomokuBoard) detectWinningLine(row int32, col int32, stoneColor cli
 
 		// 从起点沿正方向收集所有连续同色棋子
 		currRow, currCol := startRow, startCol
-		for board.isSameColor(currRow, currCol, stoneColor) {
+		for gomokuBoard.isSameColor(currRow, currCol, stoneColor) {
 			connectedPoints = append(connectedPoints, &clientpb.GomokuMovePoint{
 				Row:   currRow,
 				Col:   currCol,
@@ -138,9 +138,9 @@ func (board *GomokuBoard) detectWinningLine(row int32, col int32, stoneColor cli
 	return nil
 }
 
-func (board *GomokuBoard) isSameColor(row int32, col int32, stoneColor clientpb.GomokuColor) bool {
+func (gomokuBoard *GomokuBoard) isSameColor(row int32, col int32, stoneColor clientpb.GomokuColor) bool {
 	if row < 0 || row >= BoardSize || col < 0 || col >= BoardSize {
 		return false
 	}
-	return board.Cells[int(row)*BoardSize+int(col)] == stoneColor
+	return gomokuBoard.Cells[int(row)*BoardSize+int(col)] == stoneColor
 }

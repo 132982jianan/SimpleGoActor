@@ -20,12 +20,7 @@ type errorResp struct {
 
 // GameController Portal 对外 HTTP 控制器，负责健康检查与轮询分配可用 Game 节点
 type GameController struct {
-	cluster *rpc.Cluster
-}
-
-// NewGameController 创建 Portal HTTP 控制器
-func NewGameController(cluster *rpc.Cluster) *GameController {
-	return &GameController{cluster: cluster}
+	cluster *rpc.Cluster `inject:""`
 }
 
 // RegisterRoutes 注册 Portal HTTP 路由

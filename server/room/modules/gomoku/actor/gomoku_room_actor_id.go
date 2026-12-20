@@ -8,6 +8,6 @@ type GomokuRoomActorID struct {
 }
 
 // String 返回 ActorID 文本表示
-func (roomActorID GomokuRoomActorID) String() string {
-	return fmt.Sprintf("GomokuRoomActor(%d)", roomActorID.RoomID)
+func (gomokuRoomActorID GomokuRoomActorID) String() string {
+	return fmt.Sprintf("GomokuRoomActor(%d)", gomokuRoomActorID.RoomID)
 }

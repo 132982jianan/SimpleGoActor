@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
+	"simplegoactor/server/common/di"
 	"simplegoactor/server/common/etcd"
 )
 
@@ -28,25 +29,14 @@ type managedNodeConn struct {
 // 若节点的 privateIp、privateRpcPort 与 startInstant 均未变化则复用已有连接；
 // 节点重启（startInstant 变化）或地址变更时自动重建连接，节点下线时关闭旧连接。
 type NodeSubscriber struct {
-	etcdService *etcd.EtcdService
+	etcdService *etcd.EtcdService `inject:""`
 	watchKinds  []etcd.NodeKind
 
-	mu                 sync.RWMutex
-	nodeKey2ConnMap    map[nodeConnKey]*managedNodeConn
-	kind2NodeListMap   map[etcd.NodeKind][]etcd.NodeInfo
-	roundRobinCounter  atomic.Uint64
-	stopCh             chan struct{}
-}
-
-// NewNodeSubscriber 创建节点订阅与 gRPC 连接池
-func NewNodeSubscriber(etcdService *etcd.EtcdService, watchKinds []etcd.NodeKind) *NodeSubscriber {
-	return &NodeSubscriber{
-		etcdService:      etcdService,
-		watchKinds:       watchKinds,
-		nodeKey2ConnMap:  make(map[nodeConnKey]*managedNodeConn),
-		kind2NodeListMap: make(map[etcd.NodeKind][]etcd.NodeInfo),
-		stopCh:           make(chan struct{}),
-	}
+	mu                sync.RWMutex
+	nodeKey2ConnMap   map[nodeConnKey]*managedNodeConn
+	kind2NodeListMap  map[etcd.NodeKind][]etcd.NodeInfo
+	roundRobinCounter atomic.Uint64
+	stopCh            chan struct{}
 }
 
 // Name 返回服务名称
@@ -54,8 +44,23 @@ func (nodeSubscriber *NodeSubscriber) Name() string {
 	return "NodeSubscriber"
 }
 
-// Init 无前置阻塞动作
+// Order 返回连接池订阅器启动优先级（在 Etcd 之后启动、在 Cluster 之后关闭）
+func (nodeSubscriber *NodeSubscriber) Order() int {
+	return di.OrderSubscriber
+}
+
+// Init 初始化本地连接映射与默认监听节点类型列表
 func (nodeSubscriber *NodeSubscriber) Init() error {
+	if len(nodeSubscriber.watchKinds) == 0 {
+		nodeSubscriber.watchKinds = []etcd.NodeKind{
+			etcd.NodeKindGame,
+			etcd.NodeKindCenter,
+			etcd.NodeKindRoom,
+		}
+	}
+	nodeSubscriber.nodeKey2ConnMap = make(map[nodeConnKey]*managedNodeConn)
+	nodeSubscriber.kind2NodeListMap = make(map[etcd.NodeKind][]etcd.NodeInfo)
+	nodeSubscriber.stopCh = make(chan struct{})
 	return nil
 }
 

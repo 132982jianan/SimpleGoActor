@@ -19,30 +19,17 @@ import (
 
 // PlayerManager 负责在 PlayerActor 邮箱内串行处理角色建档、每日领豆、定时存盘与下线/重连联动
 type PlayerManager struct {
-	selfGameNodeID int32
-	dispatcher     *network.ClientMsgDispatcher
-	sessionService *session.SessionService
-}
-
-// NewPlayerManager 创建玩家领域管理器
-func NewPlayerManager(
-	selfGameNodeID int32,
-	dispatcher *network.ClientMsgDispatcher,
-	sessionService *session.SessionService,
-) *PlayerManager {
-	return &PlayerManager{
-		selfGameNodeID: selfGameNodeID,
-		dispatcher:     dispatcher,
-		sessionService: sessionService,
-	}
+	appConfig      *config.AppConfig            `inject:""`
+	dispatcher     *network.ClientMsgDispatcher `inject:""`
+	sessionService *session.SessionService      `inject:""`
 }
 
 // 功能：角色登录初始化 PlayerActor（首次建档立即入库，登录完成检查 Center 活跃房间自动重连）
 func (playerManager *PlayerManager) HandlePlayerLogin(
 	playerActor *playeractor.PlayerActor,
-	ask *rpcpb.PlayerLoginAsk,
+	playerLoginAsk *rpcpb.PlayerLoginAsk,
 ) (*rpcpb.PlayerLoginAnswer, error) {
-	playerID := ask.GetPlayerId()
+	playerID := playerLoginAsk.GetPlayerId()
 	dbPlayer, err := mongo.Db.DbPlayer.FindOne(playerID)
 	if err != nil {
 		return nil, err
@@ -53,8 +40,8 @@ func (playerManager *PlayerManager) HandlePlayerLogin(
 		globalCfg := config.Global()
 		dbPlayer = &db.DbPlayer{
 			PlayerID:     playerID,
-			Account:      ask.GetAccount(),
-			SectorID:     ask.GetSectorId(),
+			Account:      playerLoginAsk.GetAccount(),
+			SectorID:     playerLoginAsk.GetSectorId(),
 			Nickname:     fmt.Sprintf("棋手%d", playerID),
 			Beans:        globalCfg.InitBeans,
 			Score:        globalCfg.InitScore,
@@ -71,14 +58,14 @@ func (playerManager *PlayerManager) HandlePlayerLogin(
 		}
 		slog.Info("new player created and persisted",
 			"playerId", playerID,
-			"account", ask.GetAccount(),
+			"account", playerLoginAsk.GetAccount(),
 			"beans", dbPlayer.Beans,
 			"score", dbPlayer.Score,
 		)
 	}
 
 	playerActor.State.Player = model.FromDbPlayer(dbPlayer)
-	playerActor.State.SessionID = ask.GetSessionId()
+	playerActor.State.SessionID = playerLoginAsk.GetSessionId()
 	playerActor.State.Dirty = false
 	playerActor.State.Matching = false
 	playerActor.State.RoomID = 0
@@ -105,7 +92,7 @@ func (playerManager *PlayerManager) HandlePlayerLogin(
 		reconnectAnswer, reconnectErr := rpc.CallGomokuRoom(routeAnswer.GetRoomNodeId(), rpcpb.GomokuRoomRpcServiceClient.PlayerReconnect, &rpcpb.RoomPlayerReconnectAsk{
 			RoomId:     routeAnswer.GetRoomId(),
 			PlayerId:   playerID,
-			GameNodeId: playerManager.selfGameNodeID,
+			GameNodeId: playerManager.appConfig.Node.ID,
 			Brief:      playerActor.State.Player.ToBrief(),
 		})
 		if reconnectErr == nil && reconnectAnswer.GetCode() == clientpb.ErrorCode_ERROR_CODE_OK {
@@ -153,13 +140,13 @@ func (playerManager *PlayerManager) HandlePlayerLogin(
 // 功能：在 PlayerActor 邮箱内分发客户端上行请求（归属 PlayerActor 的业务协议由本层执行）
 func (playerManager *PlayerManager) HandlePlayerClientMsg(
 	playerActor *playeractor.PlayerActor,
-	ask *rpcpb.PlayerClientMsgAsk,
+	playerClientMsgAsk *rpcpb.PlayerClientMsgAsk,
 ) (*rpcpb.PlayerClientMsgAnswer, error) {
-	if ask.GetSessionId() != playerActor.State.SessionID {
+	if playerClientMsgAsk.GetSessionId() != playerActor.State.SessionID {
 		return &rpcpb.PlayerClientMsgAnswer{}, nil
 	}
-	msgID := clientpb.MsgId(ask.GetMsgId())
-	if !network.Dispatch(playerManager.dispatcher, playerActor, msgID, ask.GetBody()) {
+	msgID := clientpb.MsgId(playerClientMsgAsk.GetMsgId())
+	if !network.Dispatch(playerManager.dispatcher, playerActor, msgID, playerClientMsgAsk.GetBody()) {
 		slog.Warn("unhandled client msg id in player actor",
 			"playerId", playerActor.ID.PlayerID,
 			"sessionId", playerActor.State.SessionID,
@@ -224,21 +211,21 @@ func (playerManager *PlayerManager) HandlePlayerSaveTick(
 // 功能：向在线玩家所属会话转发下行推送消息
 func (playerManager *PlayerManager) HandlePlayerPushClientMsg(
 	playerActor *playeractor.PlayerActor,
-	ask *rpcpb.PlayerPushClientMsgAsk,
+	playerPushClientMsgAsk *rpcpb.PlayerPushClientMsgAsk,
 ) (*rpcpb.PlayerPushClientMsgAnswer, error) {
 	if playerActor.State.SessionID <= 0 {
 		return &rpcpb.PlayerPushClientMsgAnswer{Delivered: false}, nil
 	}
-	playerManager.sessionService.NotifySendRaw(playerActor.State.SessionID, ask.GetMsgId(), ask.GetBody())
+	playerManager.sessionService.NotifySendRaw(playerActor.State.SessionID, playerPushClientMsgAsk.GetMsgId(), playerPushClientMsgAsk.GetBody())
 	return &rpcpb.PlayerPushClientMsgAnswer{Delivered: true}, nil
 }
 
 // 功能：处理玩家下线（排队中自动向 Center 取消并按 removed 退豆、在房中通知 Room 离线、强制落盘后关闭 Actor）
 func (playerManager *PlayerManager) HandlePlayerLogout(
 	playerActor *playeractor.PlayerActor,
-	ask *rpcpb.PlayerLogoutAsk,
+	playerLogoutAsk *rpcpb.PlayerLogoutAsk,
 ) (*rpcpb.PlayerLogoutAnswer, error) {
-	playerManager.performLogoutCleanup(playerActor, ask.GetReason())
+	playerManager.performLogoutCleanup(playerActor, playerLogoutAsk.GetReason())
 	playerActor.Close()
 	return &rpcpb.PlayerLogoutAnswer{}, nil
 }

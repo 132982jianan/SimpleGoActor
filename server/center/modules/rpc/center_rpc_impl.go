@@ -3,57 +3,53 @@ package rpc
 import (
 	"context"
 
+	"google.golang.org/grpc"
+
 	"simplegoactor/server/center/modules/gomokumatch"
 	"simplegoactor/server/center/modules/gomokuroommgr"
 	"simplegoactor/server/common/proto/rpcpb"
 )
 
-// CenterRpcImpl Center 中心服对外 gRPC 服务实现
+// CenterRpcImpl Center 中心服对外 gRPC 服务实现（实现 di.GRPCRegistrar）
 type CenterRpcImpl struct {
 	rpcpb.UnimplementedCenterRpcServiceServer
-	matchService   *gomokumatch.GomokuMatchService
-	roomMgrService *gomokuroommgr.GomokuRoomMgrService
+	matchService   *gomokumatch.GomokuMatchService     `inject:""`
+	roomMgrService *gomokuroommgr.GomokuRoomMgrService `inject:""`
 }
 
-// NewCenterRpcImpl 创建 Center gRPC 服务实现
-func NewCenterRpcImpl(
-	matchService *gomokumatch.GomokuMatchService,
-	roomMgrService *gomokuroommgr.GomokuRoomMgrService,
-) *CenterRpcImpl {
-	return &CenterRpcImpl{
-		matchService:   matchService,
-		roomMgrService: roomMgrService,
-	}
+// RegisterGRPC 自动挂载 CenterRpcService 到节点 gRPC Server
+func (centerRpcImpl *CenterRpcImpl) RegisterGRPC(grpcServer *grpc.Server) {
+	rpcpb.RegisterCenterRpcServiceServer(grpcServer, centerRpcImpl)
 }
 
 // 功能：接收 Game 请求将玩家加入五子棋匹配队列
-func (centerRpc *CenterRpcImpl) GomokuMatchStart(
+func (centerRpcImpl *CenterRpcImpl) GomokuMatchStart(
 	_ context.Context,
-	ask *rpcpb.CenterGomokuMatchStartAsk,
+	centerGomokuMatchStartAsk *rpcpb.CenterGomokuMatchStartAsk,
 ) (*rpcpb.CenterGomokuMatchStartAnswer, error) {
-	return centerRpc.matchService.RequestMatchStart(ask)
+	return centerRpcImpl.matchService.RequestMatchStart(centerGomokuMatchStartAsk)
 }
 
 // 功能：接收 Game 请求移出玩家匹配队列并返回 removed 状态
-func (centerRpc *CenterRpcImpl) GomokuMatchCancel(
+func (centerRpcImpl *CenterRpcImpl) GomokuMatchCancel(
 	_ context.Context,
-	ask *rpcpb.CenterGomokuMatchCancelAsk,
+	centerGomokuMatchCancelAsk *rpcpb.CenterGomokuMatchCancelAsk,
 ) (*rpcpb.CenterGomokuMatchCancelAnswer, error) {
-	return centerRpc.matchService.RequestMatchCancel(ask)
+	return centerRpcImpl.matchService.RequestMatchCancel(centerGomokuMatchCancelAsk)
 }
 
 // 功能：接收 Game 查询玩家当前活跃房间路由
-func (centerRpc *CenterRpcImpl) GomokuQueryRoute(
+func (centerRpcImpl *CenterRpcImpl) GomokuQueryRoute(
 	_ context.Context,
-	ask *rpcpb.CenterGomokuQueryRouteAsk,
+	centerGomokuQueryRouteAsk *rpcpb.CenterGomokuQueryRouteAsk,
 ) (*rpcpb.CenterGomokuQueryRouteAnswer, error) {
-	return centerRpc.roomMgrService.RequestQueryRoute(ask)
+	return centerRpcImpl.roomMgrService.RequestQueryRoute(centerGomokuQueryRouteAsk)
 }
 
 // 功能：接收 Room 通知销毁已终局的房间路由
-func (centerRpc *CenterRpcImpl) GomokuRemoveRoute(
+func (centerRpcImpl *CenterRpcImpl) GomokuRemoveRoute(
 	_ context.Context,
-	ask *rpcpb.CenterGomokuRemoveRouteAsk,
+	centerGomokuRemoveRouteAsk *rpcpb.CenterGomokuRemoveRouteAsk,
 ) (*rpcpb.CenterGomokuRemoveRouteAnswer, error) {
-	return centerRpc.roomMgrService.RequestRemoveRoute(ask)
+	return centerRpcImpl.roomMgrService.RequestRemoveRoute(centerGomokuRemoveRouteAsk)
 }

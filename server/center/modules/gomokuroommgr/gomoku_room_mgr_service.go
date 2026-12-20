@@ -9,101 +9,88 @@ import (
 
 // GomokuRoomMgrService 五子棋房间路由领域对外唯一服务入口
 type GomokuRoomMgrService struct {
-	actorManager   *actor.ActorManager
-	roomMgrManager *manager.GomokuRoomMgrManager
-}
-
-// NewGomokuRoomMgrService 创建五子棋房间路由领域服务
-func NewGomokuRoomMgrService(actorManager *actor.ActorManager) *GomokuRoomMgrService {
-	return &GomokuRoomMgrService{
-		actorManager:   actorManager,
-		roomMgrManager: manager.NewGomokuRoomMgrManager(),
-	}
+	roomMgrManager *manager.GomokuRoomMgrManager `inject:""`
 }
 
 // Name 返回服务名称
-func (roomMgrService *GomokuRoomMgrService) Name() string {
+func (gomokuRoomMgrService *GomokuRoomMgrService) Name() string {
 	return "GomokuRoomMgrService"
 }
 
 // Init 无阻塞初始化
-func (roomMgrService *GomokuRoomMgrService) Init() error {
+func (gomokuRoomMgrService *GomokuRoomMgrService) Init() error {
 	return nil
 }
 
 // Start 路由管理服务就绪
-func (roomMgrService *GomokuRoomMgrService) Start() error {
+func (gomokuRoomMgrService *GomokuRoomMgrService) Start() error {
 	return nil
 }
 
 // Stop 优雅关闭路由管理单例 Actor
-func (roomMgrService *GomokuRoomMgrService) Stop() error {
+func (gomokuRoomMgrService *GomokuRoomMgrService) Stop() error {
 	return actor.FinalizeProto[roommgractor.GomokuRoomMgrActorID](
-		roomMgrService.actorManager,
 		&rpcpb.CenterActorShutdownAsk{},
 	)
 }
 
 // 功能：向路由管理 Actor 投递登记房间路由请求
-func (roomMgrService *GomokuRoomMgrService) RequestRegisterRoute(
-	ask *rpcpb.RoomMgrRegisterRouteAsk,
+func (gomokuRoomMgrService *GomokuRoomMgrService) RequestRegisterRoute(
+	roomMgrRegisterRouteAsk *rpcpb.RoomMgrRegisterRouteAsk,
 ) (*rpcpb.RoomMgrRegisterRouteAnswer, error) {
 	return actor.CallProto[*rpcpb.RoomMgrRegisterRouteAnswer](
-		roomMgrService.actorManager,
 		roommgractor.GomokuRoomMgrActorID{},
-		ask,
+		roomMgrRegisterRouteAsk,
 	)
 }
 
 // 功能：向路由管理 Actor 投递查询玩家活跃房间路由请求
-func (roomMgrService *GomokuRoomMgrService) RequestQueryRoute(
-	ask *rpcpb.CenterGomokuQueryRouteAsk,
+func (gomokuRoomMgrService *GomokuRoomMgrService) RequestQueryRoute(
+	centerGomokuQueryRouteAsk *rpcpb.CenterGomokuQueryRouteAsk,
 ) (*rpcpb.CenterGomokuQueryRouteAnswer, error) {
 	return actor.CallProto[*rpcpb.CenterGomokuQueryRouteAnswer](
-		roomMgrService.actorManager,
 		roommgractor.GomokuRoomMgrActorID{},
-		ask,
+		centerGomokuQueryRouteAsk,
 	)
 }
 
 // 功能：向路由管理 Actor 投递销毁房间路由请求
-func (roomMgrService *GomokuRoomMgrService) RequestRemoveRoute(
-	ask *rpcpb.CenterGomokuRemoveRouteAsk,
+func (gomokuRoomMgrService *GomokuRoomMgrService) RequestRemoveRoute(
+	centerGomokuRemoveRouteAsk *rpcpb.CenterGomokuRemoveRouteAsk,
 ) (*rpcpb.CenterGomokuRemoveRouteAnswer, error) {
 	return actor.CallProto[*rpcpb.CenterGomokuRemoveRouteAnswer](
-		roomMgrService.actorManager,
 		roommgractor.GomokuRoomMgrActorID{},
-		ask,
+		centerGomokuRemoveRouteAsk,
 	)
 }
 
 // 功能：Actor 邮箱内同步登记房间路由
-func (roomMgrService *GomokuRoomMgrService) HandleRoomMgrRegisterRoute(
-	roomMgrActor *roommgractor.GomokuRoomMgrActor,
-	ask *rpcpb.RoomMgrRegisterRouteAsk,
+func (gomokuRoomMgrService *GomokuRoomMgrService) HandleRoomMgrRegisterRoute(
+	gomokuRoomMgrActor *roommgractor.GomokuRoomMgrActor,
+	roomMgrRegisterRouteAsk *rpcpb.RoomMgrRegisterRouteAsk,
 ) (*rpcpb.RoomMgrRegisterRouteAnswer, error) {
-	return roomMgrService.roomMgrManager.HandleRoomMgrRegisterRoute(roomMgrActor, ask)
+	return gomokuRoomMgrService.roomMgrManager.HandleRoomMgrRegisterRoute(gomokuRoomMgrActor, roomMgrRegisterRouteAsk)
 }
 
 // 功能：Actor 邮箱内同步查询玩家活跃房间路由
-func (roomMgrService *GomokuRoomMgrService) HandleRoomMgrQueryRoute(
-	roomMgrActor *roommgractor.GomokuRoomMgrActor,
-	ask *rpcpb.CenterGomokuQueryRouteAsk,
+func (gomokuRoomMgrService *GomokuRoomMgrService) HandleRoomMgrQueryRoute(
+	gomokuRoomMgrActor *roommgractor.GomokuRoomMgrActor,
+	centerGomokuQueryRouteAsk *rpcpb.CenterGomokuQueryRouteAsk,
 ) (*rpcpb.CenterGomokuQueryRouteAnswer, error) {
-	return roomMgrService.roomMgrManager.HandleRoomMgrQueryRoute(roomMgrActor, ask)
+	return gomokuRoomMgrService.roomMgrManager.HandleRoomMgrQueryRoute(gomokuRoomMgrActor, centerGomokuQueryRouteAsk)
 }
 
 // 功能：Actor 邮箱内同步销毁房间路由
-func (roomMgrService *GomokuRoomMgrService) HandleRoomMgrRemoveRoute(
-	roomMgrActor *roommgractor.GomokuRoomMgrActor,
-	ask *rpcpb.CenterGomokuRemoveRouteAsk,
+func (gomokuRoomMgrService *GomokuRoomMgrService) HandleRoomMgrRemoveRoute(
+	gomokuRoomMgrActor *roommgractor.GomokuRoomMgrActor,
+	centerGomokuRemoveRouteAsk *rpcpb.CenterGomokuRemoveRouteAsk,
 ) (*rpcpb.CenterGomokuRemoveRouteAnswer, error) {
-	return roomMgrService.roomMgrManager.HandleRoomMgrRemoveRoute(roomMgrActor, ask)
+	return gomokuRoomMgrService.roomMgrManager.HandleRoomMgrRemoveRoute(gomokuRoomMgrActor, centerGomokuRemoveRouteAsk)
 }
 
 // 功能：Actor 邮箱内同步处理停服关闭
-func (roomMgrService *GomokuRoomMgrService) HandleRoomMgrShutdown(
-	roomMgrActor *roommgractor.GomokuRoomMgrActor,
+func (gomokuRoomMgrService *GomokuRoomMgrService) HandleRoomMgrShutdown(
+	gomokuRoomMgrActor *roommgractor.GomokuRoomMgrActor,
 ) (*rpcpb.CenterActorShutdownAnswer, error) {
-	return roomMgrService.roomMgrManager.HandleRoomMgrShutdown(roomMgrActor)
+	return gomokuRoomMgrService.roomMgrManager.HandleRoomMgrShutdown(gomokuRoomMgrActor)
 }

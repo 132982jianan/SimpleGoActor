@@ -84,7 +84,7 @@ func TestUnboundedMailboxConcurrentMPSC(t *testing.T) {
 
 func TestActorSerialExecutionAndNoLockMutation(t *testing.T) {
 	actorManager := actor.NewActorManager()
-	builder := actor.Serve[testActorID, *testActorState](actorManager)
+	builder := actor.ServeWith[testActorID, *testActorState](actorManager)
 
 	actor.ProtoRequestSpawn[*rpcpb.PlayerSaveTickAsk, *rpcpb.PlayerSaveTickAnswer](builder, func(targetActor *actor.Actor[testActorID, *testActorState]) (*rpcpb.PlayerSaveTickAnswer, error) {
 		if targetActor.State.inFlight.Add(1) != 1 {
@@ -109,7 +109,7 @@ func TestActorSerialExecutionAndNoLockMutation(t *testing.T) {
 		go func() {
 			defer waitGroup.Done()
 			for i := 0; i < iterations; i++ {
-				if _, err := actor.CallProto[*rpcpb.PlayerSaveTickAnswer](actorManager, targetID, &rpcpb.PlayerSaveTickAsk{}); err != nil {
+				if _, err := actor.CallProtoWith[*rpcpb.PlayerSaveTickAnswer](actorManager, targetID, &rpcpb.PlayerSaveTickAsk{}); err != nil {
 					t.Errorf("CallProto failed: %v", err)
 				}
 			}
@@ -117,7 +117,7 @@ func TestActorSerialExecutionAndNoLockMutation(t *testing.T) {
 	}
 	waitGroup.Wait()
 
-	queryAnswer, err := actor.CallProto[*rpcpb.PlayerLoginAnswer](actorManager, targetID, &rpcpb.PlayerLoginAsk{})
+	queryAnswer, err := actor.CallProtoWith[*rpcpb.PlayerLoginAnswer](actorManager, targetID, &rpcpb.PlayerLoginAsk{})
 	if err != nil {
 		t.Fatalf("query failed: %v", err)
 	}
@@ -128,14 +128,14 @@ func TestActorSerialExecutionAndNoLockMutation(t *testing.T) {
 
 func TestActorCloseWindowRespawnRace(t *testing.T) {
 	actorManager := actor.NewActorManager()
-	builder := actor.Serve[testActorID, *testActorState](actorManager)
+	builder := actor.ServeWith[testActorID, *testActorState](actorManager)
 
 	var oldHookDone atomic.Bool
 	var newSpawnSawOldDone atomic.Bool
 	oldClosingStartedCh := make(chan struct{})
 
-	actor.ProtoSpawn[*rpcpb.PlayerLoginAsk, *rpcpb.PlayerLoginAnswer](builder, func(targetActor *actor.Actor[testActorID, *testActorState], ask *rpcpb.PlayerLoginAsk) (*rpcpb.PlayerLoginAnswer, error) {
-		if ask.PlayerId == 1 {
+	actor.ProtoSpawn[*rpcpb.PlayerLoginAsk, *rpcpb.PlayerLoginAnswer](builder, func(targetActor *actor.Actor[testActorID, *testActorState], playerLoginAsk *rpcpb.PlayerLoginAsk) (*rpcpb.PlayerLoginAnswer, error) {
+		if playerLoginAsk.PlayerId == 1 {
 			targetActor.OnClose(func() {
 				close(oldClosingStartedCh)
 				time.Sleep(80 * time.Millisecond)
@@ -153,7 +153,7 @@ func TestActorCloseWindowRespawnRace(t *testing.T) {
 	})
 
 	targetID := testActorID{id: 100}
-	if _, err := actor.CallProto[*rpcpb.PlayerLoginAnswer](actorManager, targetID, &rpcpb.PlayerLoginAsk{PlayerId: 1}); err != nil {
+	if _, err := actor.CallProtoWith[*rpcpb.PlayerLoginAnswer](actorManager, targetID, &rpcpb.PlayerLoginAsk{PlayerId: 1}); err != nil {
 		t.Fatalf("first spawn failed: %v", err)
 	}
 
@@ -163,7 +163,7 @@ func TestActorCloseWindowRespawnRace(t *testing.T) {
 
 	<-oldClosingStartedCh
 
-	respawnAnswer, err := actor.CallProto[*rpcpb.PlayerLoginAnswer](actorManager, targetID, &rpcpb.PlayerLoginAsk{PlayerId: 2})
+	respawnAnswer, err := actor.CallProtoWith[*rpcpb.PlayerLoginAnswer](actorManager, targetID, &rpcpb.PlayerLoginAsk{PlayerId: 2})
 	if err != nil {
 		t.Fatalf("respawn failed: %v", err)
 	}
@@ -177,7 +177,7 @@ func TestActorCloseWindowRespawnRace(t *testing.T) {
 
 func TestActorPanicRecoveryAndGracefulFinalize(t *testing.T) {
 	actorManager := actor.NewActorManager()
-	builder := actor.Serve[testActorID, *testActorState](actorManager)
+	builder := actor.ServeWith[testActorID, *testActorState](actorManager)
 	var savedCount atomic.Int32
 
 	actor.ProtoSpawn[*rpcpb.PlayerLoginAsk, *rpcpb.PlayerLoginAnswer](builder, func(targetActor *actor.Actor[testActorID, *testActorState], _ *rpcpb.PlayerLoginAsk) (*rpcpb.PlayerLoginAnswer, error) {
@@ -198,10 +198,10 @@ func TestActorPanicRecoveryAndGracefulFinalize(t *testing.T) {
 
 	firstActorID := testActorID{id: 1}
 	secondActorID := testActorID{id: 2}
-	_, _ = actor.CallProto[*rpcpb.PlayerLoginAnswer](actorManager, firstActorID, &rpcpb.PlayerLoginAsk{})
-	_, _ = actor.CallProto[*rpcpb.PlayerLoginAnswer](actorManager, secondActorID, &rpcpb.PlayerLoginAsk{})
+	_, _ = actor.CallProtoWith[*rpcpb.PlayerLoginAnswer](actorManager, firstActorID, &rpcpb.PlayerLoginAsk{})
+	_, _ = actor.CallProtoWith[*rpcpb.PlayerLoginAnswer](actorManager, secondActorID, &rpcpb.PlayerLoginAsk{})
 
-	if _, err := actor.CallProto[*rpcpb.PlayerSaveTickAnswer](actorManager, firstActorID, &rpcpb.PlayerSaveTickAsk{}); err == nil {
+	if _, err := actor.CallProtoWith[*rpcpb.PlayerSaveTickAnswer](actorManager, firstActorID, &rpcpb.PlayerSaveTickAsk{}); err == nil {
 		t.Fatalf("expected error from panicking handler")
 	}
 
@@ -209,18 +209,18 @@ func TestActorPanicRecoveryAndGracefulFinalize(t *testing.T) {
 		t.Fatalf("post failed: %v", err)
 	}
 
-	if err := actor.FinalizeProto[testActorID](actorManager, &rpcpb.PlayerShutdownAsk{}); err != nil {
+	if err := actor.FinalizeProtoWith[testActorID](actorManager, &rpcpb.PlayerShutdownAsk{}); err != nil {
 		t.Fatalf("finalize failed: %v", err)
 	}
 
 	if savedCount.Load() != 2 {
 		t.Fatalf("expected 2 OnClose hooks executed, got %d", savedCount.Load())
 	}
-	if actor.ActiveCount[testActorID](actorManager) != 0 {
+	if actor.ActiveCountWith[testActorID](actorManager) != 0 {
 		t.Fatalf("expected 0 active actors after finalize")
 	}
 
-	_, err := actor.CallProto[*rpcpb.PlayerLoginAnswer](actorManager, testActorID{id: 3}, &rpcpb.PlayerLoginAsk{})
+	_, err := actor.CallProtoWith[*rpcpb.PlayerLoginAnswer](actorManager, testActorID{id: 3}, &rpcpb.PlayerLoginAsk{})
 	if !errors.Is(err, actor.ErrActorGroupShuttingDown) {
 		t.Fatalf("expected ErrActorGroupShuttingDown, got %v", err)
 	}
@@ -228,7 +228,7 @@ func TestActorPanicRecoveryAndGracefulFinalize(t *testing.T) {
 
 func TestActorRejectsMismatchedAskAnswerPair(t *testing.T) {
 	actorManager := actor.NewActorManager()
-	builder := actor.Serve[testActorID, *testActorState](actorManager)
+	builder := actor.ServeWith[testActorID, *testActorState](actorManager)
 	defer func() {
 		if recovered := recover(); recovered == nil {
 			t.Fatalf("expected panic when Ask and Answer names do not match 1-to-1")

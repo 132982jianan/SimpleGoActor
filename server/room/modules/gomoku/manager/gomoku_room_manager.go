@@ -20,139 +20,134 @@ import (
 // GomokuRoomManager 负责在 GomokuRoomActor 邮箱内串行驱动五子棋对弈、重连与结算
 type GomokuRoomManager struct{}
 
-// NewGomokuRoomManager 创建五子棋对局房间管理器
-func NewGomokuRoomManager() *GomokuRoomManager {
-	return &GomokuRoomManager{}
-}
-
 // 功能：初始化纯内存对局房间并向双方下发开局全量棋盘快照
-func (roomManager *GomokuRoomManager) HandleRoomCreate(
-	roomActor *roomactor.GomokuRoomActor,
-	ask *rpcpb.RoomCreateGomokuAsk,
+func (gomokuRoomManager *GomokuRoomManager) HandleRoomCreate(
+	gomokuRoomActor *roomactor.GomokuRoomActor,
+	roomCreateGomokuAsk *rpcpb.RoomCreateGomokuAsk,
 ) (*rpcpb.RoomCreateGomokuAnswer, error) {
-	roomActor.State.RoomID = ask.GetRoomId()
-	roomActor.State.Board = model.NewGomokuBoard()
-	roomActor.State.BlackPlayer = &roomactor.RoomPlayerSlot{
-		PlayerID:   ask.GetBlackPlayerId(),
-		GameNodeID: ask.GetBlackGameNodeId(),
-		Brief:      ask.GetBlackBrief(),
+	gomokuRoomActor.State.RoomID = roomCreateGomokuAsk.GetRoomId()
+	gomokuRoomActor.State.Board = model.NewGomokuBoard()
+	gomokuRoomActor.State.BlackPlayer = &roomactor.RoomPlayerSlot{
+		PlayerID:   roomCreateGomokuAsk.GetBlackPlayerId(),
+		GameNodeID: roomCreateGomokuAsk.GetBlackGameNodeId(),
+		Brief:      roomCreateGomokuAsk.GetBlackBrief(),
 		Color:      clientpb.GomokuColor_GOMOKU_COLOR_BLACK,
 		Online:     true,
 	}
-	roomActor.State.WhitePlayer = &roomactor.RoomPlayerSlot{
-		PlayerID:   ask.GetWhitePlayerId(),
-		GameNodeID: ask.GetWhiteGameNodeId(),
-		Brief:      ask.GetWhiteBrief(),
+	gomokuRoomActor.State.WhitePlayer = &roomactor.RoomPlayerSlot{
+		PlayerID:   roomCreateGomokuAsk.GetWhitePlayerId(),
+		GameNodeID: roomCreateGomokuAsk.GetWhiteGameNodeId(),
+		Brief:      roomCreateGomokuAsk.GetWhiteBrief(),
 		Color:      clientpb.GomokuColor_GOMOKU_COLOR_WHITE,
 		Online:     true,
 	}
 
 	slog.Info("gomoku room created",
-		"roomId", roomActor.State.RoomID,
-		"blackPlayerId", roomActor.State.BlackPlayer.PlayerID,
-		"whitePlayerId", roomActor.State.WhitePlayer.PlayerID,
+		"roomId", gomokuRoomActor.State.RoomID,
+		"blackPlayerId", gomokuRoomActor.State.BlackPlayer.PlayerID,
+		"whitePlayerId", gomokuRoomActor.State.WhitePlayer.PlayerID,
 	)
 
-	snapshotPush := roomManager.buildRoomSnapshot(roomActor.State, false)
-	roomManager.pushToSlot(roomActor.State.BlackPlayer, clientpb.MsgId_GOMOKU_ROOM_SNAPSHOT_PUSH, snapshotPush)
-	roomManager.pushToSlot(roomActor.State.WhitePlayer, clientpb.MsgId_GOMOKU_ROOM_SNAPSHOT_PUSH, snapshotPush)
+	snapshotPush := gomokuRoomManager.buildRoomSnapshot(gomokuRoomActor.State, false)
+	gomokuRoomManager.pushToSlot(gomokuRoomActor.State.BlackPlayer, clientpb.MsgId_GOMOKU_ROOM_SNAPSHOT_PUSH, snapshotPush)
+	gomokuRoomManager.pushToSlot(gomokuRoomActor.State.WhitePlayer, clientpb.MsgId_GOMOKU_ROOM_SNAPSHOT_PUSH, snapshotPush)
 
 	return &rpcpb.RoomCreateGomokuAnswer{Code: clientpb.ErrorCode_ERROR_CODE_OK}, nil
 }
 
 // 功能：处理玩家落子，校验并广播落子结果，若达成五连或满盘和棋则触发终局结算
-func (roomManager *GomokuRoomManager) HandleRoomMove(
-	roomActor *roomactor.GomokuRoomActor,
-	ask *rpcpb.RoomPlayerMoveAsk,
+func (gomokuRoomManager *GomokuRoomManager) HandleRoomMove(
+	gomokuRoomActor *roomactor.GomokuRoomActor,
+	roomPlayerMoveAsk *rpcpb.RoomPlayerMoveAsk,
 ) (*rpcpb.RoomPlayerMoveAnswer, error) {
-	selfSlot, _ := roomActor.State.FindPlayerSlot(ask.GetPlayerId())
+	selfSlot, _ := gomokuRoomActor.State.FindPlayerSlot(roomPlayerMoveAsk.GetPlayerId())
 	if selfSlot == nil {
 		return &rpcpb.RoomPlayerMoveAnswer{Code: clientpb.ErrorCode_GOMOKU_NOT_IN_ROOM}, nil
 	}
 
-	errorCode := roomActor.State.Board.PlaceStone(ask.GetRow(), ask.GetCol(), selfSlot.Color)
+	errorCode := gomokuRoomActor.State.Board.PlaceStone(roomPlayerMoveAsk.GetRow(), roomPlayerMoveAsk.GetCol(), selfSlot.Color)
 	if errorCode != clientpb.ErrorCode_ERROR_CODE_OK {
 		return &rpcpb.RoomPlayerMoveAnswer{Code: errorCode}, nil
 	}
 
 	movePush := &clientpb.GomokuMovePush{
-		RoomId:    roomActor.State.RoomID,
+		RoomId:    gomokuRoomActor.State.RoomID,
 		PlayerId:  selfSlot.PlayerID,
 		Color:     selfSlot.Color,
-		Row:       ask.GetRow(),
-		Col:       ask.GetCol(),
-		MoveCount: roomActor.State.Board.MoveCount,
-		NextTurn:  roomActor.State.Board.CurrentTurn,
+		Row:       roomPlayerMoveAsk.GetRow(),
+		Col:       roomPlayerMoveAsk.GetCol(),
+		MoveCount: gomokuRoomActor.State.Board.MoveCount,
+		NextTurn:  gomokuRoomActor.State.Board.CurrentTurn,
 	}
-	roomManager.pushToSlot(roomActor.State.BlackPlayer, clientpb.MsgId_GOMOKU_MOVE_PUSH, movePush)
-	roomManager.pushToSlot(roomActor.State.WhitePlayer, clientpb.MsgId_GOMOKU_MOVE_PUSH, movePush)
+	gomokuRoomManager.pushToSlot(gomokuRoomActor.State.BlackPlayer, clientpb.MsgId_GOMOKU_MOVE_PUSH, movePush)
+	gomokuRoomManager.pushToSlot(gomokuRoomActor.State.WhitePlayer, clientpb.MsgId_GOMOKU_MOVE_PUSH, movePush)
 
-	if roomActor.State.Board.Finished {
-		roomManager.finishGame(roomActor)
+	if gomokuRoomActor.State.Board.Finished {
+		gomokuRoomManager.finishGame(gomokuRoomActor)
 	}
 	return &rpcpb.RoomPlayerMoveAnswer{Code: clientpb.ErrorCode_ERROR_CODE_OK}, nil
 }
 
 // 功能：处理玩家主动认输并立即触发终局结算
-func (roomManager *GomokuRoomManager) HandleRoomResign(
-	roomActor *roomactor.GomokuRoomActor,
-	ask *rpcpb.RoomPlayerResignAsk,
+func (gomokuRoomManager *GomokuRoomManager) HandleRoomResign(
+	gomokuRoomActor *roomactor.GomokuRoomActor,
+	roomPlayerResignAsk *rpcpb.RoomPlayerResignAsk,
 ) (*rpcpb.RoomPlayerResignAnswer, error) {
-	if roomActor.State.Board.Finished {
+	if gomokuRoomActor.State.Board.Finished {
 		return &rpcpb.RoomPlayerResignAnswer{Code: clientpb.ErrorCode_GOMOKU_GAME_ALREADY_OVER}, nil
 	}
-	selfSlot, opponentSlot := roomActor.State.FindPlayerSlot(ask.GetPlayerId())
+	selfSlot, opponentSlot := gomokuRoomActor.State.FindPlayerSlot(roomPlayerResignAsk.GetPlayerId())
 	if selfSlot == nil || opponentSlot == nil {
 		return &rpcpb.RoomPlayerResignAnswer{Code: clientpb.ErrorCode_GOMOKU_NOT_IN_ROOM}, nil
 	}
 
-	roomActor.State.Board.Finished = true
-	roomActor.State.Board.WinnerColor = opponentSlot.Color
-	roomActor.State.Board.EndReason = clientpb.GomokuEndReason_GOMOKU_END_RESIGN
-	roomManager.finishGame(roomActor)
+	gomokuRoomActor.State.Board.Finished = true
+	gomokuRoomActor.State.Board.WinnerColor = opponentSlot.Color
+	gomokuRoomActor.State.Board.EndReason = clientpb.GomokuEndReason_GOMOKU_END_RESIGN
+	gomokuRoomManager.finishGame(gomokuRoomActor)
 
 	return &rpcpb.RoomPlayerResignAnswer{Code: clientpb.ErrorCode_ERROR_CODE_OK}, nil
 }
 
 // 功能：处理玩家发起求和并向对手推送求和邀请
-func (roomManager *GomokuRoomManager) HandleRoomDrawOffer(
-	roomActor *roomactor.GomokuRoomActor,
-	ask *rpcpb.RoomPlayerDrawOfferAsk,
+func (gomokuRoomManager *GomokuRoomManager) HandleRoomDrawOffer(
+	gomokuRoomActor *roomactor.GomokuRoomActor,
+	roomPlayerDrawOfferAsk *rpcpb.RoomPlayerDrawOfferAsk,
 ) (*rpcpb.RoomPlayerDrawOfferAnswer, error) {
-	if roomActor.State.Board.Finished {
+	if gomokuRoomActor.State.Board.Finished {
 		return &rpcpb.RoomPlayerDrawOfferAnswer{Code: clientpb.ErrorCode_GOMOKU_GAME_ALREADY_OVER}, nil
 	}
-	selfSlot, opponentSlot := roomActor.State.FindPlayerSlot(ask.GetPlayerId())
+	selfSlot, opponentSlot := gomokuRoomActor.State.FindPlayerSlot(roomPlayerDrawOfferAsk.GetPlayerId())
 	if selfSlot == nil || opponentSlot == nil {
 		return &rpcpb.RoomPlayerDrawOfferAnswer{Code: clientpb.ErrorCode_GOMOKU_NOT_IN_ROOM}, nil
 	}
-	if roomActor.State.Board.PendingDrawFromID != 0 {
+	if gomokuRoomActor.State.Board.PendingDrawFromID != 0 {
 		return &rpcpb.RoomPlayerDrawOfferAnswer{Code: clientpb.ErrorCode_GOMOKU_DRAW_ALREADY_PENDING}, nil
 	}
 
-	roomActor.State.Board.PendingDrawFromID = selfSlot.PlayerID
+	gomokuRoomActor.State.Board.PendingDrawFromID = selfSlot.PlayerID
 	drawOfferPush := &clientpb.GomokuDrawOfferPush{
-		RoomId:       roomActor.State.RoomID,
+		RoomId:       gomokuRoomActor.State.RoomID,
 		FromPlayerId: selfSlot.PlayerID,
 	}
-	roomManager.pushToSlot(opponentSlot, clientpb.MsgId_GOMOKU_DRAW_OFFER_PUSH, drawOfferPush)
+	gomokuRoomManager.pushToSlot(opponentSlot, clientpb.MsgId_GOMOKU_DRAW_OFFER_PUSH, drawOfferPush)
 
 	return &rpcpb.RoomPlayerDrawOfferAnswer{Code: clientpb.ErrorCode_ERROR_CODE_OK}, nil
 }
 
 // 功能：处理玩家回应求和，同意则触发和棋终局，拒绝则清除待回应状态继续对弈
-func (roomManager *GomokuRoomManager) HandleRoomDrawRespond(
-	roomActor *roomactor.GomokuRoomActor,
-	ask *rpcpb.RoomPlayerDrawRespondAsk,
+func (gomokuRoomManager *GomokuRoomManager) HandleRoomDrawRespond(
+	gomokuRoomActor *roomactor.GomokuRoomActor,
+	roomPlayerDrawRespondAsk *rpcpb.RoomPlayerDrawRespondAsk,
 ) (*rpcpb.RoomPlayerDrawRespondAnswer, error) {
-	if roomActor.State.Board.Finished {
+	if gomokuRoomActor.State.Board.Finished {
 		return &rpcpb.RoomPlayerDrawRespondAnswer{Code: clientpb.ErrorCode_GOMOKU_GAME_ALREADY_OVER}, nil
 	}
-	selfSlot, _ := roomActor.State.FindPlayerSlot(ask.GetPlayerId())
+	selfSlot, _ := gomokuRoomActor.State.FindPlayerSlot(roomPlayerDrawRespondAsk.GetPlayerId())
 	if selfSlot == nil {
 		return &rpcpb.RoomPlayerDrawRespondAnswer{Code: clientpb.ErrorCode_GOMOKU_NOT_IN_ROOM}, nil
 	}
-	fromPlayerID := roomActor.State.Board.PendingDrawFromID
+	fromPlayerID := gomokuRoomActor.State.Board.PendingDrawFromID
 	if fromPlayerID == 0 {
 		return &rpcpb.RoomPlayerDrawRespondAnswer{Code: clientpb.ErrorCode_GOMOKU_DRAW_NOT_PENDING}, nil
 	}
@@ -160,41 +155,41 @@ func (roomManager *GomokuRoomManager) HandleRoomDrawRespond(
 		return &rpcpb.RoomPlayerDrawRespondAnswer{Code: clientpb.ErrorCode_GOMOKU_DRAW_CANNOT_RESPOND_SELF}, nil
 	}
 
-	roomActor.State.Board.PendingDrawFromID = 0
+	gomokuRoomActor.State.Board.PendingDrawFromID = 0
 	drawResultPush := &clientpb.GomokuDrawResultPush{
-		RoomId:       roomActor.State.RoomID,
+		RoomId:       gomokuRoomActor.State.RoomID,
 		FromPlayerId: fromPlayerID,
 		RespPlayerId: selfSlot.PlayerID,
-		Accepted:     ask.GetAccept(),
+		Accepted:     roomPlayerDrawRespondAsk.GetAccept(),
 	}
-	roomManager.pushToSlot(roomActor.State.BlackPlayer, clientpb.MsgId_GOMOKU_DRAW_RESULT_PUSH, drawResultPush)
-	roomManager.pushToSlot(roomActor.State.WhitePlayer, clientpb.MsgId_GOMOKU_DRAW_RESULT_PUSH, drawResultPush)
+	gomokuRoomManager.pushToSlot(gomokuRoomActor.State.BlackPlayer, clientpb.MsgId_GOMOKU_DRAW_RESULT_PUSH, drawResultPush)
+	gomokuRoomManager.pushToSlot(gomokuRoomActor.State.WhitePlayer, clientpb.MsgId_GOMOKU_DRAW_RESULT_PUSH, drawResultPush)
 
-	if ask.GetAccept() {
-		roomActor.State.Board.Finished = true
-		roomActor.State.Board.WinnerColor = clientpb.GomokuColor_GOMOKU_COLOR_NONE
-		roomActor.State.Board.EndReason = clientpb.GomokuEndReason_GOMOKU_END_DRAW_AGREED
-		roomManager.finishGame(roomActor)
+	if roomPlayerDrawRespondAsk.GetAccept() {
+		gomokuRoomActor.State.Board.Finished = true
+		gomokuRoomActor.State.Board.WinnerColor = clientpb.GomokuColor_GOMOKU_COLOR_NONE
+		gomokuRoomActor.State.Board.EndReason = clientpb.GomokuEndReason_GOMOKU_END_DRAW_AGREED
+		gomokuRoomManager.finishGame(gomokuRoomActor)
 	}
 
 	return &rpcpb.RoomPlayerDrawRespondAnswer{Code: clientpb.ErrorCode_ERROR_CODE_OK}, nil
 }
 
 // 功能：标记玩家断线并仅向对手推送离线状态（绝不判负、绝不毁房）
-func (roomManager *GomokuRoomManager) HandleRoomPlayerOffline(
-	roomActor *roomactor.GomokuRoomActor,
-	ask *rpcpb.RoomPlayerOfflineAsk,
+func (gomokuRoomManager *GomokuRoomManager) HandleRoomPlayerOffline(
+	gomokuRoomActor *roomactor.GomokuRoomActor,
+	roomPlayerOfflineAsk *rpcpb.RoomPlayerOfflineAsk,
 ) (*rpcpb.RoomPlayerOfflineAnswer, error) {
-	selfSlot, opponentSlot := roomActor.State.FindPlayerSlot(ask.GetPlayerId())
+	selfSlot, opponentSlot := gomokuRoomActor.State.FindPlayerSlot(roomPlayerOfflineAsk.GetPlayerId())
 	if selfSlot == nil {
 		return &rpcpb.RoomPlayerOfflineAnswer{Ok: false}, nil
 	}
 	selfSlot.Online = false
-	slog.Info("gomoku room player offline", "roomId", roomActor.State.RoomID, "playerId", selfSlot.PlayerID)
+	slog.Info("gomoku room player offline", "roomId", gomokuRoomActor.State.RoomID, "playerId", selfSlot.PlayerID)
 
 	if opponentSlot != nil && opponentSlot.Online {
-		roomManager.pushToSlot(opponentSlot, clientpb.MsgId_GOMOKU_PLAYER_STATUS_PUSH, &clientpb.GomokuPlayerStatusPush{
-			RoomId:   roomActor.State.RoomID,
+		gomokuRoomManager.pushToSlot(opponentSlot, clientpb.MsgId_GOMOKU_PLAYER_STATUS_PUSH, &clientpb.GomokuPlayerStatusPush{
+			RoomId:   gomokuRoomActor.State.RoomID,
 			PlayerId: selfSlot.PlayerID,
 			Online:   false,
 		})
@@ -203,72 +198,72 @@ func (roomManager *GomokuRoomManager) HandleRoomPlayerOffline(
 }
 
 // 功能：玩家断线重连后更新最新 GameNodeId，向对手推送上线状态并向本人下发全量棋盘快照
-func (roomManager *GomokuRoomManager) HandleRoomPlayerReconnect(
-	roomActor *roomactor.GomokuRoomActor,
-	ask *rpcpb.RoomPlayerReconnectAsk,
+func (gomokuRoomManager *GomokuRoomManager) HandleRoomPlayerReconnect(
+	gomokuRoomActor *roomactor.GomokuRoomActor,
+	roomPlayerReconnectAsk *rpcpb.RoomPlayerReconnectAsk,
 ) (*rpcpb.RoomPlayerReconnectAnswer, error) {
-	if roomActor.State.Board.Finished {
+	if gomokuRoomActor.State.Board.Finished {
 		return &rpcpb.RoomPlayerReconnectAnswer{Code: clientpb.ErrorCode_GOMOKU_ROOM_NOT_FOUND}, nil
 	}
-	selfSlot, opponentSlot := roomActor.State.FindPlayerSlot(ask.GetPlayerId())
+	selfSlot, opponentSlot := gomokuRoomActor.State.FindPlayerSlot(roomPlayerReconnectAsk.GetPlayerId())
 	if selfSlot == nil {
 		return &rpcpb.RoomPlayerReconnectAnswer{Code: clientpb.ErrorCode_GOMOKU_NOT_IN_ROOM}, nil
 	}
 
-	selfSlot.GameNodeID = ask.GetGameNodeId()
-	if ask.GetBrief() != nil {
-		selfSlot.Brief = ask.GetBrief()
+	selfSlot.GameNodeID = roomPlayerReconnectAsk.GetGameNodeId()
+	if roomPlayerReconnectAsk.GetBrief() != nil {
+		selfSlot.Brief = roomPlayerReconnectAsk.GetBrief()
 	}
 	selfSlot.Online = true
 
 	slog.Info("gomoku room player reconnected",
-		"roomId", roomActor.State.RoomID,
+		"roomId", gomokuRoomActor.State.RoomID,
 		"playerId", selfSlot.PlayerID,
 		"newGameNodeId", selfSlot.GameNodeID,
 	)
 
 	if opponentSlot != nil && opponentSlot.Online {
-		roomManager.pushToSlot(opponentSlot, clientpb.MsgId_GOMOKU_PLAYER_STATUS_PUSH, &clientpb.GomokuPlayerStatusPush{
-			RoomId:   roomActor.State.RoomID,
+		gomokuRoomManager.pushToSlot(opponentSlot, clientpb.MsgId_GOMOKU_PLAYER_STATUS_PUSH, &clientpb.GomokuPlayerStatusPush{
+			RoomId:   gomokuRoomActor.State.RoomID,
 			PlayerId: selfSlot.PlayerID,
 			Online:   true,
 		})
 	}
 
-	snapshotPush := roomManager.buildRoomSnapshot(roomActor.State, true)
-	roomManager.pushToSlot(selfSlot, clientpb.MsgId_GOMOKU_ROOM_SNAPSHOT_PUSH, snapshotPush)
+	snapshotPush := gomokuRoomManager.buildRoomSnapshot(gomokuRoomActor.State, true)
+	gomokuRoomManager.pushToSlot(selfSlot, clientpb.MsgId_GOMOKU_ROOM_SNAPSHOT_PUSH, snapshotPush)
 
 	return &rpcpb.RoomPlayerReconnectAnswer{Code: clientpb.ErrorCode_ERROR_CODE_OK}, nil
 }
 
 // 功能：停服时关闭房间 Actor
-func (roomManager *GomokuRoomManager) HandleRoomShutdown(
-	roomActor *roomactor.GomokuRoomActor,
+func (gomokuRoomManager *GomokuRoomManager) HandleRoomShutdown(
+	gomokuRoomActor *roomactor.GomokuRoomActor,
 ) (*rpcpb.RoomShutdownAnswer, error) {
-	roomActor.Close()
+	gomokuRoomActor.Close()
 	return &rpcpb.RoomShutdownAnswer{}, nil
 }
 
-func (roomManager *GomokuRoomManager) finishGame(roomActor *roomactor.GomokuRoomActor) {
-	board := roomActor.State.Board
+func (gomokuRoomManager *GomokuRoomManager) finishGame(gomokuRoomActor *roomactor.GomokuRoomActor) {
+	board := gomokuRoomActor.State.Board
 	var winnerPlayerID int64
 	if board.WinnerColor == clientpb.GomokuColor_GOMOKU_COLOR_BLACK {
-		winnerPlayerID = roomActor.State.BlackPlayer.PlayerID
+		winnerPlayerID = gomokuRoomActor.State.BlackPlayer.PlayerID
 	} else if board.WinnerColor == clientpb.GomokuColor_GOMOKU_COLOR_WHITE {
-		winnerPlayerID = roomActor.State.WhitePlayer.PlayerID
+		winnerPlayerID = gomokuRoomActor.State.WhitePlayer.PlayerID
 	}
 
 	slog.Info("gomoku game finished",
-		"roomId", roomActor.State.RoomID,
+		"roomId", gomokuRoomActor.State.RoomID,
 		"reason", board.EndReason.String(),
 		"winnerColor", board.WinnerColor.String(),
 		"winnerPlayerId", winnerPlayerID,
 		"moveCount", board.MoveCount,
 	)
 
-	playerSlots := []*roomactor.RoomPlayerSlot{roomActor.State.BlackPlayer, roomActor.State.WhitePlayer}
+	playerSlots := []*roomactor.RoomPlayerSlot{gomokuRoomActor.State.BlackPlayer, gomokuRoomActor.State.WhitePlayer}
 	nowMillis := time.Now().UnixMilli()
-	roomID := roomActor.State.RoomID
+	roomID := gomokuRoomActor.State.RoomID
 
 	type playerSettleTask struct {
 		playerID   int64
@@ -283,7 +278,7 @@ func (roomManager *GomokuRoomManager) finishGame(roomActor *roomactor.GomokuRoom
 		if playerSlot == nil {
 			continue
 		}
-		scoreDelta, resultType := roomManager.computePlayerOutcome(playerSlot.Color, board.WinnerColor)
+		scoreDelta, resultType := gomokuRoomManager.computePlayerOutcome(playerSlot.Color, board.WinnerColor)
 		settleTasks = append(settleTasks, playerSettleTask{
 			playerID:   playerSlot.PlayerID,
 			gameNodeID: playerSlot.GameNodeID,
@@ -326,7 +321,7 @@ func (roomManager *GomokuRoomManager) finishGame(roomActor *roomactor.GomokuRoom
 				}
 			}
 			if !settledOnline {
-				if err := roomManager.offlineSettlePlayer(settleTask.playerID, settleTask.scoreDelta, settleTask.resultType, nowMillis); err != nil {
+				if err := gomokuRoomManager.offlineSettlePlayer(settleTask.playerID, settleTask.scoreDelta, settleTask.resultType, nowMillis); err != nil {
 					slog.Error("offline gomoku settle mongo update failed",
 						"playerId", settleTask.playerID,
 						"scoreDelta", settleTask.scoreDelta,
@@ -345,11 +340,11 @@ func (roomManager *GomokuRoomManager) finishGame(roomActor *roomactor.GomokuRoom
 	})
 
 	// 销毁本房间 Actor
-	roomActor.Close()
+	gomokuRoomActor.Close()
 }
 
 // 功能：离线玩家终局结算原子落库（使用 MongoDB 5.0 聚合管道更新保证积分最低为 0）
-func (roomManager *GomokuRoomManager) offlineSettlePlayer(
+func (gomokuRoomManager *GomokuRoomManager) offlineSettlePlayer(
 	playerID int64,
 	scoreDelta int32,
 	resultType int32,
@@ -382,7 +377,7 @@ func (roomManager *GomokuRoomManager) offlineSettlePlayer(
 	return err
 }
 
-func (roomManager *GomokuRoomManager) computePlayerOutcome(
+func (gomokuRoomManager *GomokuRoomManager) computePlayerOutcome(
 	myColor clientpb.GomokuColor,
 	winnerColor clientpb.GomokuColor,
 ) (scoreDelta int32, resultType int32) {
@@ -395,17 +390,17 @@ func (roomManager *GomokuRoomManager) computePlayerOutcome(
 	return -config.Global().ScoreLoseDelta, 2 // 负
 }
 
-func (roomManager *GomokuRoomManager) buildRoomSnapshot(roomState *roomactor.GomokuRoomActorState, isReconnect bool) *clientpb.GomokuRoomSnapshotPush {
+func (gomokuRoomManager *GomokuRoomManager) buildRoomSnapshot(gomokuRoomActorState *roomactor.GomokuRoomActorState, isReconnect bool) *clientpb.GomokuRoomSnapshotPush {
 	return &clientpb.GomokuRoomSnapshotPush{
-		RoomId:            roomState.RoomID,
+		RoomId:            gomokuRoomActorState.RoomID,
 		BoardSize:         model.BoardSize,
-		Cells:             roomState.Board.SnapshotCells(),
-		CurrentTurn:       roomState.Board.CurrentTurn,
-		MoveCount:         roomState.Board.MoveCount,
-		LastMove:          roomState.Board.LastMovePoint(),
-		BlackPlayer:       toRoomPlayerPB(roomState.BlackPlayer),
-		WhitePlayer:       toRoomPlayerPB(roomState.WhitePlayer),
-		PendingDrawFromId: roomState.Board.PendingDrawFromID,
+		Cells:             gomokuRoomActorState.Board.SnapshotCells(),
+		CurrentTurn:       gomokuRoomActorState.Board.CurrentTurn,
+		MoveCount:         gomokuRoomActorState.Board.MoveCount,
+		LastMove:          gomokuRoomActorState.Board.LastMovePoint(),
+		BlackPlayer:       toRoomPlayerPB(gomokuRoomActorState.BlackPlayer),
+		WhitePlayer:       toRoomPlayerPB(gomokuRoomActorState.WhitePlayer),
+		PendingDrawFromId: gomokuRoomActorState.Board.PendingDrawFromID,
 		IsReconnect:       isReconnect,
 	}
 }
@@ -421,7 +416,7 @@ func toRoomPlayerPB(playerSlot *roomactor.RoomPlayerSlot) *clientpb.GomokuRoomPl
 	}
 }
 
-func (roomManager *GomokuRoomManager) pushToSlot(playerSlot *roomactor.RoomPlayerSlot, msgID clientpb.MsgId, pushMessage proto.Message) {
+func (gomokuRoomManager *GomokuRoomManager) pushToSlot(playerSlot *roomactor.RoomPlayerSlot, msgID clientpb.MsgId, pushMessage proto.Message) {
 	if playerSlot == nil || !playerSlot.Online || playerSlot.GameNodeID <= 0 {
 		return
 	}

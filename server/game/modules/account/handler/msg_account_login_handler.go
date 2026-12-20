@@ -2,17 +2,16 @@ package handler
 
 import (
 	"simplegoactor/server/common/proto/clientpb"
-	"simplegoactor/server/common/singleton"
 	"simplegoactor/server/game/modules/account"
-	"simplegoactor/server/game/modules/network"
 	sessionactor "simplegoactor/server/game/modules/session/actor"
 )
 
-func init() {
-	network.RegisterClientRequest(clientpb.MsgId_ACCOUNT_LOGIN_REQ, handleAccountLoginReq)
+// MsgAccountLoginHandler 调试账号登录请求处理器
+type MsgAccountLoginHandler struct {
+	accountService *account.AccountService `inject:""`
 }
 
 // 功能：（Client -> SessionActor）处理调试账号登录请求，触发创建 AccountActor 占位
-func handleAccountLoginReq(sessionActor *sessionactor.SessionActor, request *clientpb.AccountLoginReq) {
-	singleton.Get[*account.AccountService]().HandleAccountLoginRequest(sessionActor, request)
+func (msgAccountLoginHandler *MsgAccountLoginHandler) Handle(sessionActor *sessionactor.SessionActor, accountLoginReq *clientpb.AccountLoginReq) {
+	msgAccountLoginHandler.accountService.HandleAccountLoginRequest(sessionActor, accountLoginReq)
 }

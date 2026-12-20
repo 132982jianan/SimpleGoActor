@@ -2,16 +2,26 @@ package rpc
 
 import (
 	"context"
+	"sync/atomic"
 
 	"google.golang.org/grpc"
 
 	"simplegoactor/server/common/etcd"
 	"simplegoactor/server/common/proto/rpcpb"
-	"simplegoactor/server/common/singleton"
 )
 
+var defaultClusterRef atomic.Pointer[Cluster]
+
+func setDefaultCluster(cluster *Cluster) {
+	defaultClusterRef.Store(cluster)
+}
+
 func defaultCluster() *Cluster {
-	return singleton.Get[*Cluster]()
+	cluster := defaultClusterRef.Load()
+	if cluster == nil {
+		panic("rpc cluster not initialized: ensure Cluster.Init() has run via di.Container")
+	}
+	return cluster
 }
 
 // ==================== 强类型节点快捷调用（零 ctx、零闭包、零业务耦合） ====================

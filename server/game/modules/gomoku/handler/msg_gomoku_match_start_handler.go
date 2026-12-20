@@ -2,17 +2,16 @@ package handler
 
 import (
 	"simplegoactor/server/common/proto/clientpb"
-	"simplegoactor/server/common/singleton"
 	"simplegoactor/server/game/modules/gomoku"
-	"simplegoactor/server/game/modules/network"
 	playeractor "simplegoactor/server/game/modules/player/actor"
 )
 
-func init() {
-	network.RegisterClientRequest(clientpb.MsgId_GOMOKU_MATCH_START_REQ, handleGomokuMatchStartReq)
+// MsgGomokuMatchStartHandler 五子棋开始匹配请求处理器
+type MsgGomokuMatchStartHandler struct {
+	gomokuService *gomoku.GomokuService `inject:""`
 }
 
 // 功能：（Client -> PlayerActor）处理五子棋开始匹配请求
-func handleGomokuMatchStartReq(playerActor *playeractor.PlayerActor, _ *clientpb.GomokuMatchStartReq) {
-	singleton.Get[*gomoku.GomokuService]().HandleMatchStart(playerActor)
+func (msgGomokuMatchStartHandler *MsgGomokuMatchStartHandler) Handle(playerActor *playeractor.PlayerActor, _ *clientpb.GomokuMatchStartReq) {
+	msgGomokuMatchStartHandler.gomokuService.HandleMatchStart(playerActor)
 }

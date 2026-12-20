@@ -13,6 +13,8 @@ import (
 	"google.golang.org/grpc"
 
 	"simplegoactor/server/common/actor"
+	"simplegoactor/server/common/config"
+	"simplegoactor/server/common/di"
 	"simplegoactor/server/common/etcd"
 )
 
@@ -32,22 +34,12 @@ type postLane struct {
 // - CallNode / CallAny：同步等待远端返回（自动附加默认超时）
 // - PostNode / PostAny：通过 64 分片无锁串行通道池按目标节点保序异步投递，绝不阻塞调用方 Actor，且停服时优雅排空在途投递。
 type Cluster struct {
-	subscriber     *NodeSubscriber
+	subscriber *NodeSubscriber `inject:""`
+
 	defaultTimeout time.Duration
 	lanes          [postLaneCount]*postLane
 	closing        atomic.Bool
 	workerGroup    sync.WaitGroup
-}
-
-// NewCluster 创建框架层跨进程通信门面
-func NewCluster(subscriber *NodeSubscriber, callTimeoutSec int) *Cluster {
-	if callTimeoutSec <= 0 {
-		callTimeoutSec = 10
-	}
-	return &Cluster{
-		subscriber:     subscriber,
-		defaultTimeout: time.Duration(callTimeoutSec) * time.Second,
-	}
 }
 
 // Name 返回服务名称
@@ -55,14 +47,25 @@ func (cluster *Cluster) Name() string {
 	return "Cluster"
 }
 
-// Init 初始化 64 分片异步投递通道池
+// Order 返回跨进程 RPC 门面启动优先级（在 NodeSubscriber 之后启动、在业务服务之后关闭）
+func (cluster *Cluster) Order() int {
+	return di.OrderCluster
+}
+
+// Init 读取超时配置、初始化 64 分片异步投递通道池并绑定全局快捷调用句柄
 func (cluster *Cluster) Init() error {
+	callTimeoutSec := int(config.Global().RpcCallTimeoutSec)
+	if callTimeoutSec <= 0 {
+		callTimeoutSec = 10
+	}
+	cluster.defaultTimeout = time.Duration(callTimeoutSec) * time.Second
 	for i := 0; i < postLaneCount; i++ {
 		cluster.lanes[i] = &postLane{
 			mailbox: actor.NewUnboundedMailbox[postTask](),
 			doneCh:  make(chan struct{}),
 		}
 	}
+	setDefaultCluster(cluster)
 	return nil
 }
 

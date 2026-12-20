@@ -69,25 +69,25 @@ func NewAESECBCodec(aesKey []byte) (*AESECBCodec, error) {
 }
 
 // Encrypt 使用 AES-128/ECB/PKCS5Padding 加密明文
-func (aesCodec *AESECBCodec) Encrypt(plaintext []byte) []byte {
-	blockSize := aesCodec.cipherBlock.BlockSize()
+func (aesECBCodec *AESECBCodec) Encrypt(plaintext []byte) []byte {
+	blockSize := aesECBCodec.cipherBlock.BlockSize()
 	paddedBytes := pkcs5Pad(plaintext, blockSize)
 	ciphertext := make([]byte, len(paddedBytes))
 	for offset := 0; offset < len(paddedBytes); offset += blockSize {
-		aesCodec.cipherBlock.Encrypt(ciphertext[offset:offset+blockSize], paddedBytes[offset:offset+blockSize])
+		aesECBCodec.cipherBlock.Encrypt(ciphertext[offset:offset+blockSize], paddedBytes[offset:offset+blockSize])
 	}
 	return ciphertext
 }
 
 // Decrypt 使用 AES-128/ECB/PKCS5Padding 解密密文
-func (aesCodec *AESECBCodec) Decrypt(ciphertext []byte) ([]byte, error) {
-	blockSize := aesCodec.cipherBlock.BlockSize()
+func (aesECBCodec *AESECBCodec) Decrypt(ciphertext []byte) ([]byte, error) {
+	blockSize := aesECBCodec.cipherBlock.BlockSize()
 	if len(ciphertext) == 0 || len(ciphertext)%blockSize != 0 {
 		return nil, ErrInvalidCiphertext
 	}
 	decryptedBytes := make([]byte, len(ciphertext))
 	for offset := 0; offset < len(ciphertext); offset += blockSize {
-		aesCodec.cipherBlock.Decrypt(decryptedBytes[offset:offset+blockSize], ciphertext[offset:offset+blockSize])
+		aesECBCodec.cipherBlock.Decrypt(decryptedBytes[offset:offset+blockSize], ciphertext[offset:offset+blockSize])
 	}
 	return pkcs5Unpad(decryptedBytes, blockSize)
 }

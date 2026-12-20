@@ -16,37 +16,26 @@ import (
 
 // GomokuMatchManager 负责在 GomokuMatchActor 邮箱内串行管理全局 FIFO 匹配队列与成局建房
 type GomokuMatchManager struct {
-	roomMgrService *gomokuroommgr.GomokuRoomMgrService
-	idService      *id.IDService
-}
-
-// NewGomokuMatchManager 创建五子棋匹配管理器
-func NewGomokuMatchManager(
-	roomMgrService *gomokuroommgr.GomokuRoomMgrService,
-	idService *id.IDService,
-) *GomokuMatchManager {
-	return &GomokuMatchManager{
-		roomMgrService: roomMgrService,
-		idService:      idService,
-	}
+	roomMgrService *gomokuroommgr.GomokuRoomMgrService `inject:""`
+	idService      *id.IDService                       `inject:""`
 }
 
 // 功能：在邮箱内处理玩家入队请求，满 2 人立即随机黑白并轮询选健康 Room 建房
-func (matchManager *GomokuMatchManager) HandleMatchStart(
-	matchActor *matchactor.GomokuMatchActor,
-	ask *rpcpb.CenterGomokuMatchStartAsk,
+func (gomokuMatchManager *GomokuMatchManager) HandleMatchStart(
+	gomokuMatchActor *matchactor.GomokuMatchActor,
+	centerGomokuMatchStartAsk *rpcpb.CenterGomokuMatchStartAsk,
 ) (*rpcpb.CenterGomokuMatchStartAnswer, error) {
-	matchActor.State.EnsureInitialized()
-	playerID := ask.GetPlayerId()
+	gomokuMatchActor.State.EnsureInitialized()
+	playerID := centerGomokuMatchStartAsk.GetPlayerId()
 	if playerID <= 0 {
 		return &rpcpb.CenterGomokuMatchStartAnswer{Code: clientpb.ErrorCode_ERROR_CODE_INVALID_PARAM}, nil
 	}
-	if _, alreadyQueued := matchActor.State.PlayerID2EntryMap[playerID]; alreadyQueued {
+	if _, alreadyQueued := gomokuMatchActor.State.PlayerID2EntryMap[playerID]; alreadyQueued {
 		return &rpcpb.CenterGomokuMatchStartAnswer{Code: clientpb.ErrorCode_GOMOKU_ALREADY_MATCHING}, nil
 	}
 
 	// 防重校验：确认玩家当前没有未结束对局
-	routeAnswer, err := matchManager.roomMgrService.RequestQueryRoute(&rpcpb.CenterGomokuQueryRouteAsk{
+	routeAnswer, err := gomokuMatchManager.roomMgrService.RequestQueryRoute(&rpcpb.CenterGomokuQueryRouteAsk{
 		PlayerId: playerID,
 	})
 	if err != nil {
@@ -59,35 +48,35 @@ func (matchManager *GomokuMatchManager) HandleMatchStart(
 
 	matchEntry := &model.MatchEntry{
 		PlayerID:   playerID,
-		GameNodeID: ask.GetGameNodeId(),
-		Brief:      ask.GetBrief(),
+		GameNodeID: centerGomokuMatchStartAsk.GetGameNodeId(),
+		Brief:      centerGomokuMatchStartAsk.GetBrief(),
 	}
-	matchActor.State.Queue = append(matchActor.State.Queue, matchEntry)
-	matchActor.State.PlayerID2EntryMap[playerID] = matchEntry
+	gomokuMatchActor.State.Queue = append(gomokuMatchActor.State.Queue, matchEntry)
+	gomokuMatchActor.State.PlayerID2EntryMap[playerID] = matchEntry
 
 	slog.Info("player joined gomoku match queue",
 		"playerId", playerID,
-		"gameNodeId", ask.GetGameNodeId(),
-		"queueLen", len(matchActor.State.Queue),
+		"gameNodeId", centerGomokuMatchStartAsk.GetGameNodeId(),
+		"queueLen", len(gomokuMatchActor.State.Queue),
 	)
 
 	// 凑满 2 人立即成局
-	if len(matchActor.State.Queue) >= 2 {
-		firstEntry := matchActor.State.Queue[0]
-		secondEntry := matchActor.State.Queue[1]
-		matchActor.State.Queue = matchActor.State.Queue[2:]
-		delete(matchActor.State.PlayerID2EntryMap, firstEntry.PlayerID)
-		delete(matchActor.State.PlayerID2EntryMap, secondEntry.PlayerID)
+	if len(gomokuMatchActor.State.Queue) >= 2 {
+		firstEntry := gomokuMatchActor.State.Queue[0]
+		secondEntry := gomokuMatchActor.State.Queue[1]
+		gomokuMatchActor.State.Queue = gomokuMatchActor.State.Queue[2:]
+		delete(gomokuMatchActor.State.PlayerID2EntryMap, firstEntry.PlayerID)
+		delete(gomokuMatchActor.State.PlayerID2EntryMap, secondEntry.PlayerID)
 
-		if err := matchManager.createMatchedRoom(firstEntry, secondEntry); err != nil {
+		if err := gomokuMatchManager.createMatchedRoom(firstEntry, secondEntry); err != nil {
 			slog.Error("create matched gomoku room failed",
 				"firstPlayerId", firstEntry.PlayerID,
 				"secondPlayerId", secondEntry.PlayerID,
 				"error", err,
 			)
 			// 将先排队的玩家放回队首，当前触发者返回错误由 Game 原地退豆
-			matchActor.State.Queue = append([]*model.MatchEntry{firstEntry}, matchActor.State.Queue...)
-			matchActor.State.PlayerID2EntryMap[firstEntry.PlayerID] = firstEntry
+			gomokuMatchActor.State.Queue = append([]*model.MatchEntry{firstEntry}, gomokuMatchActor.State.Queue...)
+			gomokuMatchActor.State.PlayerID2EntryMap[firstEntry.PlayerID] = firstEntry
 			return &rpcpb.CenterGomokuMatchStartAnswer{Code: clientpb.ErrorCode_ERROR_CODE_SERVICE_UNAVAILABLE}, nil
 		}
 	}
@@ -96,31 +85,31 @@ func (matchManager *GomokuMatchManager) HandleMatchStart(
 }
 
 // 功能：在邮箱内将玩家从匹配队列移除（仅移出成功返回 removed=true，供 Game 决定是否退豆）
-func (matchManager *GomokuMatchManager) HandleMatchCancel(
-	matchActor *matchactor.GomokuMatchActor,
-	ask *rpcpb.CenterGomokuMatchCancelAsk,
+func (gomokuMatchManager *GomokuMatchManager) HandleMatchCancel(
+	gomokuMatchActor *matchactor.GomokuMatchActor,
+	centerGomokuMatchCancelAsk *rpcpb.CenterGomokuMatchCancelAsk,
 ) (*rpcpb.CenterGomokuMatchCancelAnswer, error) {
-	matchActor.State.EnsureInitialized()
-	playerID := ask.GetPlayerId()
-	if _, exists := matchActor.State.PlayerID2EntryMap[playerID]; !exists {
+	gomokuMatchActor.State.EnsureInitialized()
+	playerID := centerGomokuMatchCancelAsk.GetPlayerId()
+	if _, exists := gomokuMatchActor.State.PlayerID2EntryMap[playerID]; !exists {
 		return &rpcpb.CenterGomokuMatchCancelAnswer{
 			Code:    clientpb.ErrorCode_GOMOKU_NOT_MATCHING,
 			Removed: false,
 		}, nil
 	}
 
-	delete(matchActor.State.PlayerID2EntryMap, playerID)
-	remainingQueue := matchActor.State.Queue[:0]
-	for _, entry := range matchActor.State.Queue {
+	delete(gomokuMatchActor.State.PlayerID2EntryMap, playerID)
+	remainingQueue := gomokuMatchActor.State.Queue[:0]
+	for _, entry := range gomokuMatchActor.State.Queue {
 		if entry.PlayerID != playerID {
 			remainingQueue = append(remainingQueue, entry)
 		}
 	}
-	matchActor.State.Queue = remainingQueue
+	gomokuMatchActor.State.Queue = remainingQueue
 
 	slog.Info("player cancelled gomoku match",
 		"playerId", playerID,
-		"queueLen", len(matchActor.State.Queue),
+		"queueLen", len(gomokuMatchActor.State.Queue),
 	)
 	return &rpcpb.CenterGomokuMatchCancelAnswer{
 		Code:    clientpb.ErrorCode_ERROR_CODE_OK,
@@ -129,14 +118,14 @@ func (matchManager *GomokuMatchManager) HandleMatchCancel(
 }
 
 // 功能：停服时关闭匹配队列单例 Actor
-func (matchManager *GomokuMatchManager) HandleMatchShutdown(
-	matchActor *matchactor.GomokuMatchActor,
+func (gomokuMatchManager *GomokuMatchManager) HandleMatchShutdown(
+	gomokuMatchActor *matchactor.GomokuMatchActor,
 ) (*rpcpb.CenterActorShutdownAnswer, error) {
-	matchActor.Close()
+	gomokuMatchActor.Close()
 	return &rpcpb.CenterActorShutdownAnswer{}, nil
 }
 
-func (matchManager *GomokuMatchManager) createMatchedRoom(
+func (gomokuMatchManager *GomokuMatchManager) createMatchedRoom(
 	firstEntry *model.MatchEntry,
 	secondEntry *model.MatchEntry,
 ) error {
@@ -151,7 +140,7 @@ func (matchManager *GomokuMatchManager) createMatchedRoom(
 	if err != nil {
 		return err
 	}
-	roomID, err := matchManager.idService.NextRoomID()
+	roomID, err := gomokuMatchManager.idService.NextRoomID()
 	if err != nil {
 		return err
 	}
@@ -173,7 +162,7 @@ func (matchManager *GomokuMatchManager) createMatchedRoom(
 	}
 
 	// 登记双向房间路由，支撑断线重连
-	_, err = matchManager.roomMgrService.RequestRegisterRoute(&rpcpb.RoomMgrRegisterRouteAsk{
+	_, err = gomokuMatchManager.roomMgrService.RequestRegisterRoute(&rpcpb.RoomMgrRegisterRouteAsk{
 		RoomId:        roomID,
 		RoomNodeId:    roomNode.NodeID,
 		BlackPlayerId: blackPlayer.PlayerID,

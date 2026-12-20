@@ -180,6 +180,7 @@ services:
       NODE_PUBLIC_IP: ${NODE_PUBLIC_IP:-127.0.0.1}
       RPC_CONFIG_PORT_OFFSET: ${RPC_CONFIG_PORT_OFFSET:-10000}
       ETCD_ENDPOINTS: etcd:2379
+      MONGO_URI: mongodb://mongodb:37017
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_FORMAT: ${LOG_FORMAT:-text}
     ports:
@@ -187,6 +188,8 @@ services:
       - "${PORTAL_RPC_HOST_PORT:-31000}:21000"
     depends_on:
       etcd:
+        condition: service_healthy
+      mongodb:
         condition: service_healthy
 
 networks:

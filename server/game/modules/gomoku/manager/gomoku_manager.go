@@ -16,19 +16,8 @@ import (
 
 // GomokuManager 负责在 PlayerActor 邮箱内串行处理五子棋无锁扣退豆、匹配接入、对局转发与终局结算
 type GomokuManager struct {
-	selfGameNodeID int32
-	sessionService *session.SessionService
-}
-
-// NewGomokuManager 创建 Game 侧五子棋领域管理器
-func NewGomokuManager(
-	selfGameNodeID int32,
-	sessionService *session.SessionService,
-) *GomokuManager {
-	return &GomokuManager{
-		selfGameNodeID: selfGameNodeID,
-		sessionService: sessionService,
-	}
+	appConfig      *config.AppConfig       `inject:""`
+	sessionService *session.SessionService `inject:""`
 }
 
 // 功能：在 PlayerActor 邮箱内串行校验余额与状态，预扣 50 豆并调用 Center 入队（失败立即回滚）
@@ -65,7 +54,7 @@ func (gomokuManager *GomokuManager) HandleMatchStart(playerActor *playeractor.Pl
 
 	matchAnswer, err := rpc.CallCenter(rpcpb.CenterRpcServiceClient.GomokuMatchStart, &rpcpb.CenterGomokuMatchStartAsk{
 		PlayerId:   playerModel.PlayerID,
-		GameNodeId: gomokuManager.selfGameNodeID,
+		GameNodeId: gomokuManager.appConfig.Node.ID,
 		Brief:      playerModel.ToBrief(),
 	})
 	if err != nil || matchAnswer.GetCode() != clientpb.ErrorCode_ERROR_CODE_OK {
@@ -150,15 +139,15 @@ func (gomokuManager *GomokuManager) HandleMatchCancel(playerActor *playeractor.P
 // 功能：接收 Center 匹配成功通知，绑定本地房间路由并向客户端推送 GomokuMatchSuccessPush
 func (gomokuManager *GomokuManager) HandlePlayerMatchSuccess(
 	playerActor *playeractor.PlayerActor,
-	ask *rpcpb.PlayerGomokuMatchSuccessAsk,
+	playerGomokuMatchSuccessAsk *rpcpb.PlayerGomokuMatchSuccessAsk,
 ) (*rpcpb.PlayerGomokuMatchSuccessAnswer, error) {
 	playerActor.State.Matching = false
-	playerActor.State.RoomID = ask.GetRoomId()
-	playerActor.State.RoomNodeID = ask.GetRoomNodeId()
+	playerActor.State.RoomID = playerGomokuMatchSuccessAsk.GetRoomId()
+	playerActor.State.RoomNodeID = playerGomokuMatchSuccessAsk.GetRoomNodeId()
 
 	gomokuManager.sendMsg(playerActor.State.SessionID, clientpb.MsgId_GOMOKU_MATCH_SUCCESS_PUSH, &clientpb.GomokuMatchSuccessPush{
-		RoomId:  ask.GetRoomId(),
-		MyColor: ask.GetMyColor(),
+		RoomId:  playerGomokuMatchSuccessAsk.GetRoomId(),
+		MyColor: playerGomokuMatchSuccessAsk.GetMyColor(),
 	})
 	gomokuManager.pushPlayerInfo(playerActor.State)
 	return &rpcpb.PlayerGomokuMatchSuccessAnswer{Accepted: true}, nil
@@ -167,9 +156,9 @@ func (gomokuManager *GomokuManager) HandlePlayerMatchSuccess(
 // 功能：转发玩家落子请求至对应 Room 节点
 func (gomokuManager *GomokuManager) HandleMove(
 	playerActor *playeractor.PlayerActor,
-	request *clientpb.GomokuMoveReq,
+	gomokuMoveReq *clientpb.GomokuMoveReq,
 ) {
-	if playerActor.State.RoomID <= 0 || playerActor.State.RoomID != request.GetRoomId() || playerActor.State.RoomNodeID <= 0 {
+	if playerActor.State.RoomID <= 0 || playerActor.State.RoomID != gomokuMoveReq.GetRoomId() || playerActor.State.RoomNodeID <= 0 {
 		gomokuManager.sendMsg(playerActor.State.SessionID, clientpb.MsgId_GOMOKU_MOVE_RESP, &clientpb.GomokuMoveResp{
 			Code: clientpb.ErrorCode_GOMOKU_NOT_IN_ROOM,
 		})
@@ -179,8 +168,8 @@ func (gomokuManager *GomokuManager) HandleMove(
 	moveAnswer, err := rpc.CallGomokuRoom(playerActor.State.RoomNodeID, rpcpb.GomokuRoomRpcServiceClient.PlayerMove, &rpcpb.RoomPlayerMoveAsk{
 		RoomId:   playerActor.State.RoomID,
 		PlayerId: playerActor.State.Player.PlayerID,
-		Row:      request.GetRow(),
-		Col:      request.GetCol(),
+		Row:      gomokuMoveReq.GetRow(),
+		Col:      gomokuMoveReq.GetCol(),
 	})
 	errorCode := gomokuManager.resolveRoomCallCode(playerActor.State, err, func() clientpb.ErrorCode { return moveAnswer.GetCode() })
 	gomokuManager.sendMsg(playerActor.State.SessionID, clientpb.MsgId_GOMOKU_MOVE_RESP, &clientpb.GomokuMoveResp{
@@ -191,9 +180,9 @@ func (gomokuManager *GomokuManager) HandleMove(
 // 功能：转发玩家主动认输请求至对应 Room 节点
 func (gomokuManager *GomokuManager) HandleResign(
 	playerActor *playeractor.PlayerActor,
-	request *clientpb.GomokuResignReq,
+	gomokuResignReq *clientpb.GomokuResignReq,
 ) {
-	if playerActor.State.RoomID <= 0 || playerActor.State.RoomID != request.GetRoomId() || playerActor.State.RoomNodeID <= 0 {
+	if playerActor.State.RoomID <= 0 || playerActor.State.RoomID != gomokuResignReq.GetRoomId() || playerActor.State.RoomNodeID <= 0 {
 		gomokuManager.sendMsg(playerActor.State.SessionID, clientpb.MsgId_GOMOKU_RESIGN_RESP, &clientpb.GomokuResignResp{
 			Code: clientpb.ErrorCode_GOMOKU_NOT_IN_ROOM,
 		})
@@ -213,9 +202,9 @@ func (gomokuManager *GomokuManager) HandleResign(
 // 功能：转发玩家发起求和请求至对应 Room 节点
 func (gomokuManager *GomokuManager) HandleDrawOffer(
 	playerActor *playeractor.PlayerActor,
-	request *clientpb.GomokuDrawOfferReq,
+	gomokuDrawOfferReq *clientpb.GomokuDrawOfferReq,
 ) {
-	if playerActor.State.RoomID <= 0 || playerActor.State.RoomID != request.GetRoomId() || playerActor.State.RoomNodeID <= 0 {
+	if playerActor.State.RoomID <= 0 || playerActor.State.RoomID != gomokuDrawOfferReq.GetRoomId() || playerActor.State.RoomNodeID <= 0 {
 		gomokuManager.sendMsg(playerActor.State.SessionID, clientpb.MsgId_GOMOKU_DRAW_OFFER_RESP, &clientpb.GomokuDrawOfferResp{
 			Code: clientpb.ErrorCode_GOMOKU_NOT_IN_ROOM,
 		})
@@ -235,9 +224,9 @@ func (gomokuManager *GomokuManager) HandleDrawOffer(
 // 功能：转发玩家回应求和请求至对应 Room 节点
 func (gomokuManager *GomokuManager) HandleDrawRespond(
 	playerActor *playeractor.PlayerActor,
-	request *clientpb.GomokuDrawRespondReq,
+	gomokuDrawRespondReq *clientpb.GomokuDrawRespondReq,
 ) {
-	if playerActor.State.RoomID <= 0 || playerActor.State.RoomID != request.GetRoomId() || playerActor.State.RoomNodeID <= 0 {
+	if playerActor.State.RoomID <= 0 || playerActor.State.RoomID != gomokuDrawRespondReq.GetRoomId() || playerActor.State.RoomNodeID <= 0 {
 		gomokuManager.sendMsg(playerActor.State.SessionID, clientpb.MsgId_GOMOKU_DRAW_RESPOND_RESP, &clientpb.GomokuDrawRespondResp{
 			Code: clientpb.ErrorCode_GOMOKU_NOT_IN_ROOM,
 		})
@@ -247,7 +236,7 @@ func (gomokuManager *GomokuManager) HandleDrawRespond(
 	drawRespondAnswer, err := rpc.CallGomokuRoom(playerActor.State.RoomNodeID, rpcpb.GomokuRoomRpcServiceClient.PlayerDrawRespond, &rpcpb.RoomPlayerDrawRespondAsk{
 		RoomId:   playerActor.State.RoomID,
 		PlayerId: playerActor.State.Player.PlayerID,
-		Accept:   request.GetAccept(),
+		Accept:   gomokuDrawRespondReq.GetAccept(),
 	})
 	errorCode := gomokuManager.resolveRoomCallCode(playerActor.State, err, func() clientpb.ErrorCode { return drawRespondAnswer.GetCode() })
 	gomokuManager.sendMsg(playerActor.State.SessionID, clientpb.MsgId_GOMOKU_DRAW_RESPOND_RESP, &clientpb.GomokuDrawRespondResp{
@@ -258,21 +247,21 @@ func (gomokuManager *GomokuManager) HandleDrawRespond(
 // 功能：在 PlayerActor 邮箱内串行执行终局战绩与积分结算，并推送 GomokuGameOverPush + PlayerInfoPush
 func (gomokuManager *GomokuManager) HandlePlayerGomokuSettle(
 	playerActor *playeractor.PlayerActor,
-	ask *rpcpb.PlayerGomokuSettleAsk,
+	playerGomokuSettleAsk *rpcpb.PlayerGomokuSettleAsk,
 ) (*rpcpb.PlayerGomokuSettleAnswer, error) {
 	playerModel := playerActor.State.Player
-	if playerActor.State.RoomID == ask.GetRoomId() {
+	if playerActor.State.RoomID == playerGomokuSettleAsk.GetRoomId() {
 		playerActor.State.RoomID = 0
 		playerActor.State.RoomNodeID = 0
 	}
 	playerActor.State.Matching = false
 
-	newScore := playerModel.Score + ask.GetScoreDelta()
+	newScore := playerModel.Score + playerGomokuSettleAsk.GetScoreDelta()
 	if newScore < 0 {
 		newScore = 0
 	}
 	playerModel.Score = newScore
-	switch ask.GetResultType() {
+	switch playerGomokuSettleAsk.GetResultType() {
 	case 1:
 		playerModel.WinCount++
 	case 2:
@@ -284,12 +273,12 @@ func (gomokuManager *GomokuManager) HandlePlayerGomokuSettle(
 	playerActor.State.Dirty = true
 
 	gomokuManager.sendMsg(playerActor.State.SessionID, clientpb.MsgId_GOMOKU_GAME_OVER_PUSH, &clientpb.GomokuGameOverPush{
-		RoomId:         ask.GetRoomId(),
-		Reason:         ask.GetReason(),
-		WinnerColor:    ask.GetWinnerColor(),
-		WinnerPlayerId: ask.GetWinnerPlayerId(),
-		WinningLine:    ask.GetWinningLine(),
-		MyScoreDelta:   ask.GetScoreDelta(),
+		RoomId:         playerGomokuSettleAsk.GetRoomId(),
+		Reason:         playerGomokuSettleAsk.GetReason(),
+		WinnerColor:    playerGomokuSettleAsk.GetWinnerColor(),
+		WinnerPlayerId: playerGomokuSettleAsk.GetWinnerPlayerId(),
+		WinningLine:    playerGomokuSettleAsk.GetWinningLine(),
+		MyScoreDelta:   playerGomokuSettleAsk.GetScoreDelta(),
 		MyNewScore:     playerModel.Score,
 		MyBeans:        playerModel.Beans,
 	})
@@ -297,8 +286,8 @@ func (gomokuManager *GomokuManager) HandlePlayerGomokuSettle(
 
 	slog.Info("player settled gomoku game online",
 		"playerId", playerModel.PlayerID,
-		"roomId", ask.GetRoomId(),
-		"scoreDelta", ask.GetScoreDelta(),
+		"roomId", playerGomokuSettleAsk.GetRoomId(),
+		"scoreDelta", playerGomokuSettleAsk.GetScoreDelta(),
 		"newScore", playerModel.Score,
 	)
 	return &rpcpb.PlayerGomokuSettleAnswer{Settled: true}, nil

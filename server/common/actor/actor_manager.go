@@ -4,19 +4,38 @@ import (
 	"fmt"
 	"reflect"
 	"sync"
+	"sync/atomic"
 
 	"google.golang.org/protobuf/proto"
+
+	"simplegoactor/server/common/di"
 )
 
+var defaultActorManagerRef atomic.Pointer[ActorManager]
+
+// SetDefaultActorManager 绑定当前进程默认全局 ActorManager（由 DI 容器启动期自动调用）
+func SetDefaultActorManager(actorManager *ActorManager) {
+	defaultActorManagerRef.Store(actorManager)
+}
+
+func defaultActorManager() *ActorManager {
+	actorManager := defaultActorManagerRef.Load()
+	if actorManager == nil {
+		panic("default actor manager not initialized: ensure ActorManager is registered in di.Container")
+	}
+	return actorManager
+}
+
 // ActorManager 节点级全局 Actor 管理入口
-// 负责管理各类 ActorGroup 与消息路由，对外提供 CallProto / PostProto / BroadcastProto / FinalizeProto。
+// 负责管理各类 ActorGroup 与消息路由；作为 DI 单例在 PostInject 阶段自动绑定为包级默认实例，
+// 业务层可直接调用 actor.CallProto / actor.PostProto / actor.BroadcastProto / actor.FinalizeProto / actor.Serve。
 type ActorManager struct {
 	mu                 sync.RWMutex
 	idType2GroupMap    map[reflect.Type]actorGroupRuntime
 	handlerKey2DescMap map[handlerKey]*handlerDescriptor
 }
 
-// NewActorManager 创建节点级 ActorManager
+// NewActorManager 创建独立的 ActorManager（主要用于单元测试隔离）
 func NewActorManager() *ActorManager {
 	return &ActorManager{
 		idType2GroupMap:    make(map[reflect.Type]actorGroupRuntime),
@@ -24,9 +43,18 @@ func NewActorManager() *ActorManager {
 	}
 }
 
+// PostInject 在 DI 容器注入完成后自动将本实例设为节点默认 ActorManager
+func (actorManager *ActorManager) PostInject(_ *di.Container) error {
+	SetDefaultActorManager(actorManager)
+	return nil
+}
+
 func (actorManager *ActorManager) ensureGroup(idType reflect.Type, factory func() actorGroupRuntime) {
 	actorManager.mu.Lock()
 	defer actorManager.mu.Unlock()
+	if actorManager.idType2GroupMap == nil {
+		actorManager.idType2GroupMap = make(map[reflect.Type]actorGroupRuntime)
+	}
 	if _, exists := actorManager.idType2GroupMap[idType]; !exists {
 		actorManager.idType2GroupMap[idType] = factory()
 	}
@@ -35,6 +63,9 @@ func (actorManager *ActorManager) ensureGroup(idType reflect.Type, factory func(
 func (actorManager *ActorManager) registerDescriptor(key handlerKey, descriptor *handlerDescriptor) {
 	actorManager.mu.Lock()
 	defer actorManager.mu.Unlock()
+	if actorManager.handlerKey2DescMap == nil {
+		actorManager.handlerKey2DescMap = make(map[handlerKey]*handlerDescriptor)
+	}
 	if _, exists := actorManager.handlerKey2DescMap[key]; exists {
 		panic(fmt.Sprintf("duplicate actor handler registration: actorID=%v ask=%v", key.actorIDType, key.askType))
 	}
@@ -58,8 +89,17 @@ func (actorManager *ActorManager) resolve(idType reflect.Type, ask proto.Message
 	return actorGroup, descriptor, nil
 }
 
-// CallProto 同步向目标 Actor 投递 Ask 消息并等待强类型 Answer 返回
+// CallProto 向默认 ActorManager 中的目标 Actor 同步投递 Ask 消息并等待强类型 Answer 返回
 func CallProto[Answer proto.Message](
+	actorID ActorKey,
+	ask proto.Message,
+	initialState ...any,
+) (Answer, error) {
+	return CallProtoWith[Answer](defaultActorManager(), actorID, ask, initialState...)
+}
+
+// CallProtoWith 向指定 ActorManager 中的目标 Actor 同步投递 Ask 消息（供单元测试多实例隔离使用）
+func CallProtoWith[Answer proto.Message](
 	actorManager *ActorManager,
 	actorID ActorKey,
 	ask proto.Message,
@@ -97,7 +137,12 @@ func CallProto[Answer proto.Message](
 	return typedAnswer, nil
 }
 
-// PostProto 异步非阻塞向目标 Actor 投递 Ask 消息
+// PostProto 向默认 ActorManager 中的目标 Actor 异步非阻塞投递 Ask 消息
+func PostProto(actorID ActorKey, ask proto.Message, initialState ...any) error {
+	return defaultActorManager().PostProto(actorID, ask, initialState...)
+}
+
+// PostProto 向当前 ActorManager 中的目标 Actor 异步非阻塞投递 Ask 消息
 func (actorManager *ActorManager) PostProto(actorID ActorKey, ask proto.Message, initialState ...any) error {
 	if actorID == nil {
 		return fmt.Errorf("actor id is nil")
@@ -118,8 +163,13 @@ func (actorManager *ActorManager) PostProto(actorID ActorKey, ask proto.Message,
 	return actorGroup.dispatchPost(actorID, ask, descriptor, initState)
 }
 
-// BroadcastProto 向指定 ActorID 类型的全部存活 Actor 异步广播 Ask 消息
-func BroadcastProto[ID ActorID](actorManager *ActorManager, ask proto.Message) error {
+// BroadcastProto 向默认 ActorManager 中指定 ActorID 类型的全部存活 Actor 异步广播 Ask 消息
+func BroadcastProto[ID ActorID](ask proto.Message) error {
+	return BroadcastProtoWith[ID](defaultActorManager(), ask)
+}
+
+// BroadcastProtoWith 向指定 ActorManager 中指定 ActorID 类型的全部存活 Actor 异步广播 Ask 消息
+func BroadcastProtoWith[ID ActorID](actorManager *ActorManager, ask proto.Message) error {
 	if actorManager == nil {
 		return fmt.Errorf("actor manager is nil")
 	}
@@ -132,8 +182,13 @@ func BroadcastProto[ID ActorID](actorManager *ActorManager, ask proto.Message) e
 	return nil
 }
 
-// FinalizeProto 优雅停服指定类型 ActorGroup：先拒绝新建，广播停服消息，等待全部实例退出
-func FinalizeProto[ID ActorID](actorManager *ActorManager, shutdownAsk proto.Message) error {
+// FinalizeProto 优雅停服默认 ActorManager 中指定类型的 ActorGroup：先拒绝新建，广播停服消息，等待全部实例退出
+func FinalizeProto[ID ActorID](shutdownAsk proto.Message) error {
+	return FinalizeProtoWith[ID](defaultActorManager(), shutdownAsk)
+}
+
+// FinalizeProtoWith 优雅停服指定 ActorManager 中指定类型的 ActorGroup
+func FinalizeProtoWith[ID ActorID](actorManager *ActorManager, shutdownAsk proto.Message) error {
 	if actorManager == nil {
 		return fmt.Errorf("actor manager is nil")
 	}
@@ -156,8 +211,13 @@ func FinalizeProto[ID ActorID](actorManager *ActorManager, shutdownAsk proto.Mes
 	return actorGroup.finalize(shutdownAsk, descriptor)
 }
 
-// ActiveCount 返回指定 ActorID 类型的当前存活实例数量
-func ActiveCount[ID ActorID](actorManager *ActorManager) int {
+// ActiveCount 返回默认 ActorManager 中指定 ActorID 类型的当前存活实例数量
+func ActiveCount[ID ActorID]() int {
+	return ActiveCountWith[ID](defaultActorManager())
+}
+
+// ActiveCountWith 返回指定 ActorManager 中指定 ActorID 类型的当前存活实例数量
+func ActiveCountWith[ID ActorID](actorManager *ActorManager) int {
 	if actorManager == nil {
 		return 0
 	}

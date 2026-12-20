@@ -5,17 +5,17 @@ import (
 	"sync/atomic"
 )
 
-type mailboxNode[T any] struct {
-	next  atomic.Pointer[mailboxNode[T]]
+type unboundedMailboxNode[T any] struct {
+	next  atomic.Pointer[unboundedMailboxNode[T]]
 	value T
 }
 
 // UnboundedMailbox 基于 Dmitry Vyukov MPSC 无锁链表实现的无界邮箱
 // 多生产者并发 Push 无锁且永不阻塞，单消费者串行 Pop 搭配 1 缓冲 notifyCh 唤醒。
 type UnboundedMailbox[T any] struct {
-	head       atomic.Pointer[mailboxNode[T]]
-	tail       *mailboxNode[T]
-	stub       mailboxNode[T]
+	head       atomic.Pointer[unboundedMailboxNode[T]]
+	tail       *unboundedMailboxNode[T]
+	stub       unboundedMailboxNode[T]
 	notifyCh   chan struct{}
 	closed     atomic.Bool
 	activePush atomic.Int64
@@ -23,43 +23,43 @@ type UnboundedMailbox[T any] struct {
 
 // NewUnboundedMailbox 创建一个新的无锁无界邮箱
 func NewUnboundedMailbox[T any]() *UnboundedMailbox[T] {
-	mailbox := &UnboundedMailbox[T]{
+	unboundedMailbox := &UnboundedMailbox[T]{
 		notifyCh: make(chan struct{}, 1),
 	}
-	mailbox.head.Store(&mailbox.stub)
-	mailbox.tail = &mailbox.stub
-	return mailbox
+	unboundedMailbox.head.Store(&unboundedMailbox.stub)
+	unboundedMailbox.tail = &unboundedMailbox.stub
+	return unboundedMailbox
 }
 
 // Push 无锁入队，若邮箱已关闭则返回 false
-func (mailbox *UnboundedMailbox[T]) Push(value T) bool {
-	if mailbox.closed.Load() {
+func (unboundedMailbox *UnboundedMailbox[T]) Push(value T) bool {
+	if unboundedMailbox.closed.Load() {
 		return false
 	}
-	mailbox.activePush.Add(1)
-	if mailbox.closed.Load() {
-		mailbox.activePush.Add(-1)
+	unboundedMailbox.activePush.Add(1)
+	if unboundedMailbox.closed.Load() {
+		unboundedMailbox.activePush.Add(-1)
 		return false
 	}
 
-	newNode := &mailboxNode[T]{value: value}
-	prevNode := mailbox.head.Swap(newNode)
+	newNode := &unboundedMailboxNode[T]{value: value}
+	prevNode := unboundedMailbox.head.Swap(newNode)
 	prevNode.next.Store(newNode)
 
-	mailbox.signal()
-	mailbox.activePush.Add(-1)
+	unboundedMailbox.signal()
+	unboundedMailbox.activePush.Add(-1)
 	return true
 }
 
 // Pop 由单消费者调用，取出队首元素；若当前为空返回 (zero, false)
-func (mailbox *UnboundedMailbox[T]) Pop() (T, bool) {
+func (unboundedMailbox *UnboundedMailbox[T]) Pop() (T, bool) {
 	var zero T
-	tailNode := mailbox.tail
+	tailNode := unboundedMailbox.tail
 	nextNode := tailNode.next.Load()
 
-	if tailNode == &mailbox.stub {
+	if tailNode == &unboundedMailbox.stub {
 		if nextNode == nil {
-			if mailbox.head.Load() == tailNode {
+			if unboundedMailbox.head.Load() == tailNode {
 				return zero, false
 			}
 			// 生产者已完成 Swap 但尚未完成 prevNode.next.Store，极短让出等待链接建立
@@ -68,67 +68,67 @@ func (mailbox *UnboundedMailbox[T]) Pop() (T, bool) {
 				nextNode = tailNode.next.Load()
 			}
 		}
-		mailbox.tail = nextNode
+		unboundedMailbox.tail = nextNode
 		tailNode = nextNode
 		nextNode = tailNode.next.Load()
 	}
 
 	if nextNode != nil {
-		mailbox.tail = nextNode
+		unboundedMailbox.tail = nextNode
 		value := tailNode.value
 		tailNode.value = zero
 		return value, true
 	}
 
-	headNode := mailbox.head.Load()
+	headNode := unboundedMailbox.head.Load()
 	if tailNode != headNode {
 		for nextNode == nil {
 			runtime.Gosched()
 			nextNode = tailNode.next.Load()
 		}
-		mailbox.tail = nextNode
+		unboundedMailbox.tail = nextNode
 		value := tailNode.value
 		tailNode.value = zero
 		return value, true
 	}
 
 	// 将 stub 重新推入队尾，释放当前最后一个数据节点
-	mailbox.stub.next.Store(nil)
-	prevNode := mailbox.head.Swap(&mailbox.stub)
-	prevNode.next.Store(&mailbox.stub)
+	unboundedMailbox.stub.next.Store(nil)
+	prevNode := unboundedMailbox.head.Swap(&unboundedMailbox.stub)
+	prevNode.next.Store(&unboundedMailbox.stub)
 
 	nextNode = tailNode.next.Load()
 	for nextNode == nil {
 		runtime.Gosched()
 		nextNode = tailNode.next.Load()
 	}
-	mailbox.tail = nextNode
+	unboundedMailbox.tail = nextNode
 	value := tailNode.value
 	tailNode.value = zero
 	return value, true
 }
 
 // Notify 返回唤醒信号通道，供单消费者 select 等待
-func (mailbox *UnboundedMailbox[T]) Notify() <-chan struct{} {
-	return mailbox.notifyCh
+func (unboundedMailbox *UnboundedMailbox[T]) Notify() <-chan struct{} {
+	return unboundedMailbox.notifyCh
 }
 
 // Close 标记邮箱关闭，拒绝后续新的 Push
-func (mailbox *UnboundedMailbox[T]) Close() {
-	if mailbox.closed.CompareAndSwap(false, true) {
-		mailbox.signal()
+func (unboundedMailbox *UnboundedMailbox[T]) Close() {
+	if unboundedMailbox.closed.CompareAndSwap(false, true) {
+		unboundedMailbox.signal()
 	}
 }
 
 // Drain 等待所有进行中的 Push 完成后，排空邮箱中所有剩余元素
-func (mailbox *UnboundedMailbox[T]) Drain() []T {
-	mailbox.Close()
-	for mailbox.activePush.Load() > 0 {
+func (unboundedMailbox *UnboundedMailbox[T]) Drain() []T {
+	unboundedMailbox.Close()
+	for unboundedMailbox.activePush.Load() > 0 {
 		runtime.Gosched()
 	}
 	var remainingItems []T
 	for {
-		item, ok := mailbox.Pop()
+		item, ok := unboundedMailbox.Pop()
 		if !ok {
 			break
 		}
@@ -137,9 +137,9 @@ func (mailbox *UnboundedMailbox[T]) Drain() []T {
 	return remainingItems
 }
 
-func (mailbox *UnboundedMailbox[T]) signal() {
+func (unboundedMailbox *UnboundedMailbox[T]) signal() {
 	select {
-	case mailbox.notifyCh <- struct{}{}:
+	case unboundedMailbox.notifyCh <- struct{}{}:
 	default:
 	}
 }

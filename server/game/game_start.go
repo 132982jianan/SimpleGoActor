@@ -1,112 +1,65 @@
 package game
 
 import (
-	"simplegoactor/server/common"
-	"simplegoactor/server/common/config"
-	"simplegoactor/server/common/proto/rpcpb"
-	"simplegoactor/server/common/singleton"
+	"simplegoactor/server/common/di"
+	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/game/modules/account"
-	_ "simplegoactor/server/game/modules/account/handler"
+	accounthandler "simplegoactor/server/game/modules/account/handler"
+	accountmgr "simplegoactor/server/game/modules/account/manager"
 	"simplegoactor/server/game/modules/actorhandler"
 	"simplegoactor/server/game/modules/gomoku"
-	_ "simplegoactor/server/game/modules/gomoku/handler"
+	gomokuhandler "simplegoactor/server/game/modules/gomoku/handler"
+	gomokumgr "simplegoactor/server/game/modules/gomoku/manager"
 	"simplegoactor/server/game/modules/network"
 	"simplegoactor/server/game/modules/player"
-	_ "simplegoactor/server/game/modules/player/handler"
+	playerhandler "simplegoactor/server/game/modules/player/handler"
+	playermgr "simplegoactor/server/game/modules/player/manager"
 	gamerpc "simplegoactor/server/game/modules/rpc"
 	"simplegoactor/server/game/modules/session"
-	_ "simplegoactor/server/game/modules/session/handler"
+	sessionhandler "simplegoactor/server/game/modules/session/handler"
+	sessionmgr "simplegoactor/server/game/modules/session/manager"
 )
 
-// GameStart Game 逻辑服唯一模块启动入口
-type GameStart struct {
-	Common         *common.CommonStart
-	Dispatcher     *network.ClientMsgDispatcher
-	SessionService *session.SessionService
-	PlayerService  *player.PlayerService
-	GomokuService  *gomoku.GomokuService
-	AccountService *account.AccountService
-	WSServer       *network.WSServerService
-}
+// RegisterGame 统一注册 Game 逻辑服全部单例与客户端协议路由到 DI 容器（零 init()，一屏看清）
+func RegisterGame(container *di.Container) {
+	dispatcher := &network.ClientMsgDispatcher{}
 
-// NewGameStart 组装 Game 节点全部领域服务单例、Actor 处理器、gRPC 与 WS 网关
-// 各业务领域的客户端请求处理器通过包 init() 自动注册到 network.DefaultDispatcher()，无需在此逐一传参绑定。
-func NewGameStart(commonStart *common.CommonStart) *GameStart {
-	appConfig := commonStart.Config
-	selfInfo := commonStart.EtcdService.SelfInfo()
-
-	dispatcher := singleton.Register(network.DefaultDispatcher())
-	sessionService := singleton.Register(session.NewSessionService(commonStart.ActorManager, dispatcher))
-	playerService := singleton.Register(player.NewPlayerService(
-		appConfig.Node.ID,
-		commonStart.ActorManager,
+	container.Provide(
+		// 网络网关与客户端协议分发器
 		dispatcher,
-		sessionService,
-	))
-	gomokuService := singleton.Register(gomoku.NewGomokuService(
-		appConfig.Node.ID,
-		commonStart.ActorManager,
-		sessionService,
-	))
-	accountService := singleton.Register(account.NewAccountService(
-		appConfig.Node.ID,
-		selfInfo.StartInstant,
-		commonStart.ActorManager,
-		dispatcher,
-		commonStart.IDService,
-		sessionService,
-		playerService,
-	))
+		&network.WSServerService{},
 
-	// 会话断开时异步通知 AccountService 释放账号占位并刷盘玩家数据
-	sessionService.SetOnSessionClosed(func(sessionID int64, accountName string) {
-		accountService.NotifySessionClosed(sessionID, accountName)
-	})
-	// 非 Session 归属的客户端上行消息，由业务层按 Session -> Account -> Player 逐层转发
-	sessionService.SetOnAccountClientMsg(func(accountName string, sessionID int64, msgID int32, seq int32, body []byte) {
-		accountService.NotifyAccountClientMsg(accountName, sessionID, msgID, seq, body)
-	})
+		// 领域 Manager & Service（零构造函数，小写字段 `inject:""` 自动注入）
+		&sessionmgr.SessionManager{},
+		&session.SessionService{},
+		&playermgr.PlayerManager{},
+		&player.PlayerService{},
+		&gomokumgr.GomokuManager{},
+		&gomoku.GomokuService{},
+		&accountmgr.AccountManager{},
+		&account.AccountService{},
 
-	// 校验全部奇数客户端请求协议（*_REQ）均已完成业务 Handler 注册
-	if err := dispatcher.ValidateAllRequestsRegistered(); err != nil {
-		panic(err)
-	}
+		// ActorHandler（自动触发 RegisterActorHandlers）
+		&actorhandler.SessionActorHandler{},
+		&actorhandler.AccountActorHandler{},
+		&actorhandler.PlayerActorHandler{},
 
-	// 1. 注册全部 Actor 消息处理器（无参调用，内部通过 singleton.Get[T]() 获取依赖）
-	actorhandler.RegisterSessionActorHandlers()
-	actorhandler.RegisterAccountActorHandlers()
-	actorhandler.RegisterPlayerActorHandlers()
-
-	// 2. 注册 Game 对外 gRPC 服务
-	gameRpcImpl := gamerpc.NewGameRpcImpl(accountService, playerService, gomokuService)
-	rpcpb.RegisterGameRpcServiceServer(commonStart.GRPCServer.Server(), gameRpcImpl)
-
-	// 3. 创建 WebSocket 网关
-	globalCfg := config.Global()
-	wsServer := network.NewWSServerService(
-		appConfig.Node.ListenWSPort(),
-		int(globalCfg.WsReadTimeoutSec),
-		int(globalCfg.WsWriteTimeoutSec),
-		network.WSConnectionHooks{
-			OnHandshakeDone: sessionService.NotifySessionConnected,
-			OnClientMsg:     sessionService.NotifyClientMsg,
-			OnDisconnected:  sessionService.NotifySessionDisconnected,
-		},
+		// 对外 gRPC 服务（自动挂载到 GRPCServer）
+		&gamerpc.GameRpcImpl{},
 	)
 
-	// 4. 按启动顺序注册 Lifecycle（停服时严格逆序：WS -> Session -> Account -> Player -> Cluster -> Etcd -> Mongo）
-	commonStart.Lifecycle.Register(playerService)
-	commonStart.Lifecycle.Register(accountService)
-	commonStart.Lifecycle.Register(sessionService)
-	commonStart.Lifecycle.Register(wsServer)
-
-	return &GameStart{
-		Common:         commonStart,
-		Dispatcher:     dispatcher,
-		SessionService: sessionService,
-		PlayerService:  playerService,
-		GomokuService:  gomokuService,
-		AccountService: accountService,
-		WSServer:       wsServer,
-	}
+	// 统一绑定全部客户端协议 Handler（同时纳入 DI 注入与路由分发，重复 MsgId 编译期报错，遗漏启动期报错）
+	network.BindHandlers(container, dispatcher, map[clientpb.MsgId]any{
+		clientpb.MsgId_HEART_REQ:               &sessionhandler.MsgHeartHandler{},
+		clientpb.MsgId_ACCOUNT_LOGIN_REQ:       &accounthandler.MsgAccountLoginHandler{},
+		clientpb.MsgId_SECTOR_LIST_REQ:         &accounthandler.MsgSectorListHandler{},
+		clientpb.MsgId_PLAYER_LOGIN_REQ:        &accounthandler.MsgPlayerLoginHandler{},
+		clientpb.MsgId_DAILY_CLAIM_REQ:         &playerhandler.MsgDailyClaimHandler{},
+		clientpb.MsgId_GOMOKU_MATCH_START_REQ:  &gomokuhandler.MsgGomokuMatchStartHandler{},
+		clientpb.MsgId_GOMOKU_MATCH_CANCEL_REQ: &gomokuhandler.MsgGomokuMatchCancelHandler{},
+		clientpb.MsgId_GOMOKU_MOVE_REQ:         &gomokuhandler.MsgGomokuMoveHandler{},
+		clientpb.MsgId_GOMOKU_RESIGN_REQ:       &gomokuhandler.MsgGomokuResignHandler{},
+		clientpb.MsgId_GOMOKU_DRAW_OFFER_REQ:   &gomokuhandler.MsgGomokuDrawOfferHandler{},
+		clientpb.MsgId_GOMOKU_DRAW_RESPOND_REQ: &gomokuhandler.MsgGomokuDrawRespondHandler{},
+	})
 }

@@ -13,10 +13,13 @@ import (
 	clientv3 "go.etcd.io/etcd/client/v3"
 
 	"simplegoactor/server/common/config"
+	"simplegoactor/server/common/di"
 )
 
 // EtcdService 封装 etcd v3 节点级临时租约注册（Lease + KeepAlive）与 Prefix Watch 服务发现
 type EtcdService struct {
+	appConfig *config.AppConfig `inject:""`
+
 	etcdConfig config.EtcdConfig
 	selfInfo   NodeInfo
 	etcdClient *clientv3.Client
@@ -27,35 +30,14 @@ type EtcdService struct {
 	watchCancels []context.CancelFunc
 }
 
-// NewEtcdService 创建 etcd 服务发现组件
-func NewEtcdService(appConfig *config.AppConfig) (*EtcdService, error) {
-	nodeKind, err := ParseNodeKind(appConfig.Node.Kind)
-	if err != nil {
-		return nil, err
-	}
-
-	selfInfo := NodeInfo{
-		Kind:           nodeKind,
-		NodeID:         appConfig.Node.ID,
-		PrivateIP:      appConfig.Node.PrivateIP,
-		PrivateRPCPort: appConfig.Node.ListenRPCPort(),
-		PublicIP:       appConfig.Node.PublicIP,
-		PublicWSPort:   appConfig.Node.PublicWSPort(),
-		PublicHTTPPort: appConfig.Node.PublicHTTPPort(),
-		PortOffset:     appConfig.Node.PortOffset,
-		StartInstant:   time.Now().UnixMilli(),
-		ProcessName:    fmt.Sprintf("%s-%d", nodeKind, appConfig.Node.ID),
-	}
-
-	return &EtcdService{
-		etcdConfig: appConfig.Etcd,
-		selfInfo:   selfInfo,
-	}, nil
-}
-
 // Name 返回服务名称
 func (etcdService *EtcdService) Name() string {
 	return "EtcdService"
+}
+
+// Order 返回服务发现启动优先级
+func (etcdService *EtcdService) Order() int {
+	return di.OrderEtcd
 }
 
 // SelfInfo 返回本节点的注册信息
@@ -79,8 +61,27 @@ func (etcdService *EtcdService) selfKey() string {
 	return fmt.Sprintf("%s%d", etcdService.kindPrefix(etcdService.selfInfo.Kind), etcdService.selfInfo.NodeID)
 }
 
-// Init 初始化并连接 etcd v3 客户端
+// Init 初始化本节点注册元数据并连接 etcd v3 客户端
 func (etcdService *EtcdService) Init() error {
+	appConfig := etcdService.appConfig
+	nodeKind, err := ParseNodeKind(appConfig.Node.Kind)
+	if err != nil {
+		return err
+	}
+	etcdService.etcdConfig = appConfig.Etcd
+	etcdService.selfInfo = NodeInfo{
+		Kind:           nodeKind,
+		NodeID:         appConfig.Node.ID,
+		PrivateIP:      appConfig.Node.PrivateIP,
+		PrivateRPCPort: appConfig.Node.ListenRPCPort(),
+		PublicIP:       appConfig.Node.PublicIP,
+		PublicWSPort:   appConfig.Node.PublicWSPort(),
+		PublicHTTPPort: appConfig.Node.PublicHTTPPort(),
+		PortOffset:     appConfig.Node.PortOffset,
+		StartInstant:   time.Now().UnixMilli(),
+		ProcessName:    fmt.Sprintf("%s-%d", nodeKind, appConfig.Node.ID),
+	}
+
 	dialTimeout := etcdService.etcdConfig.DialTimeoutSec
 	if dialTimeout <= 0 {
 		dialTimeout = 5

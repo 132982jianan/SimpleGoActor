@@ -12,57 +12,67 @@ import (
 	"simplegoactor/server/center"
 	"simplegoactor/server/common"
 	"simplegoactor/server/common/config"
+	"simplegoactor/server/common/di"
 	"simplegoactor/server/common/etcd"
 	"simplegoactor/server/game"
 	"simplegoactor/server/portal"
 	"simplegoactor/server/room"
 )
 
+func buildNodeContainer(appConfig *config.AppConfig) (*di.Container, etcd.NodeKind, error) {
+	container := di.NewContainer()
+	nodeKind, err := common.RegisterCommon(container, appConfig)
+	if err != nil {
+		return nil, "", err
+	}
+
+	switch nodeKind {
+	case etcd.NodeKindPortal:
+		portal.RegisterPortal(container)
+	case etcd.NodeKindGame:
+		game.RegisterGame(container)
+	case etcd.NodeKindCenter:
+		center.RegisterCenter(container)
+	case etcd.NodeKindRoom:
+		room.RegisterRoom(container)
+	default:
+		return nil, "", fmt.Errorf("unsupported node kind: %s", nodeKind)
+	}
+
+	return container, nodeKind, nil
+}
+
 func main() {
 	var (
-		nodeKind   string
-		nodeID     int
-		configPath string
+		nodeKindFlag string
+		nodeIDFlag   int
+		configPath   string
 	)
-	flag.StringVar(&nodeKind, "kind", "", "node kind: portal | game | center | room")
-	flag.IntVar(&nodeID, "id", 0, "positive integer node id (default from config/env)")
+	flag.StringVar(&nodeKindFlag, "kind", "", "node kind: portal | game | center | room")
+	flag.IntVar(&nodeIDFlag, "id", 0, "positive integer node id (default from config/env)")
 	flag.StringVar(&configPath, "config", "config/default.yaml", "path to YAML config file")
 	flag.Parse()
 
-	appConfig, err := config.Load(configPath, nodeKind, int32(nodeID))
+	appConfig, err := config.Load(configPath, nodeKindFlag, int32(nodeIDFlag))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "load config failed: %v\n", err)
 		os.Exit(1)
 	}
 
-	commonStart, err := common.NewCommonStart(appConfig)
+	container, nodeKind, err := buildNodeContainer(appConfig)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "init common module failed: %v\n", err)
+		fmt.Fprintf(os.Stderr, "register node beans failed: %v\n", err)
 		os.Exit(1)
 	}
 
-	switch commonStart.NodeKind {
-	case etcd.NodeKindPortal:
-		portal.NewPortalStart(commonStart)
-	case etcd.NodeKindGame:
-		game.NewGameStart(commonStart)
-	case etcd.NodeKindCenter:
-		center.NewCenterStart(commonStart)
-	case etcd.NodeKindRoom:
-		room.NewRoomStart(commonStart)
-	default:
-		slog.Error("unsupported node kind", "kind", commonStart.NodeKind)
-		os.Exit(1)
-	}
-
-	if err := commonStart.Lifecycle.StartAll(); err != nil {
+	if err := container.Start(); err != nil {
 		slog.Error("node startup failed", "error", err)
-		commonStart.Lifecycle.StopAll()
+		container.Stop()
 		os.Exit(1)
 	}
 
 	slog.Info("gameserver node started successfully",
-		"kind", commonStart.NodeKind,
+		"kind", nodeKind,
 		"nodeId", appConfig.Node.ID,
 		"rpcPort", appConfig.Node.ListenRPCPort(),
 		"wsPort", appConfig.Node.ListenWSPort(),
@@ -74,6 +84,6 @@ func main() {
 	receivedSignal := <-signalCh
 	slog.Info("received shutdown signal, stopping gracefully...", "signal", receivedSignal.String())
 
-	commonStart.Lifecycle.StopAll()
+	container.Stop()
 	slog.Info("gameserver node stopped cleanly")
 }

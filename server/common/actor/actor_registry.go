@@ -64,8 +64,13 @@ type RegistryBuilder[ID ActorID, State any] struct {
 	actorManager *ActorManager
 }
 
-// Serve 为指定 ActorID / State 创建类型化消息注册构建器并初始化对应 ActorGroup
-func Serve[ID ActorID, State any](actorManager *ActorManager) *RegistryBuilder[ID, State] {
+// Serve 在默认 ActorManager 上为指定 ActorID / State 创建类型化消息注册构建器并初始化对应 ActorGroup
+func Serve[ID ActorID, State any]() *RegistryBuilder[ID, State] {
+	return ServeWith[ID, State](defaultActorManager())
+}
+
+// ServeWith 在指定 ActorManager 上为指定 ActorID / State 创建类型化消息注册构建器（供单元测试多实例隔离使用）
+func ServeWith[ID ActorID, State any](actorManager *ActorManager) *RegistryBuilder[ID, State] {
 	if actorManager == nil {
 		panic("actor manager cannot be nil")
 	}
