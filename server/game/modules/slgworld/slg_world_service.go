@@ -456,6 +456,8 @@ func (slgWorldService *SlgWorldService) HandleMarchCreate(playerActor *playeract
 	speed := baseSpeed * (1.0 + float64(attrSnap.MarchSpeedBps)/10000.0)
 	loadCap := int64(math.Round(float64(baseLoad) * (1.0 + float64(attrSnap.LoadCapBps)/10000.0)))
 	dist := worldmodel.PathLengthTiles(wps)
+	stopDistTiles := regionutil.ResolveMarchStopDistX100(int32(req.GetMarchType()), rangeX100, 1, false) / 100.0
+	effectiveDist := math.Max(0.3, dist-stopDistTiles)
 
 	tr := &db.DbSlgTroop{
 		TroopID:              troopID,
@@ -483,7 +485,7 @@ func (slgWorldService *SlgWorldService) HandleMarchCreate(playerActor *playeract
 		MoveSpeedTilesPerSec: speed,
 		Waypoints:            wps,
 		DepartTimeMs:         nowMs,
-		ArriveTimeMs:         nowMs + int64(math.Max(1000, dist/speed*1000)),
+		ArriveTimeMs:         nowMs + int64(math.Max(400, effectiveDist/speed*1000)),
 		LastTickMs:           nowMs,
 		LoadCap:              loadCap,
 		TradeResMap:          tradeRes,

@@ -1,57 +1,6 @@
 package subdoc
 
 /*
-内城队列存档结构（建筑/科技/造兵/治疗）
-*/
-type SlgQueue struct {
-	QueueID       string          `bson:"queue_id" json:"queueId"`                           //内城队列唯一 ID
-	QueueType     int32           `bson:"queue_type" json:"queueType"`                       // 1=建筑 2=科技 3=造兵 4=治疗
-	TargetID      int32           `bson:"target_id" json:"targetId"`                         //队列目标配置 ID（建筑/科技/兵种）
-	TargetLevel   int32           `bson:"target_level" json:"targetLevel"`                   //队列升级目标等级或训练数量
-	HealTroops    map[int32]int32 `bson:"heal_troops,omitempty" json:"healTroops,omitempty"` //治疗队列中各兵种数量映射
-	StartTimeMs   int64           `bson:"start_time_ms" json:"startTimeMs"`                  //队列或行军开始时间戳（毫秒）
-	FinishTimeMs  int64           `bson:"finish_time_ms" json:"finishTimeMs"`                //队列或任务预计完成时间戳（毫秒）
-	HelpCount     int32           `bson:"help_count" json:"helpCount"`                       //队列当前已获得的盟友加速帮助次数
-	MaxHelpCount  int32           `bson:"max_help_count" json:"maxHelpCount"`                //队列允许接受联盟加速帮助的最大次数
-	HelpRequested bool            `bson:"help_requested" json:"helpRequested"`               //该队列是否已向联盟发起过加速帮助
-}
-
-/*
-英雄养成存档结构
-*/
-type SlgHero struct {
-	HeroID          int32 `bson:"hero_id" json:"heroId"`                    //统帅配置 ID
-	Level           int32 `bson:"level" json:"level"`                       //当前等级
-	Exp             int32 `bson:"exp" json:"exp"`                           //当前经验值
-	Star            int32 `bson:"star" json:"star"`                         //统帅当前星级
-	ActiveSkillLv   int32 `bson:"active_skill_lv" json:"activeSkillLv"`     //统帅主动技能等级
-	PassiveSkillLv  int32 `bson:"passive_skill_lv" json:"passiveSkillLv"`   //统帅被动技能等级
-	DeployedTroopID int64 `bson:"deployed_troop_id" json:"deployedTroopId"` //统帅当前出征绑定的大地图部队 ID（空闲为 0）
-}
-
-/*
-英雄编队预设存档结构
-*/
-type SlgFormationPreset struct {
-	SlotIndex int32           `bson:"slot_index" json:"slotIndex"` //出征编队预设槽位索引
-	Name      string          `bson:"name" json:"name"`            //实体、角色、联盟或赛季名称
-	HeroIDs   []int32         `bson:"hero_ids" json:"heroIds"`     //部队或集结携带的统帅 ID 列表（首位为主将）
-	Units     map[int32]int32 `bson:"units" json:"units"`          //各兵种配置 ID 到当前兵力数量的映射表
-}
-
-/*
-坐标书签存档结构
-*/
-type SlgBookmark struct {
-	ID       string `bson:"id" json:"id"`              //实体或 Actor 唯一标识
-	Label    string `bson:"label" json:"label"`        //事件展示标签或任务描述
-	ServerID int32  `bson:"server_id" json:"serverId"` //游戏服业务服号（1~5 或 1001）
-	X        int32  `bson:"x" json:"x"`                //大地图瓦片 X 坐标
-	Y        int32  `bson:"y" json:"y"`                //大地图瓦片 Y 坐标
-	Tag      int32  `bson:"tag" json:"tag"`            //书签分类标签
-}
-
-/*
 玩家 SLG 内城与养成全量存档
 */
 type SlgPlayerData struct {

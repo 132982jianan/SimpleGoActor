@@ -721,6 +721,24 @@ func (slgRegionManager *SlgRegionManager) HandleRegionOp(
 		if tr.TroopID <= 0 {
 			tr.TroopID, _ = slgRegionManager.idService.NextTroopID()
 		}
+		// 按目标实际占地半径校准抵达时间，使客户端 60fps 插值与服务端接战停靠时刻严丝合缝
+		if len(tr.Waypoints) >= 2 && tr.MoveSpeedTilesPerSec > 0 {
+			targetFootprint := int32(1)
+			if tr.TargetObjID > 0 {
+				if targetObj := state.ObjMap[tr.TargetObjID]; targetObj != nil && targetObj.Footprint > 0 {
+					targetFootprint = targetObj.Footprint
+				}
+			}
+			stopDistTiles := regionutil.ResolveMarchStopDistX100(
+				tr.MarchType,
+				tr.AttackRangeX100,
+				targetFootprint,
+				tr.State == int32(clientpb.SlgTroopState_SLG_TROOP_RETURNING),
+			) / 100.0
+			totalDist := worldmodel.PathLengthTiles(tr.Waypoints)
+			effectiveDist := math.Max(0.3, totalDist-stopDistTiles)
+			tr.ArriveTimeMs = tr.DepartTimeMs + int64(math.Max(400, effectiveDist/tr.MoveSpeedTilesPerSec*1000))
+		}
 		slgRegionManager.addTroopToState(state, &tr, true)
 		slgRegionManager.syncMarchLineAcrossRegions(state.ServerID, &tr, false)
 		cx, cy := slgRegionManager.regionCellOf(state.RX, state.RY, tr.CurX100/100, tr.CurY100/100)
@@ -1135,8 +1153,16 @@ func (slgRegionManager *SlgRegionManager) advanceTroop(state *regionactor.SlgReg
 	}
 
 	oldCX, oldCY := slgRegionManager.regionCellOf(state.RX, state.RY, tr.CurX100/100, tr.CurY100/100)
+	isReturning := tr.State == int32(clientpb.SlgTroopState_SLG_TROOP_RETURNING)
+	targetFootprint := int32(1)
+	if !isReturning && tr.TargetObjID > 0 {
+		if targetObj := state.ObjMap[tr.TargetObjID]; targetObj != nil && targetObj.Footprint > 0 {
+			targetFootprint = targetObj.Footprint
+		}
+	}
+	stopDistX100 := regionutil.ResolveMarchStopDistX100(tr.MarchType, tr.AttackRangeX100, targetFootprint, isReturning)
 	moveDistX100 := tr.MoveSpeedTilesPerSec * dtSec * 100.0
-	arrived := slgRegionManager.moveAlongWaypoints(tr, moveDistX100)
+	arrived := slgRegionManager.moveAlongWaypointsWithStop(tr, moveDistX100, stopDistX100)
 	state.DirtyTroopIDs[tr.TroopID] = true
 
 	// 3. 跨 Region 边界检测 -> 严格单向异步 PostProto(RegionOpTroopHandover) 零死锁交接！
@@ -1176,36 +1202,72 @@ func (slgRegionManager *SlgRegionManager) advanceTroop(state *regionactor.SlgReg
 }
 
 /*
-功能: moveAlongWaypoints 按固定步长沿路径点折线推进部队百分制实时坐标
+功能: moveAlongWaypointsWithStop 按固定步长沿路径点折线推进部队，并在距目标中心 stopDistX100 外缘提前停靠开战（杜绝重叠）
 */
-func (slgRegionManager *SlgRegionManager) moveAlongWaypoints(tr *db.DbSlgTroop, remainDistX100 float64) bool {
+func (slgRegionManager *SlgRegionManager) moveAlongWaypointsWithStop(tr *db.DbSlgTroop, remainDistX100 float64, stopDistX100 float64) bool {
 	if len(tr.Waypoints) == 0 {
 		return true
 	}
+	last := tr.Waypoints[len(tr.Waypoints)-1]
+	finalX := float64(last.X * 100)
+	finalY := float64(last.Y * 100)
+	cx := float64(tr.CurX100)
+	cy := float64(tr.CurY100)
+
+	if stopDistX100 > 0 && math.Hypot(finalX-cx, finalY-cy) <= stopDistX100 {
+		return true
+	}
+
 	for remainDistX100 > 0 {
 		nextIdx := int(tr.WaypointIdx) + 1
 		if nextIdx >= len(tr.Waypoints) {
-			last := tr.Waypoints[len(tr.Waypoints)-1]
-			tr.CurX100 = last.X * 100
-			tr.CurY100 = last.Y * 100
+			if stopDistX100 <= 0 {
+				tr.CurX100 = last.X * 100
+				tr.CurY100 = last.Y * 100
+			}
 			return true
 		}
-		dstX100 := tr.Waypoints[nextIdx].X * 100
-		dstY100 := tr.Waypoints[nextIdx].Y * 100
-		dx := float64(dstX100 - tr.CurX100)
-		dy := float64(dstY100 - tr.CurY100)
+		dstX := float64(tr.Waypoints[nextIdx].X * 100)
+		dstY := float64(tr.Waypoints[nextIdx].Y * 100)
+		prevX := cx
+		prevY := cy
+		dx := dstX - cx
+		dy := dstY - cy
 		segLen := math.Hypot(dx, dy)
 		if segLen <= remainDistX100 || segLen < 1.0 {
-			tr.CurX100 = dstX100
-			tr.CurY100 = dstY100
+			cx = dstX
+			cy = dstY
 			tr.WaypointIdx = int32(nextIdx)
 			remainDistX100 -= segLen
 		} else {
 			ratio := remainDistX100 / segLen
-			tr.CurX100 += int32(math.Round(dx * ratio))
-			tr.CurY100 += int32(math.Round(dy * ratio))
-			return false
+			cx += dx * ratio
+			cy += dy * ratio
+			remainDistX100 = 0
 		}
+
+		// 若本步进入目标停靠/射程半径内，精准停在外缘不与目标实体重叠
+		if stopDistX100 > 0 {
+			distToFinal := math.Hypot(finalX-cx, finalY-cy)
+			if distToFinal <= stopDistX100 {
+				vx := prevX - finalX
+				vy := prevY - finalY
+				vLen := math.Hypot(vx, vy)
+				if vLen > 1.0 {
+					cx = finalX + (vx/vLen)*stopDistX100
+					cy = finalY + (vy/vLen)*stopDistX100
+				}
+				tr.CurX100 = int32(math.Round(cx))
+				tr.CurY100 = int32(math.Round(cy))
+				return true
+			}
+		}
+	}
+
+	tr.CurX100 = int32(math.Round(cx))
+	tr.CurY100 = int32(math.Round(cy))
+	if stopDistX100 > 0 && math.Hypot(finalX-cx, finalY-cy) <= stopDistX100 {
+		return true
 	}
 	return int(tr.WaypointIdx) >= len(tr.Waypoints)-1
 }
@@ -1460,6 +1522,14 @@ func (slgRegionManager *SlgRegionManager) redirectMarch(state *regionactor.SlgRe
 	if speed <= 0 {
 		speed = 2.5
 	}
+	targetFootprint := int32(1)
+	if targetObjID > 0 {
+		if targetObj := state.ObjMap[targetObjID]; targetObj != nil && targetObj.Footprint > 0 {
+			targetFootprint = targetObj.Footprint
+		}
+	}
+	stopDistTiles := regionutil.ResolveMarchStopDistX100(marchType, tr.AttackRangeX100, targetFootprint, false) / 100.0
+	effectiveDist := math.Max(0.3, dist-stopDistTiles)
 	tr.MarchType = marchType
 	tr.State = int32(clientpb.SlgTroopState_SLG_TROOP_MARCHING)
 	tr.TargetX = tx
@@ -1469,7 +1539,7 @@ func (slgRegionManager *SlgRegionManager) redirectMarch(state *regionactor.SlgRe
 	tr.Waypoints = wps
 	tr.WaypointIdx = 0
 	tr.DepartTimeMs = nowMs
-	tr.ArriveTimeMs = nowMs + int64(math.Max(1000, dist/speed*1000))
+	tr.ArriveTimeMs = nowMs + int64(math.Max(400, effectiveDist/speed*1000))
 	tr.LastTickMs = nowMs
 	state.DirtyTroopIDs[tr.TroopID] = true
 	slgRegionManager.syncMarchLineAcrossRegions(state.ServerID, tr, false)
@@ -1496,6 +1566,7 @@ func (slgRegionManager *SlgRegionManager) troopToBattleParticipant(tr *db.DbSlgT
 		LeadHeroID:      leadHero,
 		HeroIDs:         append([]int32(nil), tr.HeroIDs...),
 		UnitClass:       tr.PrimaryUnitClass,
+		BodyRadiusX100:  regionutil.TroopBodyRadiusX100,
 		AttackRangeX100: tr.AttackRangeX100,
 		MoveSpeedTiles:  tr.MoveSpeedTilesPerSec,
 		X100:            tr.CurX100,
@@ -1548,6 +1619,7 @@ func (slgRegionManager *SlgRegionManager) launchTroopVsObjBattle(state *regionac
 		AllianceID:      obj.AllianceID,
 		HomeSectorID:    obj.HomeSectorID,
 		UnitClass:       1,
+		BodyRadiusX100:  regionutil.ObjBodyRadiusX100(obj.Footprint),
 		AttackRangeX100: 150,
 		MoveSpeedTiles:  1.4,
 		X100:            obj.X * 100,

@@ -657,7 +657,7 @@ function drawMapObject(
   const objType = Number(obj.objType || 1)
   const fp = Number(obj.footprint || 1)
   const scale = camera.zoom * (0.76 + fp * 0.22)
-  const serverNowMs = nowMs + serverTimeOffsetMs
+  const serverNowMs = Date.now() + serverTimeOffsetMs
   const isMyCity = objType === 1 && String(obj.ownerPlayerId) === myPlayerId && myPlayerId !== ''
   const isAllyCity = objType === 1 && !isMyCity && Boolean(myGuildId) && String(obj.guildId) === myGuildId
   const isEnemyCity = objType === 1 && !isMyCity && !isAllyCity
@@ -1113,8 +1113,8 @@ function defaultObjName(objType: number): string {
  * 后端 Region 以 2Hz (500ms) 推权威坐标，前端利用折线路径 waypoints + departTimeMs/arriveTimeMs + 服务端时钟偏移做连续弧长外推，
  * 再叠加指数平滑阻尼（dt 自适应），行军、加速、中途改道与撤军全程 60fps 丝滑推进，彻底消除 500ms 一顿一顿的卡顿感。
  */
-/** 计算客户端 60fps 插值的目标停靠半径（严格使用 proto.SlgMarchType 枚举，与服务端 SlgRegionManager.resolveMarchStopDistX100 逐格对齐） */
-function computeClientStopDistTiles(t: SlgTroopView): number {
+/** 计算客户端 60fps 插值的目标停靠半径（严格使用 proto.SlgMarchType 枚举，与服务端 regionutil.ResolveMarchStopDistX100 逐格对齐） */
+function computeClientStopDistTiles(t: SlgTroopView, targetFootprint = 1): number {
   const state = Number(t.state || 0)
   const marchType = Number(t.marchType || 0)
   const M = SlgMarchType
@@ -1122,21 +1122,27 @@ function computeClientStopDistTiles(t: SlgTroopView): number {
   if (state === SlgTroopState.SLG_TROOP_RETURNING || marchType === M.SLG_MARCH_MOVE_AND_CAMP) {
     return 0
   }
-  // 战斗类出征：远程按射程内缘(弓4.2/法4.7格)，近战按1.8格
+  // 战斗类出征：远程按射程内缘(弓4.2/法4.7格+目标半径缓冲)，近战按攻守半径外缘(1×1怪1.8/2×2城2.25/3×3巨龙2.7格)
   if (
     marchType === M.SLG_MARCH_ATTACK_MONSTER ||
     marchType === M.SLG_MARCH_ATTACK_TROOP ||
     marchType === M.SLG_MARCH_ATTACK_CITY ||
     marchType === M.SLG_MARCH_ATTACK_BUILDING ||
     marchType === M.SLG_MARCH_RALLY_START ||
-    marchType === M.SLG_MARCH_RALLY_INTERCEPT
+    marchType === M.SLG_MARCH_RALLY_INTERCEPT ||
+    marchType === M.SLG_MARCH_MONSTER_SIEGE
   ) {
+    const fp = Math.max(1, targetFootprint)
+    const bodyPadding = (fp - 1) * 45
     const rangeX100 = Number(t.attackRangeX100 || 150)
-    return rangeX100 > 200 ? Math.max(2.2, (rangeX100 - 30) / 100) : Math.max(1.5, rangeX100 / 100) + 0.3
+    if (rangeX100 > 200) {
+      return Math.max(220, rangeX100 - 30 + bodyPadding * 0.5) / 100
+    }
+    return (Math.max(150, rangeX100) + 30 + bodyPadding) / 100
   }
   // 采集：直达资源点门口即进入建筑并隐藏兵模；探索/侦查停在外侧 1.2 格
   if (marchType === M.SLG_MARCH_GATHER_RESOURCE) {
-    return 0.55
+    return 0.6
   }
   if (marchType === M.SLG_MARCH_EXPLORE_DISCOVERY || marchType === M.SLG_MARCH_SCOUT) {
     return 1.2
@@ -1192,9 +1198,11 @@ function samplePolylineAtProgress(
 }
 
 function resolveSmoothTroopPoses(input: SlgRenderInput): Map<string, SmoothTroopPose> {
-  const { troops, lines, nowMs } = input
+  const { troops, lines, objs, battles, nowMs } = input
   const serverOffsetMs = input.serverTimeOffsetMs ?? 0
-  const estServerNow = nowMs + serverOffsetMs
+  // 注意：input.nowMs 是 requestAnimationFrame 的 performance.now() 单调时钟；
+  // departTimeMs / arriveTimeMs 是服务端 Unix 毫秒时间戳，必须用 Date.now() + serverOffsetMs 对齐！
+  const estServerNow = Date.now() + serverOffsetMs
   const dtSec = lastRenderFrameMs > 0 ? Math.min(0.1, Math.max(0.001, (nowMs - lastRenderFrameMs) / 1000)) : 0.016
   lastRenderFrameMs = nowMs
 
@@ -1202,10 +1210,27 @@ function resolveSmoothTroopPoses(input: SlgRenderInput): Map<string, SmoothTroop
   for (const l of lines) {
     lineByTroopId.set(String(l.troopId), l)
   }
+  const objFootprintById = new Map<string, number>()
+  for (const o of objs) {
+    objFootprintById.set(String(o.objId), Number(o.footprint || 1))
+  }
+  // 实时战斗中单位的 2Hz 最新空间坐标索引（用于平滑追击/拉扯走位渲染）
+  const battleUnitPosById = new Map<string, { wx: number; wy: number }>()
+  for (const b of battles) {
+    if (b.finished) continue
+    for (const u of b.units) {
+      if (Number(u.currentTroops ?? 0) > 0) {
+        battleUnitPosById.set(String(u.unitEntityId), {
+          wx: Number(u.x100) / 100,
+          wy: Number(u.y100) / 100,
+        })
+      }
+    }
+  }
 
   const result = new Map<string, SmoothTroopPose>()
   const activeIds = new Set<string>()
-  const smoothFactor = 1 - Math.exp(-dtSec * 15)
+  const smoothFactor = 1 - Math.exp(-dtSec * 14)
 
   for (const t of troops) {
     const tid = String(t.troopId)
@@ -1213,7 +1238,8 @@ function resolveSmoothTroopPoses(input: SlgRenderInput): Map<string, SmoothTroop
     const rawWx = Number(t.curX ?? 0) / 100
     const rawWy = Number(t.curY ?? 0) / 100
     const state = Number(t.state || 0)
-    const isMoving = state === 1 || state === 6
+    const isMoving = state === SlgTroopState.SLG_TROOP_MARCHING || state === SlgTroopState.SLG_TROOP_RETURNING
+    const isFighting = state === SlgTroopState.SLG_TROOP_FIGHTING
 
     const line = lineByTroopId.get(tid)
     const wps = (t.waypoints && t.waypoints.length >= 2)
@@ -1231,7 +1257,8 @@ function resolveSmoothTroopPoses(input: SlgRenderInput): Map<string, SmoothTroop
 
     if (isMoving && wps && arriveMs > departMs && departMs > 0) {
       const progress = Math.max(0, Math.min(1, (estServerNow - departMs) / (arriveMs - departMs)))
-      const stopDistTiles = computeClientStopDistTiles(t)
+      const targetFp = t.targetObjId && t.targetObjId !== '0' ? (objFootprintById.get(String(t.targetObjId)) ?? 1) : 1
+      const stopDistTiles = computeClientStopDistTiles(t, targetFp)
       const sampled = samplePolylineAtProgress(wps, progress, stopDistTiles)
       // 若预测点与服务端最近 2Hz 坐标偏差在合理范围，则完全信任 60fps 连续弧长位置；否则平滑锚回
       if (Math.hypot(sampled.wx - rawWx, sampled.wy - rawWy) <= 8.5) {
@@ -1242,6 +1269,12 @@ function resolveSmoothTroopPoses(input: SlgRenderInput): Map<string, SmoothTroop
       headingWorldDx = sampled.dx
       headingWorldDy = sampled.dy
       hasPath = true
+    } else if (isFighting) {
+      const liveBattlePos = battleUnitPosById.get(tid)
+      if (liveBattlePos) {
+        targetWx = liveBattlePos.wx
+        targetWy = liveBattlePos.wy
+      }
     }
 
     const prev = troopVisualPosMap.get(tid)

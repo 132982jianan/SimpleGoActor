@@ -131,35 +131,70 @@ let rafId = 0;
 let clockTimer = 0;
 let lastSubTime = 0;
 let lastSubKey = '';
+let lastSubLod = -1;
 let isDragging = false;
 let dragMoved = false;
 let dragStartX = 0;
 let dragStartY = 0;
 let dragStartCamX = 0;
 let dragStartCamY = 0;
+let zoomAnchor: { sx: number; sy: number; wx: number; wy: number } | null = null;
+
+function resolveZoomLod(zoom: number): number {
+  // 与 protobuf/client/slg_map.proto 保持一致：0=近景战术 1=中景穿云 2=远景战略沙盘
+  if (zoom < 0.38) return 2;
+  if (zoom < 0.9) return 1;
+  return 0;
+}
 
 function syncViewportIfNeeded(force = false) {
   const canvas = canvasRef.value;
-  if (!canvas || !game.socket.isConnected()) return;
-  const now = performance.now();
-  if (!force && now - lastSubTime < 280) return;
+  if (!canvas || canvas.clientWidth <= 0 || canvas.clientHeight <= 0 || !game.socket.isConnected()) return;
 
-  const bounds = computeVisibleWorldBounds(camera.value, canvas.clientWidth, canvas.clientHeight, 600);
-  const lod = camera.value.zoom < 0.38 ? 0 : camera.value.zoom < 0.9 ? 1 : 2;
-  const key = `${Math.floor(bounds.minX / 8)},${Math.floor(bounds.minY / 8)},${Math.floor(bounds.maxX / 8)},${Math.floor(bounds.maxY / 8)},${lod}`;
+  // 若正在从穿云沙盘拉近至战术层，提前用 targetZoom 预拉取实体，避免穿云瞬间空屏
+  const effectiveZoom =
+    camera.value.zoom < 0.38 && camera.value.targetZoom >= 0.38
+      ? camera.value.targetZoom
+      : camera.value.zoom;
+  const lod = resolveZoomLod(effectiveZoom);
+  const now = performance.now();
+  const lodChanged = lod !== lastSubLod;
+  if (!force && !lodChanged && now - lastSubTime < 280) return;
+
+  const queryCam: SlgCameraState =
+    effectiveZoom === camera.value.zoom
+      ? camera.value
+      : { ...camera.value, zoom: effectiveZoom };
+  const bounds = computeVisibleWorldBounds(queryCam, canvas.clientWidth, canvas.clientHeight, 600);
+  const key =
+    lod >= 2
+      ? `macro,${lod}`
+      : `${Math.floor(bounds.minX / 8)},${Math.floor(bounds.minY / 8)},${Math.floor(bounds.maxX / 8)},${Math.floor(bounds.maxY / 8)},${lod}`;
   if (!force && key === lastSubKey) return;
 
   lastSubTime = now;
   lastSubKey = key;
+  lastSubLod = lod;
   void slg.subscribeViewport(bounds.minX, bounds.minY, bounds.maxX, bounds.maxY, lod);
 }
 
 function focusOn(x: number, y: number, zoom?: number) {
-  camera.value.centerX = Math.max(0, Math.min(599, x));
-  camera.value.centerY = Math.max(0, Math.min(599, y));
+  zoomAnchor = null;
+  const clampedX = Math.max(0, Math.min(599, x));
+  const clampedY = Math.max(0, Math.min(599, y));
+  camera.value.centerX = clampedX;
+  camera.value.centerY = clampedY;
+  jumpX.value = Math.round(clampedX);
+  jumpY.value = Math.round(clampedY);
   if (zoom !== undefined) {
-    camera.value.targetZoom = Math.max(0.12, Math.min(2.4, zoom));
+    camera.value.targetZoom = Math.max(0.12, Math.min(2.35, zoom));
   }
+  syncViewportIfNeeded(true);
+}
+
+function switchZoomPreset(targetZoom: number) {
+  zoomAnchor = null;
+  camera.value.targetZoom = Math.max(0.12, Math.min(2.35, targetZoom));
   syncViewportIfNeeded(true);
 }
 
@@ -194,19 +229,29 @@ function renderLoop(nowMs: number) {
     }
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      // 指数平滑缩放阻尼
+      // 指数平滑缩放阻尼 + 鼠标指针世界坐标锚定（实现真正指哪放哪的无极缩放）
       const diff = camera.value.targetZoom - camera.value.zoom;
       if (Math.abs(diff) > 0.0005) {
-        camera.value.zoom += diff * 0.18;
+        camera.value.zoom += diff * 0.22;
+        if (zoomAnchor && camera.value.zoom >= 0.36) {
+          const after = screenToWorld(zoomAnchor.sx, zoomAnchor.sy, camera.value, w, h);
+          camera.value.centerX = Math.max(0, Math.min(599, camera.value.centerX + (zoomAnchor.wx - after.wx)));
+          camera.value.centerY = Math.max(0, Math.min(599, camera.value.centerY + (zoomAnchor.wy - after.wy)));
+        }
       } else {
         camera.value.zoom = camera.value.targetZoom;
+        zoomAnchor = null;
       }
 
-      // 持续放大 >= 2.25 自动穿入内城视图
-      if (camera.value.zoom >= 2.25 && !showInnerCity.value) {
-        camera.value.targetZoom = 1.35;
-        camera.value.zoom = 1.35;
-        showInnerCity.value = true;
+      // 仅在己方主城附近继续深度放大 >= 2.25 时自动穿入内城视图（观察其他目标时保持战术特写）
+      if (camera.value.zoom >= 2.25 && !showInnerCity.value && slg.city) {
+        const distToMyCity = Math.hypot(camera.value.centerX - slg.city.cityX, camera.value.centerY - slg.city.cityY);
+        if (distToMyCity <= 18) {
+          zoomAnchor = null;
+          camera.value.targetZoom = 1.35;
+          camera.value.zoom = 1.35;
+          showInnerCity.value = true;
+        }
       }
 
       ctx.save();
@@ -295,6 +340,7 @@ onUnmounted(() => {
 // ==================== 画布交互（拖拽 / 滚轮无极缩放 / 点击选点） ====================
 
 function onPointerDown(e: PointerEvent) {
+  zoomAnchor = null;
   isDragging = true;
   dragMoved = false;
   dragStartX = e.clientX;
@@ -327,7 +373,27 @@ function onPointerUp(e: PointerEvent) {
 
 function onWheel(e: WheelEvent) {
   e.preventDefault();
-  const factor = e.deltaY < 0 ? 1.16 : 1 / 1.16;
+  if (e.deltaY === 0) return;
+
+  const canvas = canvasRef.value;
+  if (canvas && canvas.clientWidth > 0 && canvas.clientHeight > 0 && camera.value.zoom >= 0.36) {
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const worldPt = screenToWorld(sx, sy, camera.value, canvas.clientWidth, canvas.clientHeight);
+    zoomAnchor = {
+      sx,
+      sy,
+      wx: Math.max(0, Math.min(599, worldPt.wx)),
+      wy: Math.max(0, Math.min(599, worldPt.wy)),
+    };
+  } else {
+    zoomAnchor = null;
+  }
+
+  // 按 deltaY 比例连续指数缩放，同时兼容鼠标滚轮与高精度触控板
+  const clampedDelta = Math.max(-140, Math.min(140, e.deltaY));
+  const factor = Math.exp(-clampedDelta * 0.0018);
   camera.value.targetZoom = Math.max(0.12, Math.min(2.35, camera.value.targetZoom * factor));
 }
 
@@ -339,6 +405,21 @@ function handleCanvasClick(clientX: number, clientY: number) {
   const sy = clientY - rect.top;
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
+
+  // 穿云战略沙盘模式：点击沙盘内任意坐标直接飞入战术视角
+  if (camera.value.zoom < 0.34) {
+    const pad = 54;
+    const size = Math.min(w - pad * 2, h - pad * 2);
+    const ox = (w - size) * 0.5;
+    const oy = (h - size) * 0.5;
+    if (size > 0 && sx >= ox && sx <= ox + size && sy >= oy && sy <= oy + size) {
+      const tx = Math.max(0, Math.min(599, Math.round(((sx - ox) / size) * 600)));
+      const ty = Math.max(0, Math.min(599, Math.round(((sy - oy) / size) * 600)));
+      focusOn(tx, ty, 1.05);
+    }
+    return;
+  }
+
   const { wx, wy } = screenToWorld(sx, sy, camera.value, w, h);
   const tx = Math.max(0, Math.min(599, Math.round(wx)));
   const ty = Math.max(0, Math.min(599, Math.round(wy)));
@@ -514,8 +595,18 @@ function isStrategicBuilding(objType: number): boolean {
           <button class="slg-btn-secondary mini" @click="slg.city && focusOn(slg.city.cityX, slg.city.cityY, 1.1)">回城</button>
         </div>
         <div class="coord-row">
-          <button class="slg-btn-secondary mini" @click="camera.targetZoom = 0.25">🔭 穿云沙盘</button>
-          <button class="slg-btn-secondary mini" @click="camera.targetZoom = 1.1">🔍 战术视角</button>
+          <button
+            :class="camera.targetZoom < 0.38 ? 'slg-btn mini' : 'slg-btn-secondary mini'"
+            @click="switchZoomPreset(0.22)"
+          >
+            🔭 穿云沙盘
+          </button>
+          <button
+            :class="camera.targetZoom >= 0.38 ? 'slg-btn mini' : 'slg-btn-secondary mini'"
+            @click="switchZoomPreset(1.05)"
+          >
+            🔍 战术视角
+          </button>
           <button class="slg-btn-secondary mini" @click="showRadarBox = !showRadarBox">📡 雷达</button>
           <button class="slg-btn-secondary mini" @click="showGridCoords = !showGridCoords">网格</button>
         </div>
@@ -713,8 +804,14 @@ function isStrategicBuilding(objType: number): boolean {
       <button class="dock-btn gm-btn" @click="showGmModal = true">🛠️ GM</button>
     </div>
 
-    <!-- 全屏内城视图 -->
-    <SlgInnerCityView v-if="showInnerCity" @exit-city="showInnerCity = false" />
+    <!-- 全屏 2.5D 交互式内城实景视图 -->
+    <SlgInnerCityView
+      v-if="showInnerCity"
+      @exit-city="showInnerCity = false"
+      @open-alliance="showInnerCity = false; showAllianceModal = true"
+      @open-migrate="showInnerCity = false; showMigrateModal = true"
+      @open-kvk="showInnerCity = false; showKvkModal = true"
+    />
 
     <!-- 所有 SLG 交互弹窗 -->
     <SlgMarchModal

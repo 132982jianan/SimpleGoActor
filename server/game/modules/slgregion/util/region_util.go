@@ -1,8 +1,11 @@
 package util
 
 import (
+	"math"
+
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
+	"simplegoactor/server/common/proto/clientpb"
 )
 
 /*
@@ -111,4 +114,58 @@ func LookupUnitStats(units map[int32]int32) (primaryClass int32, rangeX100 int32
 		baseLoad = 1000
 	}
 	return
+}
+
+const (
+	TroopBodyRadiusX100 int32 = 60 //大地图行军部队物理碰撞半径（百分制瓦片单位，0.60 格）
+)
+
+/*
+功能: ObjBodyRadiusX100 根据地图静态实体占地格数返回物理碰撞半径（百分制瓦片单位）
+*/
+func ObjBodyRadiusX100(footprint int32) int32 {
+	if footprint >= 3 {
+		return 160
+	}
+	if footprint == 2 {
+		return 115
+	}
+	return 75
+}
+
+/*
+功能: ResolveMarchStopDistX100 计算部队抵达目标前的接战/停靠距离（含攻击射程与目标实体半径，杜绝与目标重叠）
+*/
+func ResolveMarchStopDistX100(marchType int32, attackRangeX100 int32, targetFootprint int32, isReturning bool) float64 {
+	mType := clientpb.SlgMarchType(marchType)
+	if isReturning || mType == clientpb.SlgMarchType_SLG_MARCH_MOVE_AND_CAMP {
+		return 0
+	}
+	switch mType {
+	case clientpb.SlgMarchType_SLG_MARCH_ATTACK_MONSTER,
+		clientpb.SlgMarchType_SLG_MARCH_ATTACK_TROOP,
+		clientpb.SlgMarchType_SLG_MARCH_ATTACK_CITY,
+		clientpb.SlgMarchType_SLG_MARCH_ATTACK_BUILDING,
+		clientpb.SlgMarchType_SLG_MARCH_RALLY_START,
+		clientpb.SlgMarchType_SLG_MARCH_RALLY_INTERCEPT,
+		clientpb.SlgMarchType_SLG_MARCH_MONSTER_SIEGE:
+		if targetFootprint < 1 {
+			targetFootprint = 1
+		}
+		bodyPadding := float64(targetFootprint-1) * 45.0
+		if attackRangeX100 > 200 {
+			//远程兵种（弓 450 / 法 500）：停在射程内缘外侧，直接远程起手不贴脸
+			return math.Max(220.0, float64(attackRangeX100)-30.0+bodyPadding*0.5)
+		}
+		//近战兵种（步/骑 150）：停在攻守物理半径外缘（1×1 怪 1.80 格、2×2 主城 2.25 格、3×3 巨龙/王座 2.70 格）
+		baseRange := float64(Max32(150, attackRangeX100))
+		return baseRange + 30.0 + bodyPadding
+	case clientpb.SlgMarchType_SLG_MARCH_GATHER_RESOURCE:
+		return 60.0
+	case clientpb.SlgMarchType_SLG_MARCH_EXPLORE_DISCOVERY,
+		clientpb.SlgMarchType_SLG_MARCH_SCOUT:
+		return 120.0
+	default:
+		return 0
+	}
 }

@@ -87,6 +87,7 @@ export const useSlgStore = defineStore('slg', () => {
   });
 
   function resetWorldState(): void {
+    city.value = null;
     objsMap.value = {};
     troopsMap.value = {};
     troopSyncAtMs.value = {};

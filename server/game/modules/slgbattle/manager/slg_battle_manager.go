@@ -164,6 +164,24 @@ func (slgBattleManager *SlgBattleManager) initParticipant(p *battleactor.BattleP
 }
 
 /*
+功能: effectiveAttackRangeX100 计算攻守双方边缘对齐后的实际中心点攻击判定距离（攻击射程 + 双方物理半径）
+*/
+func effectiveAttackRangeX100(attacker, target *battleactor.BattleParticipant) float64 {
+	return float64(attacker.AttackRangeX100 + attacker.BodyRadiusX100 + target.BodyRadiusX100)
+}
+
+/*
+功能: minSeparationX100 计算两参战单位的最小不重叠中心间距
+*/
+func minSeparationX100(unitA, unitB *battleactor.BattleParticipant) float64 {
+	sum := unitA.BodyRadiusX100 + unitB.BodyRadiusX100
+	if sum <= 0 {
+		return 0
+	}
+	return float64(sum + 30)
+}
+
+/*
 功能: HandleBattleOp SlgBattleActor 邮箱主入口，串行处理开战、增援、撤军、换目标、2Hz/1Hz 节拍与停服脱战
 */
 func (slgBattleManager *SlgBattleManager) HandleBattleOp(
@@ -267,7 +285,7 @@ func (slgBattleManager *SlgBattleManager) HandleBattleOp(
 			if enemy.Side == u.Side || enemy.CurrentTroops <= 0 || enemy.Retreated {
 				continue
 			}
-			if battleutil.DistX100(enemy.X100, enemy.Y100, u.X100, u.Y100) <= float64(enemy.AttackRangeX100) {
+			if battleutil.DistX100(enemy.X100, enemy.Y100, u.X100, u.Y100) <= effectiveAttackRangeX100(enemy, u) {
 				dmg := slgBattleManager.computeDamage(state, enemy, u, 80, false, false)
 				slgBattleManager.applyDamage(state, enemy, u, dmg, 1, 0, "追击", &evs)
 				break
@@ -356,9 +374,21 @@ func (slgBattleManager *SlgBattleManager) stepSpatial2Hz(state *battleactor.SlgB
 			continue
 		}
 		d := battleutil.DistX100(u.X100, u.Y100, target.X100, target.Y100)
-		if d > float64(u.AttackRangeX100) {
+		effRange := effectiveAttackRangeX100(u, target)
+		minSep := minSeparationX100(u, target)
+		desiredDist := effRange
+		if desiredDist < minSep {
+			desiredDist = minSep
+		}
+		if d > desiredDist {
 			step := u.MoveSpeedTiles * 50.0
-			battleutil.MoveToward(&u.X100, &u.Y100, target.X100, target.Y100, step)
+			maxStep := d - math.Max(minSep, desiredDist-20.0)
+			if maxStep > 0 {
+				if step > maxStep {
+					step = maxStep
+				}
+				battleutil.MoveToward(&u.X100, &u.Y100, target.X100, target.Y100, step)
+			}
 		}
 
 		// 野怪超出 leashRadius 仇恨半径自动拉脱并回满血
@@ -422,7 +452,7 @@ func (slgBattleManager *SlgBattleManager) stepCombatRound1Hz(state *battleactor.
 			continue
 		}
 		d := battleutil.DistX100(u.X100, u.Y100, target.X100, target.Y100)
-		if d > float64(u.AttackRangeX100) {
+		if d > effectiveAttackRangeX100(u, target) {
 			continue
 		}
 
@@ -450,7 +480,7 @@ func (slgBattleManager *SlgBattleManager) stepCombatRound1Hz(state *battleactor.
 			if target.CurrentTroops > 0 && !target.Retreated {
 				battleutil.AddRage(target, 50)
 				slgBattleManager.triggerSkills(state, target, 4, u, events)
-				if float64(target.AttackRangeX100) >= d && !battleutil.HasControlBuff(target, 6) && !battleutil.HasControlBuff(target, 5) {
+				if effectiveAttackRangeX100(target, u) >= d && !battleutil.HasControlBuff(target, 6) && !battleutil.HasControlBuff(target, 5) {
 					counterDmg := slgBattleManager.computeDamage(state, target, u, 45, false, false)
 					slgBattleManager.applyDamage(state, target, u, counterDmg, 2, 0, "反击", events)
 				}
