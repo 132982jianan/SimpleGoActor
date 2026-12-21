@@ -22,6 +22,7 @@ type NodeConfig struct {
 	GameBaseRPCPort     int32  `yaml:"game_base_rpc_port"`     //Game 节点基础 RPC 监听端口
 	CenterBaseRPCPort   int32  `yaml:"center_base_rpc_port"`   //Center 跨服协调服基础 RPC 监听端口
 	AllianceBaseRPCPort int32  `yaml:"alliance_base_rpc_port"` //独立联盟服基础 RPC 监听端口
+	AllianceShardCount  int32  `yaml:"alliance_shard_count"`   //联盟服固定分片槽位数（必须为 2^n，对齐 LF modCount，默认 4）
 }
 
 /*

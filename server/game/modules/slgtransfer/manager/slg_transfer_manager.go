@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"sort"
+	"strings"
 	"sync"
 
 	"google.golang.org/protobuf/proto"
@@ -28,7 +30,7 @@ import (
 )
 
 /*
-统一同构切服状态机（对齐 LF ChangeServerType）： 承接永久迁服(1<->2)、进入 KvK(1/2->1001)、主动退出与赛终批量强制返乡(1001->1/2)
+统一同构切服状态机（对齐 LF ChangeServerType）： 承接任意常规服间永久迁服、进入 KvK 战场、主动退出与赛终批量强制返乡
 */
 type SlgTransferManager struct {
 	appConfig       *config.AppConfig         `inject:""` //读取当前节点配置、业务服号、监听端口与运行模式
@@ -277,32 +279,27 @@ func (slgTransferManager *SlgTransferManager) HandleMigratePreview(playerActor *
 	}
 
 	healthyGames := rpc.ListHealthyNodes(etcd.NodeKindGame)
-	healthyMap := make(map[int32]bool)
-	for _, g := range healthyGames {
-		healthyMap[g.RoutingID()] = true
-	}
-
-	sectorDefs := []struct {
-		id   int32
-		name string
-	}{
-		{1, "1服 · 荣耀王国"},
-		{2, "2服 · 苍穹帝国"},
-		{3, "3服 · 烈焰圣域"},
-		{4, "4服 · 冰霜北境"},
-		{5, "5服 · 星辰远征"},
-	}
-	targets := make([]*clientpb.SlgMigrateTargetSector, 0, len(sectorDefs))
-	for _, s := range sectorDefs {
-		if s.id == player.Doc.HomeSectorID {
+	healthyNormalMap := make(map[int32]etcd.NodeInfo, len(healthyGames))
+	for _, gameNode := range healthyGames {
+		if strings.EqualFold(gameNode.ServerMode, config.ServerModeKvk) {
 			continue
 		}
-		hasRole := dbAcc != nil && slgTransferManager.hasRoleInHomeSector(dbAcc.Players, s.id)
+		healthyNormalMap[gameNode.RoutingID()] = gameNode
+	}
+
+	sectors := slgTransferManager.loadNormalSectors(healthyNormalMap)
+	targets := make([]*clientpb.SlgMigrateTargetSector, 0, len(sectors))
+	for _, sectorDoc := range sectors {
+		if sectorDoc.SectorID == player.Doc.HomeSectorID {
+			continue
+		}
+		hasRole := dbAcc != nil && slgTransferManager.hasRoleInHomeSector(dbAcc.Players, sectorDoc.SectorID)
+		_, isHealthyNormal := healthyNormalMap[sectorDoc.SectorID]
 		targets = append(targets, &clientpb.SlgMigrateTargetSector{
-			SectorId:       s.id,
-			SectorName:     s.name,
-			Status:         1,
-			AllowMigrateIn: healthyMap[s.id] && !hasRole,
+			SectorId:       sectorDoc.SectorID,
+			SectorName:     sectorDoc.Name,
+			Status:         sectorDoc.Status,
+			AllowMigrateIn: sectorDoc.AllowMigrateIn && isHealthyNormal && !hasRole,
 			HasRole:        hasRole,
 		})
 	}
@@ -318,6 +315,33 @@ func (slgTransferManager *SlgTransferManager) HandleMigratePreview(playerActor *
 		ItemEnoughOk:      itemCount >= 1,
 		Targets:           targets,
 	})
+}
+
+/*
+功能: loadNormalSectors 从全局 db_sector 动态加载常规区服元数据（无库记录时回退至 etcd 在线常规服列表）
+*/
+func (slgTransferManager *SlgTransferManager) loadNormalSectors(healthyNormalMap map[int32]etcd.NodeInfo) []*db.DbSector {
+	var sectors []*db.DbSector
+	if mongo.Db.DbSector != nil {
+		if docs, err := mongo.Db.DbSector.FindMany(mongo.All[db.DbSector](), mongo.NoSort[db.DbSector](), 200); err == nil && len(docs) > 0 {
+			sectors = docs
+		}
+	}
+	if len(sectors) == 0 {
+		sectors = make([]*db.DbSector, 0, len(healthyNormalMap))
+		for serverID := range healthyNormalMap {
+			sectors = append(sectors, &db.DbSector{
+				SectorID:       serverID,
+				Name:           fmt.Sprintf("%d服", serverID),
+				Status:         1,
+				AllowMigrateIn: true,
+			})
+		}
+	}
+	sort.Slice(sectors, func(leftIndex, rightIndex int) bool {
+		return sectors[leftIndex].SectorID < sectors[rightIndex].SectorID
+	})
+	return sectors
 }
 
 /*
@@ -356,7 +380,7 @@ func (slgTransferManager *SlgTransferManager) replyKvkEnterError(playerActor *pl
 }
 
 /*
-功能: HandleMigrateServer 执行永久迁服（game1 <-> game2 严格跨库搬迁：冻结 -> 校验 -> 扣令 -> 摘城 -> 跨服快照落库建城 -> 更新账号索引 -> 删源档 -> 推送自动重连）
+功能: HandleMigrateServer 执行永久迁服（任意常规服间严格跨库搬迁：冻结 -> 校验 -> 扣令 -> 摘城 -> 跨服快照落库建城 -> 更新账号索引 -> 删源档 -> 推送自动重连）
 */
 func (slgTransferManager *SlgTransferManager) HandleMigrateServer(playerActor *playeractor.PlayerActor, req *clientpb.SlgMigrateServerReq) {
 	player := playerActor.State.Player
@@ -368,7 +392,7 @@ func (slgTransferManager *SlgTransferManager) HandleMigrateServer(playerActor *p
 		slgTransferManager.replyMigrateError(playerActor, clientpb.ErrorCode_SLG_MIGRATE_FORBIDDEN_IN_KVK)
 		return
 	}
-	if targetSectorID == player.Doc.HomeSectorID || (targetSectorID != 1 && targetSectorID != 2) {
+	if targetSectorID <= 0 || targetSectorID == player.Doc.HomeSectorID {
 		slgTransferManager.replyMigrateError(playerActor, clientpb.ErrorCode_SLG_MIGRATE_SAME_SECTOR)
 		return
 	}
@@ -380,9 +404,17 @@ func (slgTransferManager *SlgTransferManager) HandleMigrateServer(playerActor *p
 		slgTransferManager.replyMigrateError(playerActor, clientpb.ErrorCode_SLG_MIGRATE_COOLDOWN)
 		return
 	}
-	if _, healthy := rpc.GetHealthyGameNode(targetSectorID); !healthy {
+	targetNode, healthy := rpc.GetHealthyGameNode(targetSectorID)
+	if !healthy || strings.EqualFold(targetNode.ServerMode, config.ServerModeKvk) {
 		slgTransferManager.replyMigrateError(playerActor, clientpb.ErrorCode_SLG_MIGRATE_TARGET_UNAVAILABLE)
 		return
+	}
+	if mongo.Db.DbSector != nil {
+		targetSector, err := mongo.Db.DbSector.FindOne(targetSectorID)
+		if err != nil || targetSector == nil || !targetSector.AllowMigrateIn {
+			slgTransferManager.replyMigrateError(playerActor, clientpb.ErrorCode_SLG_MIGRATE_TARGET_UNAVAILABLE)
+			return
+		}
 	}
 	if mongo.Db.DbAccount != nil {
 		if dbAcc, _ := mongo.Db.DbAccount.FindOne(player.Doc.Account); dbAcc != nil && slgTransferManager.hasRoleInHomeSector(dbAcc.Players, targetSectorID) {

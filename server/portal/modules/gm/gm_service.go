@@ -39,3 +39,10 @@ func (gmService *GmService) HandlePlayerGrant(request *model.GmPlayerGrantReques
 func (gmService *GmService) HandleClusterStatus() *model.GmClusterStatusResponse {
 	return gmService.gmManager.HandleClusterStatus()
 }
+
+/*
+功能: HandleAllianceReplace 更新 etcd 联盟服热备路由覆写表（对齐 LF replace_server）
+*/
+func (gmService *GmService) HandleAllianceReplace(request *model.GmAllianceReplaceRequest) (*model.GmAllianceReplaceResponse, error) {
+	return gmService.gmManager.HandleAllianceReplace(request)
+}

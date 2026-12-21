@@ -33,7 +33,7 @@ async function doExit() {
   <div v-if="visible" class="modal-backdrop" @click.self="emit('close')">
     <div class="modal-panel kvk-panel">
       <div class="modal-header">
-        <h3>🔥 KvK 跨服王座战（1服 vs 2服 · 独立 S1001 战场进程）</h3>
+        <h3>🔥 KvK 跨服王座战（全区服争霸 · 独立 S1001 战场进程）</h3>
         <button class="modal-close" @click="emit('close')">×</button>
       </div>
 

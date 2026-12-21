@@ -1,13 +1,15 @@
 package manager
 
 import (
+	"fmt"
+
 	"google.golang.org/protobuf/proto"
 
 	rankactor "simplegoactor/server/center/modules/rank/actor"
 	rankmodel "simplegoactor/server/center/modules/rank/model"
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/datastructure/skiplist"
-	"simplegoactor/server/common/define"
+	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 )
@@ -228,23 +230,18 @@ func (rankManager *RankManager) HandleExportCrossRankSnapshot(
 }
 
 /*
-功能: resolveSectorName 根据逻辑区服号返回默认区服展示名称
+功能: resolveSectorName 根据逻辑区服号从全局 db_sector 动态解析区服展示名称
 */
 func (rankManager *RankManager) resolveSectorName(sectorID int32) string {
-	switch sectorID {
-	case define.SectorIDFirst:
-		return "1服 · 荣耀王国"
-	case define.SectorIDSecond:
-		return "2服 · 苍穹帝国"
-	case define.SectorIDThird:
-		return "3服 · 烈焰圣域"
-	case define.SectorIDFourth:
-		return "4服 · 冰霜北境"
-	case define.SectorIDFifth:
-		return "5服 · 星辰远征"
-	default:
-		return "1服 · 荣耀王国"
+	if sectorID > 0 && mongo.Db.DbSector != nil {
+		if sectorDoc, err := mongo.Db.DbSector.FindOne(sectorID); err == nil && sectorDoc != nil && sectorDoc.Name != "" {
+			return sectorDoc.Name
+		}
 	}
+	if sectorID > 0 {
+		return fmt.Sprintf("%d服", sectorID)
+	}
+	return "未知区服"
 }
 
 /*

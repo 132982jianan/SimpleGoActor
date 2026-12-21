@@ -11,20 +11,24 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
+	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/di"
 	"simplegoactor/server/common/etcd"
 )
 
 /*
-订阅 etcd 节点实例列表并维护 gRPC 长连接池 对于 game 节点，使用业务服号 ServerID（1/2/1001）作为连接路由键，支持按 serverId 精准跨服通讯。
+订阅 etcd 节点实例列表、维护 gRPC 长连接池与对齐 LF 的联盟固定槽位路由器
+对于 game 节点，使用业务服号 ServerID（1~5/1001）作为连接路由键，支持按 serverId 精准跨服通讯。
 */
 type NodeSubscriber struct {
-	etcdService *etcd.EtcdService `inject:""` //访问 etcd 客户端进行服务健康注册与节点变更监听
+	appConfig   *config.AppConfig `inject:""` //读取联盟服固定分片槽位数（alliance_shard_count）等节点配置
+	etcdService *etcd.EtcdService `inject:""` //访问 etcd 客户端进行服务健康注册、节点监听与联盟覆写路由监听
 	watchKinds  []etcd.NodeKind   //当前订阅监听的集群节点类型集合
 
 	mu                sync.RWMutex                      //保护内部并发结构读写的互斥锁或读写锁
 	nodeKey2ConnMap   map[nodeConnKey]*managedNodeConn  //节点连接键到受管 gRPC 长连接的缓存映射
 	kind2NodeListMap  map[etcd.NodeKind][]etcd.NodeInfo //按节点类型分组的健康在线节点缓存列表
+	allianceRouter    *AllianceRouter                   //联盟服固定 2^n 槽位与 replace_server 热备路由器
 	roundRobinCounter atomic.Uint64                     //同类型节点轮询负载均衡原子计数器
 	stopCh            chan struct{}                     //通知后台常驻协程优雅退出的关闭信号通道
 }
@@ -56,12 +60,17 @@ func (nodeSubscriber *NodeSubscriber) Init() error {
 	}
 	nodeSubscriber.nodeKey2ConnMap = make(map[nodeConnKey]*managedNodeConn)
 	nodeSubscriber.kind2NodeListMap = make(map[etcd.NodeKind][]etcd.NodeInfo)
+	shardCount := DefaultAllianceShardCount
+	if nodeSubscriber.appConfig != nil && nodeSubscriber.appConfig.Node.AllianceShardCount > 0 {
+		shardCount = nodeSubscriber.appConfig.Node.AllianceShardCount
+	}
+	nodeSubscriber.allianceRouter = NewAllianceRouter(shardCount)
 	nodeSubscriber.stopCh = make(chan struct{})
 	return nil
 }
 
 /*
-功能: Start 拉取初始节点快照、注册 etcd Watch 并启动周期补偿刷新
+功能: Start 拉取初始节点快照与联盟热备覆写表、注册 etcd Watch 并启动周期补偿刷新
 */
 func (nodeSubscriber *NodeSubscriber) Start() error {
 	for _, watchKind := range nodeSubscriber.watchKinds {
@@ -74,6 +83,17 @@ func (nodeSubscriber *NodeSubscriber) Start() error {
 		}); err != nil {
 			slog.Warn("watch etcd kind failed, will rely on periodic sync", "kind", targetKind, "error", err)
 		}
+	}
+
+	// 拉取并监听联盟服热备覆写路由表（对齐 LF replace_server）
+	replaceKey := nodeSubscriber.etcdService.AllianceReplaceRoutingKey()
+	if rawReplace, err := nodeSubscriber.etcdService.GetValue(replaceKey); err == nil {
+		nodeSubscriber.applyAllianceReplaceSpec(rawReplace)
+	}
+	if err := nodeSubscriber.etcdService.WatchKey(replaceKey, func(latestValue string) {
+		nodeSubscriber.applyAllianceReplaceSpec(latestValue)
+	}); err != nil {
+		slog.Warn("watch alliance replace routing key failed, will rely on periodic sync", "key", replaceKey, "error", err)
 	}
 
 	go nodeSubscriber.periodicSyncLoop()
@@ -123,8 +143,81 @@ func (nodeSubscriber *NodeSubscriber) periodicSyncLoop() {
 					nodeSubscriber.reconcileKind(watchKind, nodes)
 				}
 			}
+			replaceKey := nodeSubscriber.etcdService.AllianceReplaceRoutingKey()
+			if rawReplace, err := nodeSubscriber.etcdService.GetValue(replaceKey); err == nil {
+				nodeSubscriber.applyAllianceReplaceSpec(rawReplace)
+			}
 		}
 	}
+}
+
+/*
+功能: applyAllianceReplaceSpec 应用最新拉取或监听到的联盟热备覆写表达式（格式错误时告警并保留旧路由）
+*/
+func (nodeSubscriber *NodeSubscriber) applyAllianceReplaceSpec(rawSpec string) {
+	if nodeSubscriber.allianceRouter == nil {
+		return
+	}
+	if err := nodeSubscriber.allianceRouter.ApplyReplaceSpec(rawSpec); err != nil {
+		slog.Warn("apply alliance replace routing spec failed, keeping previous table", "raw", rawSpec, "error", err)
+		return
+	}
+	snapshot := nodeSubscriber.allianceRouter.Snapshot()
+	slog.Info("alliance routing replace spec synced", "shardCount", snapshot.ShardCount, "replaceSpec", snapshot.ReplaceSpec)
+}
+
+/*
+功能: ResolveAllianceNodeID 按固定 2^n 槽位与 replace_server 覆写表解析目标联盟节点 ID
+*/
+func (nodeSubscriber *NodeSubscriber) ResolveAllianceNodeID(sectorID int32) (int32, error) {
+	if nodeSubscriber.allianceRouter == nil {
+		return 0, fmt.Errorf("alliance router is not initialized")
+	}
+	return nodeSubscriber.allianceRouter.ResolveNodeID(sectorID)
+}
+
+/*
+功能: GetAllianceRoutingSnapshot 返回当前联盟服固定分片槽位与热备覆写映射快照
+*/
+func (nodeSubscriber *NodeSubscriber) GetAllianceRoutingSnapshot() AllianceRoutingSnapshot {
+	if nodeSubscriber.allianceRouter == nil {
+		return AllianceRoutingSnapshot{
+			ShardCount: DefaultAllianceShardCount,
+			Slot2Node:  make(map[int32]int32),
+		}
+	}
+	return nodeSubscriber.allianceRouter.Snapshot()
+}
+
+/*
+功能: UpdateAllianceReplaceSpec 校验并向 etcd 持久化新的联盟热备覆写表（空串则删除恢复默认槽位）
+*/
+func (nodeSubscriber *NodeSubscriber) UpdateAllianceReplaceSpec(rawSpec string) (AllianceRoutingSnapshot, error) {
+	if nodeSubscriber.allianceRouter == nil {
+		return AllianceRoutingSnapshot{}, fmt.Errorf("alliance router is not initialized")
+	}
+	shardCount := nodeSubscriber.allianceRouter.ShardCount()
+	_, normalized, err := ParseAllianceReplaceSpec(rawSpec, shardCount)
+	if err != nil {
+		return AllianceRoutingSnapshot{}, err
+	}
+
+	if nodeSubscriber.etcdService != nil {
+		replaceKey := nodeSubscriber.etcdService.AllianceReplaceRoutingKey()
+		if normalized == "" {
+			if delErr := nodeSubscriber.etcdService.DeleteKey(replaceKey); delErr != nil {
+				return AllianceRoutingSnapshot{}, delErr
+			}
+		} else {
+			if putErr := nodeSubscriber.etcdService.PutValue(replaceKey, normalized); putErr != nil {
+				return AllianceRoutingSnapshot{}, putErr
+			}
+		}
+	}
+	if applyErr := nodeSubscriber.allianceRouter.ApplyReplaceSpec(normalized); applyErr != nil {
+		return AllianceRoutingSnapshot{}, applyErr
+	}
+	return nodeSubscriber.allianceRouter.Snapshot(), nil
 }
 
 /*

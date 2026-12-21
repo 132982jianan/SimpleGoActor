@@ -3,7 +3,6 @@ package rpc
 import (
 	"context"
 	"fmt"
-	"sort"
 	"sync/atomic"
 
 	"google.golang.org/grpc"
@@ -62,30 +61,36 @@ func GetHealthyGameNode(serverID int32) (etcd.NodeInfo, bool) {
 }
 
 /*
-功能: PickAllianceNodeID 按区服 ID 对多联盟服节点（如 alliance1~alliance4）做确定性一致性分片路由
+功能: PickAllianceNodeID 按固定 2^n 分片槽位与 etcd 热备覆写表解析目标联盟服节点 ID（对齐 LF，单节点宕机不触发漂移）
 */
 func PickAllianceNodeID(sectorID int32) (int32, error) {
-	nodes := ListHealthyNodes(etcd.NodeKindAlliance)
-	return pickAllianceNodeIDFromList(nodes, sectorID)
+	cluster := defaultClusterRef.Load()
+	if cluster == nil || cluster.nodeSubscriber == nil {
+		return 0, fmt.Errorf("rpc cluster not initialized")
+	}
+	return cluster.nodeSubscriber.ResolveAllianceNodeID(sectorID)
 }
 
 /*
-功能: pickAllianceNodeIDFromList 基于按 NodeID 升序排列的健康联盟节点列表计算目标联盟节点 ID
+功能: GetAllianceRoutingSnapshot 返回当前联盟服固定分片槽位与热备覆写路由表快照
 */
-func pickAllianceNodeIDFromList(nodes []etcd.NodeInfo, sectorID int32) (int32, error) {
-	if len(nodes) == 0 {
-		return 0, fmt.Errorf("no healthy alliance nodes available")
+func GetAllianceRoutingSnapshot() AllianceRoutingSnapshot {
+	cluster := defaultClusterRef.Load()
+	if cluster == nil || cluster.nodeSubscriber == nil {
+		return NewAllianceRouter(DefaultAllianceShardCount).Snapshot()
 	}
-	sorted := make([]etcd.NodeInfo, len(nodes))
-	copy(sorted, nodes)
-	sort.Slice(sorted, func(i, j int) bool {
-		return sorted[i].NodeID < sorted[j].NodeID
-	})
-	idx := 0
-	if sectorID > 0 {
-		idx = int((sectorID - 1) % int32(len(sorted)))
+	return cluster.nodeSubscriber.GetAllianceRoutingSnapshot()
+}
+
+/*
+功能: UpdateAllianceReplaceSpec 更新持久化至 etcd 的联盟服热备覆写路由表并立即同步本地路由
+*/
+func UpdateAllianceReplaceSpec(rawSpec string) (AllianceRoutingSnapshot, error) {
+	cluster := defaultClusterRef.Load()
+	if cluster == nil || cluster.nodeSubscriber == nil {
+		return AllianceRoutingSnapshot{}, fmt.Errorf("rpc cluster not initialized")
 	}
-	return sorted[idx].NodeID, nil
+	return cluster.nodeSubscriber.UpdateAllianceReplaceSpec(rawSpec)
 }
 
 // ==================== 强类型节点快捷调用（零 ctx、零闭包、零业务耦合） ====================

@@ -168,13 +168,39 @@ func (gmManager *GmManager) HandleClusterStatus() *model.GmClusterStatusResponse
 	}
 
 	return &model.GmClusterStatusResponse{
-		ServerTimeMs: clock.NowMillis(),
-		OffsetMs:     clock.OffsetMillis(),
-		Games:        gameStats,
-		Alliances:    allianceNodes,
-		Centers:      centerNodes,
-		Kvk:          kvkInfo,
+		ServerTimeMs:    clock.NowMillis(),
+		OffsetMs:        clock.OffsetMillis(),
+		Games:           gameStats,
+		Alliances:       allianceNodes,
+		AllianceRouting: rpc.GetAllianceRoutingSnapshot(),
+		Centers:         centerNodes,
+		Kvk:             kvkInfo,
 	}
+}
+
+/*
+功能: HandleAllianceReplace 校验并写入 etcd 联盟热备覆写路由表（对齐 LF replace_server，空串恢复默认槽位）
+*/
+func (gmManager *GmManager) HandleAllianceReplace(request *model.GmAllianceReplaceRequest) (*model.GmAllianceReplaceResponse, error) {
+	// 1. 提取覆写表达式并先做格式与槽位范围前置校验
+	replaceSpec := ""
+	if request != nil {
+		replaceSpec = request.ReplaceSpec
+	}
+	currentSnapshot := rpc.GetAllianceRoutingSnapshot()
+	if _, _, err := rpc.ParseAllianceReplaceSpec(replaceSpec, currentSnapshot.ShardCount); err != nil {
+		return nil, httputil.BadRequest(err.Error())
+	}
+
+	// 2. 持久化至 etcd 并触发全集群 Watch 实时生效
+	updatedSnapshot, err := rpc.UpdateAllianceReplaceSpec(replaceSpec)
+	if err != nil {
+		return nil, httputil.ServiceUnavailable(fmt.Sprintf("更新联盟热备路由覆写表失败: %v", err))
+	}
+	return &model.GmAllianceReplaceResponse{
+		Ok:      true,
+		Routing: updatedSnapshot,
+	}, nil
 }
 
 /*

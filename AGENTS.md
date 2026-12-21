@@ -34,7 +34,7 @@
 | `portal` | `--kind=portal --id=1` | HTTP `30000` | `31000` | `global`（`db_sector/db_account`） | 选服直连路由 `/api/sectors`（1~5服）、GM 调试 `/api/gm/*` |
 | `game1` ~ `game5` | `--kind=game --id=1..5 --server-id=1..5 --server-mode=normal` | WS `30100`~`30104` | `31200`~`31204` | `s1`~`s5` + `global(sector/account)` | 1~5 常规服内城+大地图合一（100% 同构）：`Session/Account/Player/SlgMap/SlgRally/SlgBattle/ServerRank/ServerChat` |
 | `game1001` | `--kind=game --id=6 --server-id=1001 --server-mode=kvk` | WS `30105` | `31205` | `s1001` + `global(sector/account)` | KvK 跨服战场（与常规服完全同构，进程内零 RPC 运行内城+战场大地图） |
-| `alliance1` ~ `alliance4` | `--kind=alliance --id=1..4` | — | `31400`~`31403` | `simplegoactor_alliance` | 4 节点独立联盟服集群：按 `sectorId` 确定性一致性分片路由（`(sectorId-1)%len(nodes)`），拆分为 `alliancemgr`（`AllianceMgrActor`）与 `alliance`（`AllianceActor`）两个独立 Actor 包，支持向玩家当前所在服（含 1001）主动回推帮助与科技升级 |
+| `alliance1` ~ `alliance4` | `--kind=alliance --id=1..4` | — | `31400`~`31403` | `simplegoactor_alliance` | 4 节点独立联盟服集群：对齐 LF `AllianceRemoteService` 固定 $2^n$ 槽位路由（`node.alliance_shard_count=4`，`(sectorId-1) & (shardCount-1)`，不随宕机缩容漂移），支持经 etcd `routing/alliance_replace`（`/api/gm/alliance/replace`）将故障槽位定向切至热备节点（编号 `>= 99`）；拆分为 `alliancemgr`（`AllianceMgrActor`）与 `alliance`（`AllianceActor`）两个独立 Actor 包，支持向玩家当前所在服（含 1001）主动回推帮助与科技升级 |
 | `center` | `--kind=center --id=1` | — | `31300` | `global`（`kvk/mail/clock/...`） | `SlgKvkSupervisorActor`（5阶段赛程+节流每批50人返乡）、`MailActor`、`ChatActor`、`RankActor`（KvK 跳表三榜）与逻辑时钟持久化广播 |
 | `etcd` | v3.5.17 | `42379` | — | — | 服务发现与健康租约 |
 | `mongodb` | 5.0.14 | `47017` | — | 三层逻辑分库 | 持久化存储（零 Redis） |

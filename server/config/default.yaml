@@ -12,6 +12,7 @@ node:
   game_base_rpc_port: 21200
   center_base_rpc_port: 21300
   alliance_base_rpc_port: 21400
+  alliance_shard_count: 4
 
 log:
   level: info

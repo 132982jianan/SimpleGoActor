@@ -43,6 +43,7 @@ func DefaultConfig() *AppConfig {
 			GameBaseRPCPort:     21200,
 			CenterBaseRPCPort:   21300,
 			AllianceBaseRPCPort: 21400,
+			AllianceShardCount:  4,
 		},
 		Log: LogConfig{
 			Level:  "info",
@@ -107,10 +108,23 @@ func Load(configPath string, overrideKind string, overrideID int32, overrideServ
 	if appConfig.Node.ServerMode != ServerModeNormal && appConfig.Node.ServerMode != ServerModeKvk {
 		return nil, fmt.Errorf("unsupported server mode %q (allowed: normal | kvk)", appConfig.Node.ServerMode)
 	}
+	if appConfig.Node.AllianceShardCount <= 0 {
+		appConfig.Node.AllianceShardCount = 4
+	}
+	if !isPowerOfTwoInt32(appConfig.Node.AllianceShardCount) {
+		return nil, fmt.Errorf("node.alliance_shard_count must be power of two (e.g. 1, 2, 4, 8), got %d", appConfig.Node.AllianceShardCount)
+	}
 	if strings.TrimSpace(appConfig.Mongo.DatabasePrefix) == "" {
 		appConfig.Mongo.DatabasePrefix = "simplegoactor"
 	}
 	return appConfig, nil
+}
+
+/*
+功能: isPowerOfTwoInt32 校验分片槽位数是否为 2 的正整数次幂（保证位运算掩码路由正确）
+*/
+func isPowerOfTwoInt32(value int32) bool {
+	return value > 0 && (value&(value-1)) == 0
 }
 
 /*
@@ -124,6 +138,7 @@ func applyEnvOverrides(appConfig *AppConfig) {
 	overrideString(&appConfig.Node.PrivateIP, "NODE_PRIVATE_IP")
 	overrideString(&appConfig.Node.PublicIP, "NODE_PUBLIC_IP")
 	overrideInt32(&appConfig.Node.PortOffset, "RPC_CONFIG_PORT_OFFSET")
+	overrideInt32(&appConfig.Node.AllianceShardCount, "ALLIANCE_SHARD_COUNT")
 
 	overrideString(&appConfig.Log.Level, "LOG_LEVEL")
 	overrideString(&appConfig.Log.Format, "LOG_FORMAT")

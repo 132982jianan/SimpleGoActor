@@ -294,6 +294,111 @@ func (etcdService *EtcdService) SelectHealthyNodes(nodeKind NodeKind) ([]NodeInf
 }
 
 /*
+功能: AllianceReplaceRoutingKey 返回联盟服热备替换路由表在 etcd 中的完整键路径（对齐 LF replace_server）
+*/
+func (etcdService *EtcdService) AllianceReplaceRoutingKey() string {
+	return fmt.Sprintf("%s/routing/alliance_replace", etcdService.keyPrefix())
+}
+
+/*
+功能: GetValue 读取 etcd 指定键的字符串值（键不存在时返回空串且无错误）
+*/
+func (etcdService *EtcdService) GetValue(key string) (string, error) {
+	if etcdService.etcdClient == nil {
+		return "", fmt.Errorf("etcd client is not initialized")
+	}
+	queryCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	getResp, err := etcdService.etcdClient.Get(queryCtx, key)
+	if err != nil {
+		return "", fmt.Errorf("etcd get key %s failed: %w", key, err)
+	}
+	if len(getResp.Kvs) == 0 {
+		return "", nil
+	}
+	return string(getResp.Kvs[0].Value), nil
+}
+
+/*
+功能: PutValue 向 etcd 指定键写入持久化配置值（不绑定节点临时租约）
+*/
+func (etcdService *EtcdService) PutValue(key string, value string) error {
+	if etcdService.etcdClient == nil {
+		return fmt.Errorf("etcd client is not initialized")
+	}
+	putCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if _, err := etcdService.etcdClient.Put(putCtx, key, value); err != nil {
+		return fmt.Errorf("etcd put key %s failed: %w", key, err)
+	}
+	return nil
+}
+
+/*
+功能: DeleteKey 从 etcd 删除指定键
+*/
+func (etcdService *EtcdService) DeleteKey(key string) error {
+	if etcdService.etcdClient == nil {
+		return fmt.Errorf("etcd client is not initialized")
+	}
+	delCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if _, err := etcdService.etcdClient.Delete(delCtx, key); err != nil {
+		return fmt.Errorf("etcd delete key %s failed: %w", key, err)
+	}
+	return nil
+}
+
+/*
+功能: WatchKey 监听 etcd 指定单键的变更或删除事件，并在每次变更时回调最新字符串值
+*/
+func (etcdService *EtcdService) WatchKey(key string, onChange func(string)) error {
+	if etcdService.etcdClient == nil {
+		return fmt.Errorf("etcd client is not initialized")
+	}
+	watchCtx, cancelWatch := context.WithCancel(context.Background())
+	etcdService.mu.Lock()
+	etcdService.watchCancels = append(etcdService.watchCancels, cancelWatch)
+	etcdService.mu.Unlock()
+
+	go func() {
+		watchCh := etcdService.etcdClient.Watch(watchCtx, key)
+		for {
+			select {
+			case <-watchCtx.Done():
+				return
+			case watchResp, ok := <-watchCh:
+				if !ok {
+					if watchCtx.Err() != nil {
+						return
+					}
+					time.Sleep(1 * time.Second)
+					watchCh = etcdService.etcdClient.Watch(watchCtx, key)
+					continue
+				}
+				if watchResp.Err() != nil {
+					slog.Warn("etcd watch key error", "key", key, "error", watchResp.Err())
+					continue
+				}
+				if len(watchResp.Events) == 0 {
+					continue
+				}
+				latestValue, err := etcdService.GetValue(key)
+				if err != nil {
+					slog.Warn("refresh value after etcd key watch event failed", "key", key, "error", err)
+					continue
+				}
+				onChange(latestValue)
+			}
+		}
+	}()
+	return nil
+}
+
+/*
 功能: WatchKind 监听指定 NodeKind 前缀下的节点上下线事件，并在每次变更时回调最新全量节点列表
 */
 func (etcdService *EtcdService) WatchKind(nodeKind NodeKind, onChange func([]NodeInfo)) error {

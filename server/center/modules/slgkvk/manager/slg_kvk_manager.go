@@ -3,6 +3,7 @@ package manager
 import (
 	"fmt"
 	"log/slog"
+	"sort"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -138,11 +139,11 @@ func phaseLabel(phase int32) string {
 }
 
 /*
-功能: buildSectorScores 初始化或补齐 1~5 服在 KvK 赛季中的区服总积分统计结构
+功能: buildSectorScores 从全局 db_sector 动态初始化或补齐各常规服在 KvK 赛季中的区服总积分统计结构
 */
 func (slgKvkManager *SlgKvkManager) buildSectorScores() []*clientpb.SlgKvkSectorScore {
 	_, sectors := slgKvkManager.rankService.ExportSnapshot()
-	byID := make(map[int32]*clientpb.SlgKvkSectorScore)
+	byID := make(map[int32]*clientpb.SlgKvkSectorScore, len(sectors))
 	for _, sectorMeta := range sectors {
 		byID[sectorMeta.SectorID] = &clientpb.SlgKvkSectorScore{
 			SectorId:   sectorMeta.SectorID,
@@ -151,21 +152,31 @@ func (slgKvkManager *SlgKvkManager) buildSectorScores() []*clientpb.SlgKvkSector
 			TotalKills: sectorMeta.Kills,
 		}
 	}
-	defaultNames := map[int32]string{
-		1: "1服 · 荣耀王国",
-		2: "2服 · 苍穹帝国",
-		3: "3服 · 烈焰圣域",
-		4: "4服 · 冰霜北境",
-		5: "5服 · 星辰远征",
-	}
-	out := make([]*clientpb.SlgKvkSectorScore, 0, 5)
-	for sectorID := int32(1); sectorID <= 5; sectorID++ {
-		if existing, ok := byID[sectorID]; ok {
-			out = append(out, existing)
-		} else {
-			out = append(out, &clientpb.SlgKvkSectorScore{SectorId: sectorID, SectorName: defaultNames[sectorID]})
+
+	if mongo.Db.DbSector != nil {
+		if sectorDocs, err := mongo.Db.DbSector.FindMany(mongo.All[db.DbSector](), mongo.NoSort[db.DbSector](), 200); err == nil && len(sectorDocs) > 0 {
+			for _, sectorDoc := range sectorDocs {
+				if existing, ok := byID[sectorDoc.SectorID]; ok {
+					if sectorDoc.Name != "" {
+						existing.SectorName = sectorDoc.Name
+					}
+				} else {
+					byID[sectorDoc.SectorID] = &clientpb.SlgKvkSectorScore{
+						SectorId:   sectorDoc.SectorID,
+						SectorName: sectorDoc.Name,
+					}
+				}
+			}
 		}
 	}
+
+	out := make([]*clientpb.SlgKvkSectorScore, 0, len(byID))
+	for _, sectorScore := range byID {
+		out = append(out, sectorScore)
+	}
+	sort.Slice(out, func(leftIndex, rightIndex int) bool {
+		return out[leftIndex].GetSectorId() < out[rightIndex].GetSectorId()
+	})
 	return out
 }
 
@@ -196,7 +207,7 @@ func (slgKvkManager *SlgKvkManager) transitionToPhase(state *kvkactor.SlgKvkSupe
 	// 2. 组装全服公告并在进入结算期时触发奖励邮件与防雪崩分批返乡
 	notice := fmt.Sprintf("KvK 跨服王座争霸进入【%s】！", phaseLabel(targetPhase))
 	if targetPhase == KvkPhaseFighting {
-		notice = "KvK 跨服激战期正式开启！1服与2服领主可前往 1001 跨服战场争夺帝国王座！"
+		notice = "KvK 跨服激战期正式开启！各常规服领主可前往 1001 跨服战场争夺帝国王座！"
 	} else if targetPhase == KvkPhaseSettling {
 		notice = "KvK 激战期已结束，进入结算期！正在安全分批送返全部领主并发放赛季三榜奖励邮件。"
 		if !doc.Settled {

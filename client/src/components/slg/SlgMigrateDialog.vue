@@ -33,7 +33,7 @@ async function doMigrate(targetSectorId: number) {
   <div v-if="visible" class="modal-backdrop" @click.self="emit('close')">
     <div class="modal-panel migrate-panel">
       <div class="modal-header">
-        <h3>🌍 王国永久迁服（1服 ↔ 2服 同构切服）</h3>
+        <h3>🌍 王国永久迁服（跨服同构切服）</h3>
         <button class="modal-close" @click="emit('close')">×</button>
       </div>
 

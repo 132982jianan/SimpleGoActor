@@ -29,4 +29,7 @@ func (gmController *GmController) RegisterRoutes(serveMux *http.ServeMux) {
 
 	//功能：（GM -> Portal.GmService）查询全集群各节点健康状态、大地图负载与 KvK 赛季摘要。
 	serveMux.HandleFunc("/api/gm/cluster/status", httputil.HandleGet(gmController.gmService.HandleClusterStatus))
+
+	//功能：（GM -> Portal.GmService）更新或清空联盟服热备路由覆写表（对齐 LF replace_server）。
+	serveMux.HandleFunc("/api/gm/alliance/replace", httputil.HandlePostOptional(gmController.gmService.HandleAllianceReplace))
 }
