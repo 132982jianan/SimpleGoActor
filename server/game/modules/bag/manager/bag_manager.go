@@ -6,6 +6,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/proto/clientpb"
+	"simplegoactor/server/common/xls"
 	"simplegoactor/server/game/modules/player"
 	playeractor "simplegoactor/server/game/modules/player/actor"
 )
@@ -71,7 +72,7 @@ func (bagManager *BagManager) HandleItemUse(playerActor *playeractor.PlayerActor
 	changed := make([]*clientpb.ItemStack, 0, 2)
 
 	switch itemCfg.ItemType {
-	case 14: // SLG 资源宝箱
+	case xls.EItemType_slg_resource_box:
 		player.ConsumeItem(itemID, count)
 		resItemID := int32(itemCfg.EffectParam1)
 		resGain := itemCfg.EffectParam2 * count
@@ -80,7 +81,7 @@ func (bagManager *BagManager) HandleItemUse(playerActor *playeractor.PlayerActor
 			&clientpb.ItemStack{ItemId: itemID, Count: player.ItemCount(itemID)},
 			&clientpb.ItemStack{ItemId: resItemID, Count: nextRes},
 		)
-	case 10: // 体力药水
+	case xls.EItemType_slg_stamina:
 		player.ConsumeItem(itemID, count)
 		player.RefreshStamina(nowMs)
 		player.Doc.SlgData.Stamina += int32(itemCfg.EffectParam1 * count)
@@ -89,7 +90,7 @@ func (bagManager *BagManager) HandleItemUse(playerActor *playeractor.PlayerActor
 			player.Doc.SlgData.Stamina = maxStamina * 2
 		}
 		changed = append(changed, &clientpb.ItemStack{ItemId: itemID, Count: player.ItemCount(itemID)})
-	case 8: // 和平护盾
+	case xls.EItemType_slg_shield:
 		player.ConsumeItem(itemID, count)
 		durMs := itemCfg.EffectParam1 * 1000 * count
 		baseMs := nowMs

@@ -11,7 +11,6 @@ import "client/error.proto";
 message HeartReq {
   int64 client_time = 1;  // 客户端时间戳（毫秒）
 }
-// 心跳响应
 message HeartResp {
   ErrorCode code        = 1;  // 错误码
   int64     server_time = 2;  // 服务端逻辑时间戳（毫秒）
@@ -24,7 +23,6 @@ message PlayerLoginReq {
   string transfer_token = 3;  // 切服一次性票据（常规登录留空）
   string nickname       = 4;  // 首次创角可选领主昵称
 }
-// 角色登录响应
 message PlayerLoginResp {
   ErrorCode   code              = 1;  // 错误码
   PlayerBrief brief             = 2;  // 玩家简要档案

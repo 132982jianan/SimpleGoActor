@@ -7,6 +7,7 @@ import (
 	rankmodel "simplegoactor/server/center/modules/rank/model"
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/datastructure/skiplist"
+	"simplegoactor/server/common/define"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 )
@@ -231,15 +232,15 @@ func (rankManager *RankManager) HandleExportCrossRankSnapshot(
 */
 func (rankManager *RankManager) resolveSectorName(sectorID int32) string {
 	switch sectorID {
-	case 1:
+	case define.SectorIDFirst:
 		return "1服 · 荣耀王国"
-	case 2:
+	case define.SectorIDSecond:
 		return "2服 · 苍穹帝国"
-	case 3:
+	case define.SectorIDThird:
 		return "3服 · 烈焰圣域"
-	case 4:
+	case define.SectorIDFourth:
 		return "4服 · 冰霜北境"
-	case 5:
+	case define.SectorIDFifth:
 		return "5服 · 星辰远征"
 	default:
 		return "1服 · 荣耀王国"

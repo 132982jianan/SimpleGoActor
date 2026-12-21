@@ -14,7 +14,7 @@ import (
 )
 
 // 统一生命周期启动分层常量（数值越小越先 Init/Start，停服时严格逆序越晚 Stop）
-// Game 停服严格遵循：WSServer -> SlgBattle -> SlgRegion -> SlgWorld -> Session -> Account -> Player -> ServerRank -> Cluster -> NodeSubscriber -> Etcd -> GRPC -> Mongo -> Config
+// Game 停服严格遵循：WSServer -> SlgBattle -> SlgWorld(SlgMapActor) -> Session -> Account -> Player -> ServerRank -> Cluster -> NodeSubscriber -> Etcd -> GRPC -> Mongo -> Config
 const (
 	OrderConfig     = -500 //配置与策划表加载层优先级（最先启动、最后停止）
 	OrderDatabase   = -400 //MongoDB 三层逻辑分库连接层优先级
@@ -27,8 +27,7 @@ const (
 	OrderPlayer     = 0    //玩家主档 PlayerActor 服务优先级
 	OrderAccount    = 10   //账号登录认证 AccountActor 服务优先级
 	OrderSession    = 20   //客户端会话 SessionActor 服务优先级
-	OrderSlgWorld   = 30   //大地图全局协调 SlgWorldCoordActor 服务优先级
-	OrderSlgRegion  = 40   //36 块大地图分块 SlgRegionActor 服务优先级
+	OrderSlgWorld   = 30   //单一权威大地图 SlgMapActor 服务优先级
 	OrderSlgBattle  = 50   //实时团战引擎 SlgBattleActor 服务优先级
 	OrderGateway    = 100  //对外 HTTP/WS 网关接入层优先级（最后启动、最先停止）
 )

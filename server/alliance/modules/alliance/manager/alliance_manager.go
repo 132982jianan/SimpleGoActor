@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
 	"google.golang.org/protobuf/proto"
 
 	allianceactor "simplegoactor/server/alliance/modules/alliance/actor"
@@ -13,6 +12,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
+	"simplegoactor/server/common/define"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
@@ -84,25 +84,41 @@ func (allianceManager *AllianceManager) ensureAllianceLoaded(allianceActor *alli
 	state.Alliance = doc
 
 	if mongo.Db.DbAllianceMember != nil {
-		members, _ := mongo.Db.DbAllianceMember.FindMany(bson.M{"alliance_id": allianceID}, nil, 500)
+		members, _ := mongo.Db.DbAllianceMember.FindMany(
+			mongo.Eq(db.DbAllianceMemberField.AllianceID, allianceID),
+			mongo.NoSort[db.DbAllianceMember](),
+			500,
+		)
 		for _, memberDoc := range members {
 			state.MemberMap[memberDoc.PlayerID] = memberDoc
 		}
 	}
 	if mongo.Db.DbAllianceApply != nil {
-		applies, _ := mongo.Db.DbAllianceApply.FindMany(bson.M{"alliance_id": allianceID}, nil, 200)
+		applies, _ := mongo.Db.DbAllianceApply.FindMany(
+			mongo.Eq(db.DbAllianceApplyField.AllianceID, allianceID),
+			mongo.NoSort[db.DbAllianceApply](),
+			200,
+		)
 		for _, applyDoc := range applies {
 			state.ApplyMap[applyDoc.PlayerID] = applyDoc
 		}
 	}
 	if mongo.Db.DbAllianceHelp != nil {
-		helps, _ := mongo.Db.DbAllianceHelp.FindMany(bson.M{"alliance_id": allianceID}, nil, 500)
+		helps, _ := mongo.Db.DbAllianceHelp.FindMany(
+			mongo.Eq(db.DbAllianceHelpField.AllianceID, allianceID),
+			mongo.NoSort[db.DbAllianceHelp](),
+			500,
+		)
 		for _, helpDoc := range helps {
 			state.HelpMap[helpDoc.HelpID] = helpDoc
 		}
 	}
 	if mongo.Db.DbAllianceLog != nil {
-		logs, _ := mongo.Db.DbAllianceLog.FindMany(bson.M{"alliance_id": allianceID}, bson.D{{Key: "created_at", Value: -1}}, 50)
+		logs, _ := mongo.Db.DbAllianceLog.FindMany(
+			mongo.Eq(db.DbAllianceLogField.AllianceID, allianceID),
+			mongo.SortBy(mongo.Desc(db.DbAllianceLogField.CreatedAt)),
+			50,
+		)
 		state.Logs = logs
 	}
 	return true
@@ -313,15 +329,15 @@ func (allianceManager *AllianceManager) HandleSubmitAllianceApply(
 
 	// 3. 主动通知所有在线的 R4/R5 审批官所在游戏服
 	detailBytes, _ := proto.Marshal(&clientpb.AllianceUpdatePush{
-		EventType: 6,
+		EventType: define.AllianceEventNewApply,
 		Notice:    fmt.Sprintf("%s 申请加入联盟", ask.GetNickname()),
 		Alliance:  allianceManager.buildDetailProto(state),
 	})
 	for _, memberDoc := range state.MemberMap {
-		if memberDoc.Rank >= 4 && state.MemberOnlineMap[memberDoc.PlayerID] {
+		if memberDoc.Rank >= define.AllianceRankOfficer && state.MemberOnlineMap[memberDoc.PlayerID] {
 			allianceManager.notifyGame(memberDoc.CurrentServerID, &rpcpb.GameAllianceNotifyAsk{
 				PlayerId:        memberDoc.PlayerID,
-				EventType:       6,
+				EventType:       define.AllianceEventNewApply,
 				AllianceId:      allianceDoc.AllianceID,
 				AllianceTag:     allianceDoc.Tag,
 				Notice:          fmt.Sprintf("%s 申请加入联盟", ask.GetNickname()),
@@ -402,13 +418,13 @@ func (allianceManager *AllianceManager) HandleReviewAllianceApply(
 
 	detail := allianceManager.buildDetailProto(state)
 	pushRaw, _ := proto.Marshal(&clientpb.AllianceUpdatePush{
-		EventType: 1,
+		EventType: define.AllianceEventJoinApproved,
 		Notice:    fmt.Sprintf("你已加入联盟 [%s]%s", allianceDoc.Tag, allianceDoc.Name),
 		Alliance:  detail,
 	})
 	allianceManager.notifyGame(member.CurrentServerID, &rpcpb.GameAllianceNotifyAsk{
 		PlayerId:        member.PlayerID,
-		EventType:       1,
+		EventType:       define.AllianceEventJoinApproved,
 		AllianceId:      allianceDoc.AllianceID,
 		AllianceTag:     allianceDoc.Tag,
 		TechLevels:      allianceManager.allianceProtoManager.CloneTechLevels(allianceDoc.TechLevels),
@@ -446,10 +462,10 @@ func (allianceManager *AllianceManager) HandleLeaveOrKickMember(
 	}
 	isSelf := targetID == ask.GetOperatorId()
 	if !isSelf {
-		if operator.Rank < 4 || operator.Rank <= target.Rank {
+		if operator.Rank < define.AllianceRankOfficer || operator.Rank <= target.Rank {
 			return &rpcpb.AllianceActorLeaveOrKickAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NO_PERMISSION)}, nil
 		}
-	} else if target.Rank == 5 && len(state.MemberMap) > 1 {
+	} else if target.Rank == define.AllianceRankLeader && len(state.MemberMap) > 1 {
 		return &rpcpb.AllianceActorLeaveOrKickAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_LEADER_CANNOT_LEAVE)}, nil
 	}
 
@@ -476,12 +492,12 @@ func (allianceManager *AllianceManager) HandleLeaveOrKickMember(
 	if !isSelf {
 		allianceManager.appendLog(state, fmt.Sprintf("%s 将 %s 移出了联盟", operator.Nickname, target.Nickname))
 		pushRaw, _ := proto.Marshal(&clientpb.AllianceUpdatePush{
-			EventType: 2,
+			EventType: define.AllianceEventKicked,
 			Notice:    fmt.Sprintf("你已被移出联盟 [%s]%s", allianceDoc.Tag, allianceDoc.Name),
 		})
 		allianceManager.notifyGame(target.CurrentServerID, &rpcpb.GameAllianceNotifyAsk{
 			PlayerId:        targetID,
-			EventType:       2,
+			EventType:       define.AllianceEventKicked,
 			AllianceId:      0,
 			AllianceTag:     "",
 			TechLevels:      map[int32]int32{},
@@ -526,14 +542,14 @@ func (allianceManager *AllianceManager) HandleChangeMemberRank(
 	if operator == nil || target == nil {
 		return &rpcpb.AllianceActorSetRankAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	if operator.Rank < 5 || ask.GetRank() < 1 || ask.GetRank() > 5 || ask.GetOperatorId() == ask.GetTargetId() {
+	if operator.Rank < define.AllianceRankLeader || ask.GetRank() < define.AllianceRankMin || ask.GetRank() > define.AllianceRankLeader || ask.GetOperatorId() == ask.GetTargetId() {
 		return &rpcpb.AllianceActorSetRankAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NO_PERMISSION)}, nil
 	}
 
 	// 2. 更新成员职级与官职（任命 R5 时同步完成盟主禅让）并持久化
-	if ask.GetRank() == 5 {
-		operator.Rank = 4
-		target.Rank = 5
+	if ask.GetRank() == define.AllianceRankLeader {
+		operator.Rank = define.AllianceRankOfficer
+		target.Rank = define.AllianceRankLeader
 		allianceDoc.LeaderID = target.PlayerID
 		allianceDoc.LeaderName = target.Nickname
 		if mongo.Db.DbAllianceMember != nil {
@@ -552,13 +568,13 @@ func (allianceManager *AllianceManager) HandleChangeMemberRank(
 	// 3. 推送目标成员所在游戏服更新职级并返回最新联盟详情
 	detail := allianceManager.buildDetailProto(state)
 	pushRaw, _ := proto.Marshal(&clientpb.AllianceUpdatePush{
-		EventType: 3,
+		EventType: define.AllianceEventRankChanged,
 		Notice:    fmt.Sprintf("你的联盟职级已调整为 R%d", target.Rank),
 		Alliance:  detail,
 	})
 	allianceManager.notifyGame(target.CurrentServerID, &rpcpb.GameAllianceNotifyAsk{
 		PlayerId:        target.PlayerID,
-		EventType:       3,
+		EventType:       define.AllianceEventRankChanged,
 		AllianceId:      allianceDoc.AllianceID,
 		AllianceTag:     allianceDoc.Tag,
 		Notice:          fmt.Sprintf("你的联盟职级已调整为 R%d", target.Rank),
@@ -699,7 +715,7 @@ func (allianceManager *AllianceManager) HandleHelpAllAllianceMembers(
 		}
 		allianceManager.notifyGame(targetServerID, &rpcpb.GameAllianceNotifyAsk{
 			PlayerId:    helpDoc.PlayerID,
-			EventType:   4,
+			EventType:   define.AllianceEventHelpClicked,
 			AllianceId:  allianceDoc.AllianceID,
 			AllianceTag: allianceDoc.Tag,
 			QueueId:     helpDoc.QueueID,
@@ -737,7 +753,7 @@ func (allianceManager *AllianceManager) HandleDonateAllianceTech(
 		return &rpcpb.AllianceActorDonateTechAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
 	techCfg := config.Tables().TbSlgTechConfig.Get(ask.GetTechId())
-	if techCfg == nil || techCfg.Category != 3 {
+	if techCfg == nil || techCfg.Category != define.TechCategoryAlliance {
 		return &rpcpb.AllianceActorDonateTechAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_CONFIG_NOT_FOUND)}, nil
 	}
 	curLv := allianceDoc.TechLevels[ask.GetTechId()]
@@ -769,7 +785,7 @@ func (allianceManager *AllianceManager) HandleDonateAllianceTech(
 	techSnap := allianceManager.allianceProtoManager.CloneTechLevels(allianceDoc.TechLevels)
 	if leveledUp {
 		pushRaw, _ := proto.Marshal(&clientpb.AllianceUpdatePush{
-			EventType: 5,
+			EventType: define.AllianceEventTechUpgraded,
 			Notice:    fmt.Sprintf("联盟科技【%s】升至 Lv.%d", techCfg.Name, curLv+1),
 			Alliance:  allianceManager.buildDetailProto(state),
 		})
@@ -777,7 +793,7 @@ func (allianceManager *AllianceManager) HandleDonateAllianceTech(
 			if state.MemberOnlineMap[memberItem.PlayerID] {
 				allianceManager.notifyGame(memberItem.CurrentServerID, &rpcpb.GameAllianceNotifyAsk{
 					PlayerId:        memberItem.PlayerID,
-					EventType:       5,
+					EventType:       define.AllianceEventTechUpgraded,
 					AllianceId:      allianceDoc.AllianceID,
 					AllianceTag:     allianceDoc.Tag,
 					TechLevels:      techSnap,

@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"sync"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
 	"google.golang.org/protobuf/proto"
 
 	"simplegoactor/server/common/actor"
@@ -419,13 +418,16 @@ func (slgTransferManager *SlgTransferManager) HandleMigrateServer(playerActor *p
 	fromSector := player.Doc.HomeSectorID
 	if mongo.Db.DbAccount != nil {
 		_, _ = mongo.Db.DbAccount.UpdateOne(
-			bson.M{"_id": player.Doc.Account, "players.player_id": player.Doc.PlayerID},
-			bson.M{"$set": bson.M{
-				"players.$.home_sector_id":    targetSectorID,
-				"players.$.current_server_id": targetSectorID,
-				"online_server_id":            targetSectorID,
-				"updated_at":                  clock.NowMillis(),
-			}},
+			mongo.And(
+				mongo.Eq(db.DbAccountField.Account, player.Doc.Account),
+				mongo.Eq(db.ArrayElemField(db.DbAccountField.Players, db.AccountRoleField.PlayerID), player.Doc.PlayerID),
+			),
+			mongo.Set(
+				mongo.Assign(db.ArrayPosField(db.DbAccountField.Players, db.AccountRoleField.HomeSectorID), targetSectorID),
+				mongo.Assign(db.ArrayPosField(db.DbAccountField.Players, db.AccountRoleField.CurrentServerID), targetSectorID),
+				mongo.Assign(db.DbAccountField.OnlineServerID, targetSectorID),
+				mongo.Assign(db.DbAccountField.UpdatedAt, clock.NowMillis()),
+			),
 		)
 	}
 	if mongo.Db.DbPlayer != nil {
@@ -558,12 +560,15 @@ func (slgTransferManager *SlgTransferManager) HandleKvkEnter(playerActor *player
 	slgTransferManager.playerService.PersistActor(playerActor)
 	if mongo.Db.DbAccount != nil {
 		_, _ = mongo.Db.DbAccount.UpdateOne(
-			bson.M{"_id": player.Doc.Account, "players.player_id": player.Doc.PlayerID},
-			bson.M{"$set": bson.M{
-				"players.$.current_server_id": kvkServerID,
-				"online_server_id":            kvkServerID,
-				"updated_at":                  clock.NowMillis(),
-			}},
+			mongo.And(
+				mongo.Eq(db.DbAccountField.Account, player.Doc.Account),
+				mongo.Eq(db.ArrayElemField(db.DbAccountField.Players, db.AccountRoleField.PlayerID), player.Doc.PlayerID),
+			),
+			mongo.Set(
+				mongo.Assign(db.ArrayPosField(db.DbAccountField.Players, db.AccountRoleField.CurrentServerID), kvkServerID),
+				mongo.Assign(db.DbAccountField.OnlineServerID, kvkServerID),
+				mongo.Assign(db.DbAccountField.UpdatedAt, clock.NowMillis()),
+			),
 		)
 	}
 
@@ -654,12 +659,15 @@ func (slgTransferManager *SlgTransferManager) RunPlayerKvkExit(playerActor *play
 	}
 	if mongo.Db.DbAccount != nil {
 		_, _ = mongo.Db.DbAccount.UpdateOne(
-			bson.M{"_id": player.Doc.Account, "players.player_id": player.Doc.PlayerID},
-			bson.M{"$set": bson.M{
-				"players.$.current_server_id": homeSector,
-				"online_server_id":            homeSector,
-				"updated_at":                  clock.NowMillis(),
-			}},
+			mongo.And(
+				mongo.Eq(db.DbAccountField.Account, player.Doc.Account),
+				mongo.Eq(db.ArrayElemField(db.DbAccountField.Players, db.AccountRoleField.PlayerID), player.Doc.PlayerID),
+			),
+			mongo.Set(
+				mongo.Assign(db.ArrayPosField(db.DbAccountField.Players, db.AccountRoleField.CurrentServerID), homeSector),
+				mongo.Assign(db.DbAccountField.OnlineServerID, homeSector),
+				mongo.Assign(db.DbAccountField.UpdatedAt, clock.NowMillis()),
+			),
 		)
 	}
 
@@ -709,7 +717,7 @@ func (slgTransferManager *SlgTransferManager) HandleForceKvkReturnBatch(ask *rpc
 	if batchSize <= 0 || batchSize > 100 {
 		batchSize = 50
 	}
-	docs, err := mongo.Db.DbPlayer.FindMany(bson.M{}, nil, batchSize+1)
+	docs, err := mongo.Db.DbPlayer.FindMany(mongo.All[db.DbPlayer](), mongo.NoSort[db.DbPlayer](), batchSize+1)
 	if err != nil {
 		return &rpcpb.GameForceKvkReturnAnswer{Ok: false}, nil
 	}
@@ -745,8 +753,13 @@ func (slgTransferManager *SlgTransferManager) HandleForceKvkReturnBatch(ask *rpc
 			_, _ = mongo.Db.DbPlayer.DeleteOne(doc.PlayerID)
 			if mongo.Db.DbAccount != nil {
 				_, _ = mongo.Db.DbAccount.UpdateOne(
-					bson.M{"_id": doc.Account, "players.player_id": doc.PlayerID},
-					bson.M{"$set": bson.M{"players.$.current_server_id": doc.HomeSectorID}},
+					mongo.And(
+						mongo.Eq(db.DbAccountField.Account, doc.Account),
+						mongo.Eq(db.ArrayElemField(db.DbAccountField.Players, db.AccountRoleField.PlayerID), doc.PlayerID),
+					),
+					mongo.Set(
+						mongo.Assign(db.ArrayPosField(db.DbAccountField.Players, db.AccountRoleField.CurrentServerID), doc.HomeSectorID),
+					),
 				)
 			}
 			returned++

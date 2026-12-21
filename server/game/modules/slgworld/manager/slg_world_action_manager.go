@@ -15,8 +15,9 @@ import (
 	"simplegoactor/server/game/modules/player"
 	playeractor "simplegoactor/server/game/modules/player/actor"
 	"simplegoactor/server/game/modules/slgrally"
-	worldactor "simplegoactor/server/game/modules/slgworld/actor"
+	mapactor "simplegoactor/server/game/modules/slgworld/actor"
 	worldmodel "simplegoactor/server/game/modules/slgworld/model"
+	maputil "simplegoactor/server/game/modules/slgworld/util"
 )
 
 /*
@@ -24,26 +25,26 @@ import (
 */
 type SlgWorldActionManager struct {
 	appConfig       *config.AppConfig         `inject:""` //读取当前游戏服 ID 与运行模式（normal/kvk）
-	actorManager    *actor.ActorManager       `inject:""` //向 SlgWorldCoordActor 调度视口、搜索、迁城与奇观指令
+	actorManager    *actor.ActorManager       `inject:""` //向唯一 SlgMapActor 调度视口、搜索、迁城与奇观指令
 	playerService   *player.PlayerService     `inject:""` //向客户端下发协议响应、主城快照并同步属性元数据
 	slgRallyService *slgrally.SlgRallyService `inject:""` //调度联盟集结房间查询、创建、加入与解散退兵
 }
 
 /*
-功能: worldActorID 构造本服全局大地图协调者 SlgWorldCoordActorID
+功能: mapActorID 构造本服唯一权威大地图 SlgMapActorID
 */
-func (slgWorldActionManager *SlgWorldActionManager) worldActorID() worldactor.SlgWorldCoordActorID {
-	return worldactor.SlgWorldCoordActorID{ServerID: slgWorldActionManager.appConfig.Node.EffectiveServerID()}
+func (slgWorldActionManager *SlgWorldActionManager) mapActorID() mapactor.SlgMapActorID {
+	return mapactor.SlgMapActorID{ServerID: slgWorldActionManager.appConfig.Node.EffectiveServerID()}
 }
 
 /*
 功能: HandleViewportSubscribe 更新玩家大地图视口范围订阅并返回可见 AOI 桶内对象与部队快照
 */
 func (slgWorldActionManager *SlgWorldActionManager) HandleViewportSubscribe(playerActor *playeractor.PlayerActor, req *clientpb.SlgViewportSubscribeReq) {
-	_, _ = actor.CallProtoWith[*rpcpb.SlgWorldViewportSubscribeAnswer](
+	_, _ = actor.CallProtoWith[*rpcpb.SlgMapViewportSubscribeAnswer](
 		slgWorldActionManager.actorManager,
-		slgWorldActionManager.worldActorID(),
-		&rpcpb.SlgWorldViewportSubscribeAsk{
+		slgWorldActionManager.mapActorID(),
+		&rpcpb.SlgMapViewportSubscribeAsk{
 			PlayerId: playerActor.ID.PlayerID,
 			MinX:     req.GetMinX(),
 			MinY:     req.GetMinY(),
@@ -62,10 +63,10 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleViewportSubscribe(play
 功能: HandleObjDetail 查询大地图单个静态实体（城池/矿点/野怪/圣坛）的详细信息
 */
 func (slgWorldActionManager *SlgWorldActionManager) HandleObjDetail(playerActor *playeractor.PlayerActor, req *clientpb.SlgObjDetailReq) {
-	ans, err := actor.CallProtoWith[*rpcpb.SlgWorldObjDetailAnswer](
+	ans, err := actor.CallProtoWith[*rpcpb.SlgMapObjDetailAnswer](
 		slgWorldActionManager.actorManager,
-		slgWorldActionManager.worldActorID(),
-		&rpcpb.SlgWorldObjDetailAsk{
+		slgWorldActionManager.mapActorID(),
+		&rpcpb.SlgMapObjDetailAsk{
 			PlayerId: playerActor.ID.PlayerID,
 			ObjId:    req.GetObjId(),
 		},
@@ -89,10 +90,10 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleObjDetail(playerActor 
 */
 func (slgWorldActionManager *SlgWorldActionManager) HandleMapSearch(playerActor *playeractor.PlayerActor, req *clientpb.SlgMapSearchReq) {
 	_, cityX, cityY := playerActor.State.Player.ActiveCityCoords(slgWorldActionManager.appConfig.Node.IsKvkMode())
-	ans, err := actor.CallProtoWith[*rpcpb.SlgWorldMapSearchAnswer](
+	ans, err := actor.CallProtoWith[*rpcpb.SlgMapSearchNearestAnswer](
 		slgWorldActionManager.actorManager,
-		slgWorldActionManager.worldActorID(),
-		&rpcpb.SlgWorldMapSearchAsk{
+		slgWorldActionManager.mapActorID(),
+		&rpcpb.SlgMapSearchNearestAsk{
 			PlayerId: playerActor.ID.PlayerID,
 			ObjType:  int32(req.GetObjType()),
 			Level:    req.GetLevel(),
@@ -133,7 +134,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleCityRelocate(playerAct
 		})
 		return
 	}
-	ans, err := actor.CallProtoWith[*rpcpb.SlgWorldRelocateCityAnswer](slgWorldActionManager.actorManager, slgWorldActionManager.worldActorID(), &rpcpb.SlgWorldRelocateCityAsk{
+	ans, err := actor.CallProtoWith[*rpcpb.SlgMapRelocateCityAnswer](slgWorldActionManager.actorManager, slgWorldActionManager.mapActorID(), &rpcpb.SlgMapRelocateCityAsk{
 		PlayerId:     player.Doc.PlayerID,
 		RelocateMode: req.GetRelocateMode(),
 		TargetX:      req.GetTargetX(),
@@ -211,7 +212,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandlePeaceShield(playerActo
 func (slgWorldActionManager *SlgWorldActionManager) HandleBookmarkOp(playerActor *playeractor.PlayerActor, req *clientpb.SlgBookmarkOpReq) {
 	player := playerActor.State.Player
 	switch req.GetOp() {
-	case 1:
+	case maputil.BookmarkOpAdd:
 		bookmark := playersub.SlgBookmark{
 			ID:       fmt.Sprintf("bm-%d", clock.NowMillis()),
 			Label:    req.GetLabel(),
@@ -222,7 +223,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleBookmarkOp(playerActor
 		}
 		player.Doc.SlgData.Bookmarks = append(player.Doc.SlgData.Bookmarks, bookmark)
 		playerActor.State.Dirty = true
-	case 2:
+	case maputil.BookmarkOpDelete:
 		kept := player.Doc.SlgData.Bookmarks[:0]
 		for _, bookmark := range player.Doc.SlgData.Bookmarks {
 			if bookmark.ID != req.GetId() {
@@ -283,10 +284,10 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleRallyCreate(playerActo
 	targetY := req.GetTargetY()
 	targetName := fmt.Sprintf("目标(%d,%d)", targetX, targetY)
 	if req.GetTargetObjId() > 0 {
-		detailAns, detailErr := actor.CallProtoWith[*rpcpb.SlgWorldObjDetailAnswer](
+		detailAns, detailErr := actor.CallProtoWith[*rpcpb.SlgMapObjDetailAnswer](
 			slgWorldActionManager.actorManager,
-			slgWorldActionManager.worldActorID(),
-			&rpcpb.SlgWorldObjDetailAsk{ObjId: req.GetTargetObjId()},
+			slgWorldActionManager.mapActorID(),
+			&rpcpb.SlgMapObjDetailAsk{ObjId: req.GetTargetObjId()},
 		)
 		var detail clientpb.SlgMapObjDetail
 		if detailErr != nil || detailAns == nil || !detailAns.GetOk() || proto.Unmarshal(detailAns.GetPayloadRaw(), &detail) != nil || detail.GetBrief() == nil {
@@ -448,10 +449,10 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleRallyKickOrCancel(play
 功能: HandleWonderInfo 查询大地图中央王座、关隘与圣坛等战略建筑占领归属信息
 */
 func (slgWorldActionManager *SlgWorldActionManager) HandleWonderInfo(playerActor *playeractor.PlayerActor) {
-	ans, err := actor.CallProtoWith[*rpcpb.SlgWorldWonderInfoAnswer](
+	ans, err := actor.CallProtoWith[*rpcpb.SlgMapWonderInfoAnswer](
 		slgWorldActionManager.actorManager,
-		slgWorldActionManager.worldActorID(),
-		&rpcpb.SlgWorldWonderInfoAsk{PlayerId: playerActor.ID.PlayerID},
+		slgWorldActionManager.mapActorID(),
+		&rpcpb.SlgMapWonderInfoAsk{PlayerId: playerActor.ID.PlayerID},
 	)
 	if err != nil || ans == nil || !ans.GetOk() {
 		slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_WONDER_INFO_RESP, &clientpb.SlgWonderInfoResp{

@@ -7,7 +7,9 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	playersub "simplegoactor/server/common/db/subdoc/player"
+	"simplegoactor/server/common/define"
 	"simplegoactor/server/common/proto/clientpb"
+	"simplegoactor/server/common/xls"
 	"simplegoactor/server/game/modules/player"
 	playeractor "simplegoactor/server/game/modules/player/actor"
 	playermgr "simplegoactor/server/game/modules/player/manager"
@@ -50,8 +52,13 @@ func (slgCityManager *SlgCityManager) HandleResourceCollect(playerActor *playera
 	target := req.GetBuildingType()
 
 	var food, wood, stone, gold int64
-	types := []int32{2, 3, 4, 5}
-	if target >= 2 && target <= 5 {
+	types := []int32{
+		int32(xls.ESlgBuildingType_farm),
+		int32(xls.ESlgBuildingType_lumber_mill),
+		int32(xls.ESlgBuildingType_quarry),
+		int32(xls.ESlgBuildingType_gold_mine),
+	}
+	if target >= int32(xls.ESlgBuildingType_farm) && target <= int32(xls.ESlgBuildingType_gold_mine) {
 		types = []int32{target}
 	}
 	for _, bType := range types {
@@ -60,17 +67,17 @@ func (slgCityManager *SlgCityManager) HandleResourceCollect(playerActor *playera
 			continue
 		}
 		player.Doc.SlgData.BuildingCollectAt[bType] = nowMs
-		switch bType {
-		case 2:
+		switch xls.ESlgBuildingType(bType) {
+		case xls.ESlgBuildingType_farm:
 			food += amt
 			player.AddItem(model.ItemFood, amt)
-		case 3:
+		case xls.ESlgBuildingType_lumber_mill:
 			wood += amt
 			player.AddItem(model.ItemWood, amt)
-		case 4:
+		case xls.ESlgBuildingType_quarry:
 			stone += amt
 			player.AddItem(model.ItemStone, amt)
-		case 5:
+		case xls.ESlgBuildingType_gold_mine:
 			gold += amt
 			player.AddItem(model.ItemGold, amt)
 		}
@@ -147,7 +154,7 @@ func (slgCityManager *SlgCityManager) HandleBuildUpgrade(playerActor *playeracto
 	}
 	q := playersub.SlgQueue{
 		QueueID:      playermgr.FormatQueueID(1, bType, nowMs),
-		QueueType:    1,
+		QueueType:    define.SlgQueueTypeBuild,
 		TargetID:     bType,
 		TargetLevel:  nextLv,
 		StartTimeMs:  nowMs,
@@ -276,7 +283,7 @@ func (slgCityManager *SlgCityManager) HandleTechResearch(playerActor *playeracto
 	}
 	q := playersub.SlgQueue{
 		QueueID:      playermgr.FormatQueueID(2, techID, nowMs),
-		QueueType:    2,
+		QueueType:    define.SlgQueueTypeTech,
 		TargetID:     techID,
 		TargetLevel:  nextLv,
 		StartTimeMs:  nowMs,
@@ -343,7 +350,7 @@ func (slgCityManager *SlgCityManager) HandleTrainTroop(playerActor *playeractor.
 	}
 	q := playersub.SlgQueue{
 		QueueID:      playermgr.FormatQueueID(3, unitID, nowMs),
-		QueueType:    3,
+		QueueType:    define.SlgQueueTypeTrain,
 		TargetID:     unitID,
 		TargetLevel:  count,
 		StartTimeMs:  nowMs,
@@ -428,7 +435,7 @@ func (slgCityManager *SlgCityManager) HandleHealWounded(playerActor *playeractor
 	durSec := int64(math.Max(5, float64(totalHeal)/20.0))
 	q := playersub.SlgQueue{
 		QueueID:      playermgr.FormatQueueID(4, 0, nowMs),
-		QueueType:    4,
+		QueueType:    define.SlgQueueTypeHeal,
 		TargetID:     0,
 		TargetLevel:  totalHeal,
 		HealTroops:   toHeal,

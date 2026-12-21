@@ -10,7 +10,6 @@ import "client/error.proto";
 message ChatHistoryReq {
   ChatChannel channel = 1;  // 聊天频道（1本服世界 2联盟 3跨服战区）
 }
-// 拉取聊天频道历史记录响应
 message ChatHistoryResp {
   ErrorCode            code     = 1;  // 错误码
   ChatChannel          channel  = 2;  // 聊天频道
@@ -22,7 +21,6 @@ message ChatSendReq {
   ChatChannel channel = 1;  // 聊天频道
   string      content = 2;  // 消息内容
 }
-// 发送聊天消息响应
 message ChatSendResp {
   ErrorCode   code    = 1;  // 错误码
   ChatMessage message = 2;  // 发送成功的消息回执

@@ -60,7 +60,7 @@ func (slgBattleService *SlgBattleService) Start() error {
 }
 
 /*
-功能: Stop 停服时优先通知全部活跃战局安全脱战回写 Region（OrderSlgBattle > OrderSlgRegion，确保先停战斗再刷地图）
+功能: Stop 停服时优先通知全部活跃战局安全脱战回写 SlgMapActor（OrderSlgBattle > OrderSlgWorld，确保先停战斗再刷地图）
 */
 func (slgBattleService *SlgBattleService) Stop() error {
 	if slgBattleService.stopCh != nil {

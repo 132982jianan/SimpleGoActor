@@ -8,8 +8,6 @@ import "simplegoactor/server/game/modules/slgbattle/model"
 type SlgBattleActorState struct {
 	BattleID      int64                              //战局唯一 ID
 	ServerID      int32                              //游戏服业务服号（1~5 或 1001）
-	OriginRX      int32                              //战局归属的大地图 Region X 索引
-	OriginRY      int32                              //战局归属的大地图 Region Y 索引
 	BattleKind    string                             //战局类型（pve / pvp_field / city_siege / building_siege）
 	TargetObjID   int64                              //目标静态地图实体 ID
 	CenterX       int32                              //战场中心 X 瓦片坐标

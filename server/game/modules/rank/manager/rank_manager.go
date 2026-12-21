@@ -1,7 +1,6 @@
 package manager
 
 import (
-	"go.mongodb.org/mongo-driver/v2/bson"
 	"google.golang.org/protobuf/proto"
 
 	"simplegoactor/server/common/clock"
@@ -50,7 +49,7 @@ func (rankManager *RankManager) ensureLoaded(state *rankactor.ServerRankActorSta
 	if mongo.Db.DbSlgRank == nil {
 		return
 	}
-	docs, err := mongo.Db.DbSlgRank.FindMany(bson.M{}, nil, 20)
+	docs, err := mongo.Db.DbSlgRank.FindMany(mongo.All[db.DbSlgRank](), mongo.NoSort[db.DbSlgRank](), 20)
 	if err != nil {
 		return
 	}

@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/proto"
 
 	"simplegoactor/server/common/actor"
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
+	"simplegoactor/server/common/db"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
@@ -145,12 +145,12 @@ func (gameRpcImpl *GameRpcImpl) SyncClockOffset(_ context.Context, ask *rpcpb.Ga
 func (gameRpcImpl *GameRpcImpl) GetNodeStats(_ context.Context, _ *rpcpb.GameGetNodeStatsAsk) (*rpcpb.GameGetNodeStatsAnswer, error) {
 	var objCount, troopCount int32
 	if mongo.Db.DbSlgMapObj != nil {
-		if n, err := mongo.Db.DbSlgMapObj.Count(bson.M{}); err == nil {
+		if n, err := mongo.Db.DbSlgMapObj.Count(mongo.All[db.DbSlgMapObj]()); err == nil {
 			objCount = int32(n)
 		}
 	}
 	if mongo.Db.DbSlgTroop != nil {
-		if n, err := mongo.Db.DbSlgTroop.Count(bson.M{}); err == nil {
+		if n, err := mongo.Db.DbSlgTroop.Count(mongo.All[db.DbSlgTroop]()); err == nil {
 			troopCount = int32(n)
 		}
 	}
@@ -172,7 +172,7 @@ func (gameRpcImpl *GameRpcImpl) GetNodeStats(_ context.Context, _ *rpcpb.GameGet
 func (gameRpcImpl *GameRpcImpl) GmGrantPlayer(_ context.Context, ask *rpcpb.GameGmGrantPlayerAsk) (*rpcpb.GameGmGrantPlayerAnswer, error) {
 	playerID := ask.GetPlayerId()
 	if playerID <= 0 && strings.TrimSpace(ask.GetAccount()) != "" && mongo.Db.DbPlayer != nil {
-		doc, err := mongo.Db.DbPlayer.FindFirst(bson.M{"account": strings.TrimSpace(ask.GetAccount())})
+		doc, err := mongo.Db.DbPlayer.FindFirst(mongo.Eq(db.DbPlayerField.Account, strings.TrimSpace(ask.GetAccount())))
 		if err == nil && doc != nil {
 			playerID = doc.PlayerID
 		}

@@ -39,7 +39,6 @@ message GameKickAccountAsk {
   string account = 1;  // 账号标识
   string reason  = 2;  // 互踢原因说明
 }
-// 跨服互踢响应
 message GameKickAccountAnswer {
   bool   ok      = 1;  // 是否成功处理
   string message = 2;  // 附加说明
@@ -55,7 +54,6 @@ message GameTransferPlayerInAsk {
   bytes            player_json        = 6;  // 完整 DbPlayer JSON 快照
   bool             issue_redirect_tok = 7;  // 是否签发30秒一次性客户端重连票据（离线返乡为false）
 }
-// 同构切服玩家快照迁入响应
 message GameTransferPlayerInAnswer {
   bool   ok             = 1;  // 是否接收成功
   int32  error_code     = 2;  // 失败错误码
@@ -72,7 +70,6 @@ message GameSetCrossShadowAsk {
   int64 player_id    = 1;  // 玩家ID
   bool  cross_shadow = 2;  // true=开启免战虚影 false=解除虚影
 }
-// 本服主城跨服虚影切换响应
 message GameSetCrossShadowAnswer {
   bool   ok      = 1;  // 是否成功
   string message = 2;  // 说明
@@ -83,7 +80,6 @@ message GameForceKvkReturnAsk {
   repeated int64 player_ids = 1;  // 本批待强制返乡的玩家ID列表（空表示由 game1001 自动取下一批）
   int32          batch_size = 2;  // 本批处理上限（默认50）
 }
-// KvK 赛终批量强制返乡响应
 message GameForceKvkReturnAnswer {
   bool  ok              = 1;  // 是否成功
   int32 returned_count  = 2;  // 本批成功返乡人数
@@ -98,7 +94,6 @@ message GamePushClientMsgAsk {
   int32          msg_id      = 4;  // clientpb.MsgId 枚举值
   bytes          body        = 5;  // 客户端协议消息体序列化字节
 }
-// 远端下行推送响应
 message GamePushClientMsgAnswer {
   bool  ok           = 1;  // 是否成功投递
   int32 pushed_count = 2;  // 实际投递在线连接数
@@ -116,7 +111,6 @@ message GameAllianceNotifyAsk {
   string            notice            = 8;  // 提示文案
   bytes             alliance_push_raw = 9;  // 可选序列化 AllianceUpdatePush 载荷
 }
-// 联盟主动通知游戏服响应
 message GameAllianceNotifyAnswer {
   bool ok = 1;  // 是否投递成功
 }
@@ -125,7 +119,6 @@ message GameAllianceNotifyAnswer {
 message GameSyncClockOffsetAsk {
   int64 offset_ms = 1;  // 最新逻辑时钟偏移（毫秒）
 }
-// 同步分布式逻辑时钟响应
 message GameSyncClockOffsetAnswer {
   bool  ok             = 1;  // 是否成功
   int64 server_time_ms = 2;  // 同步后的逻辑时间戳
@@ -134,7 +127,6 @@ message GameSyncClockOffsetAnswer {
 // 查询本服节点指标请求
 message GameGetNodeStatsAsk {
 }
-// 查询本服节点指标响应
 message GameGetNodeStatsAnswer {
   int32  server_id        = 1;  // 业务服ID
   string server_mode      = 2;  // normal / kvk
@@ -154,7 +146,6 @@ message GameGmGrantPlayerAsk {
   map<int32, int32> troops       = 4;  // 发放兵力（unitId -> 数量）
   int32             add_stamina  = 5;  // 额外增加体力
 }
-// GM 给玩家发奖响应
 message GameGmGrantPlayerAnswer {
   bool   ok      = 1;  // 是否成功
   string message = 2;  // 反馈说明

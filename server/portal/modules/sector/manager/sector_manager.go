@@ -40,7 +40,7 @@ func (sectorManager *SectorManager) EnsureDefaultSectors() []*db.DbSector {
 	}
 
 	// 2. 读取已存在的区服记录并补写缺失的默认区服
-	existingSectors, err := mongo.Db.DbSector.FindMany(map[string]any{}, nil, 100)
+	existingSectors, err := mongo.Db.DbSector.FindMany(mongo.All[db.DbSector](), mongo.NoSort[db.DbSector](), 100)
 	existsMap := make(map[int32]*db.DbSector, len(existingSectors))
 	if err == nil {
 		for _, existingSector := range existingSectors {

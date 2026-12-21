@@ -3,13 +3,16 @@ package model
 import (
 	"math"
 	"sync"
+
+	"simplegoactor/server/common/proto/clientpb"
 )
 
 const (
 	DefaultMapSize    = 600 //默认大地图总边长瓦片数（600×600）
-	DefaultRegionGrid = 6   //默认大地图每边 Region 分块网格数（6×6 = 36 块）
-	DefaultRegionSize = 100 //单块 Region 边长瓦片数（600 / 6）
-	DefaultAoiCell    = 20  //单个 AOI 分桶边长瓦片数（100 / 20 = 5×5 桶）
+	DefaultRegionGrid = 6   //默认大地图每边生态配额分块数（6×6 = 36 生态区）
+	DefaultRegionSize = 100 //单个生态区边长瓦片数（600 / 6）
+	DefaultAoiCell    = 20  //单个纯内存 AOI 九宫格分桶边长瓦片数（20×20）
+	DefaultAoiGrid    = 30  //全图每边纯内存 AOI 分桶数量（600 / 20 = 30×30 = 900 桶）
 )
 
 /*
@@ -93,16 +96,19 @@ func NewTerrainMap(mapSize int32, regionGrid int32) *SlgTerrainMap {
 
 	// 2. 确定中心 4×4 帝国王座 + 4 座跨河石桥关隘 + 4 座增益圣坛
 	mid := mapSize / 2
+	wonderType := int32(clientpb.SlgMapObjType_SLG_MAP_OBJ_WONDER)
+	passGateType := int32(clientpb.SlgMapObjType_SLG_MAP_OBJ_PASS_GATE)
+	altarType := int32(clientpb.SlgMapObjType_SLG_MAP_OBJ_ALTAR)
 	tm.Strategics = []StrategicPoint{
-		{ObjType: 12, ConfigID: 1201, Name: "帝国王座奇观", X: mid - 2, Y: mid - 2, Footprint: 4},
-		{ObjType: 10, ConfigID: 1001, Name: "北境石桥关隘", X: mid - 1, Y: mid - 120, Footprint: 2},
-		{ObjType: 10, ConfigID: 1001, Name: "南境石桥关隘", X: mid - 1, Y: mid + 118, Footprint: 2},
-		{ObjType: 10, ConfigID: 1001, Name: "西境石桥关隘", X: mid - 120, Y: mid - 1, Footprint: 2},
-		{ObjType: 10, ConfigID: 1001, Name: "东境石桥关隘", X: mid + 118, Y: mid - 1, Footprint: 2},
-		{ObjType: 11, ConfigID: 1101, Name: "烈焰圣坛", X: mid - 60, Y: mid - 60, Footprint: 2},
-		{ObjType: 11, ConfigID: 1101, Name: "风暴圣坛", X: mid + 58, Y: mid - 60, Footprint: 2},
-		{ObjType: 11, ConfigID: 1101, Name: "圣光圣坛", X: mid - 60, Y: mid + 58, Footprint: 2},
-		{ObjType: 11, ConfigID: 1101, Name: "大地圣坛", X: mid + 58, Y: mid + 58, Footprint: 2},
+		{ObjType: wonderType, ConfigID: 1201, Name: "帝国王座奇观", X: mid - 2, Y: mid - 2, Footprint: 4},
+		{ObjType: passGateType, ConfigID: 1001, Name: "北境石桥关隘", X: mid - 1, Y: mid - 120, Footprint: 2},
+		{ObjType: passGateType, ConfigID: 1001, Name: "南境石桥关隘", X: mid - 1, Y: mid + 118, Footprint: 2},
+		{ObjType: passGateType, ConfigID: 1001, Name: "西境石桥关隘", X: mid - 120, Y: mid - 1, Footprint: 2},
+		{ObjType: passGateType, ConfigID: 1001, Name: "东境石桥关隘", X: mid + 118, Y: mid - 1, Footprint: 2},
+		{ObjType: altarType, ConfigID: 1101, Name: "烈焰圣坛", X: mid - 60, Y: mid - 60, Footprint: 2},
+		{ObjType: altarType, ConfigID: 1101, Name: "风暴圣坛", X: mid + 58, Y: mid - 60, Footprint: 2},
+		{ObjType: altarType, ConfigID: 1101, Name: "圣光圣坛", X: mid - 60, Y: mid + 58, Footprint: 2},
+		{ObjType: altarType, ConfigID: 1101, Name: "大地圣坛", X: mid + 58, Y: mid + 58, Footprint: 2},
 	}
 
 	// 确保所有战略据点周边 3 格通畅

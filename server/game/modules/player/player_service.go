@@ -223,6 +223,13 @@ func (playerService *PlayerService) HandlePlayerCityAttacked(playerActor *player
 }
 
 /*
+功能: HandlePlayerCityForcedRelocate 在 PlayerActor 内处理城防归零被攻破打飞后的坐标更新与满城防重置
+*/
+func (playerService *PlayerService) HandlePlayerCityForcedRelocate(playerActor *playeractor.PlayerActor, ask *rpcpb.PlayerCityForcedRelocateAsk) (*rpcpb.PlayerCityForcedRelocateAnswer, error) {
+	return playerService.playerManager.HandlePlayerCityForcedRelocate(playerActor, ask)
+}
+
+/*
 功能: HandlePlayerForceReturnKvk 在 PlayerActor 内执行 KvK 赛季结束强制召回并迁回原服
 */
 func (playerService *PlayerService) HandlePlayerForceReturnKvk(playerActor *playeractor.PlayerActor, ask *rpcpb.PlayerForceReturnKvkAsk) (*rpcpb.PlayerForceReturnKvkAnswer, error) {

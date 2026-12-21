@@ -11,7 +11,6 @@ message RankListReq {
   RankType rank_type = 1;  // 榜单类型
   int32    top_n     = 2;  // 拉取前 N 名（默认50，上限100）
 }
-// 查询本服或跨服 KvK 排行榜响应
 message RankListResp {
   ErrorCode          code      = 1;  // 错误码
   RankType           rank_type = 2;  // 榜单类型

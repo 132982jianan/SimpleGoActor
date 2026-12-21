@@ -3,7 +3,6 @@ package mongo
 import (
 	"fmt"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
 	mongodriver "go.mongodb.org/mongo-driver/v2/mongo"
 
 	"simplegoactor/server/common/db"
@@ -86,10 +85,10 @@ func initScopedCollections(
 		Db.DbKvkState = NewDbCollection[int32, db.DbKvkState](globalDB, CollectionKvkState)
 		Db.DbMail = NewDbCollection[int64, db.DbMail](globalDB, CollectionMail)
 		Db.DbGlobalClock = NewDbCollection[string, db.DbGlobalClock](globalDB, CollectionGlobalClock)
-		if err := Db.DbMail.CreateIndex("idx_receiver_created", bson.D{
-			{Key: "receiver_id", Value: 1},
-			{Key: "created_at", Value: -1},
-		}); err != nil {
+		if err := Db.DbMail.CreateIndex("idx_receiver_created", SortBy(
+			Asc(db.DbMailField.ReceiverID),
+			Desc(db.DbMailField.CreatedAt),
+		)); err != nil {
 			return err
 		}
 	case etcd.NodeKindGame:
@@ -110,37 +109,37 @@ func initScopedCollections(
 		Db.DbAllianceHelp = NewDbCollection[string, db.DbAllianceHelp](allianceDB, CollectionAllianceHelp)
 		Db.DbAllianceLog = NewDbCollection[string, db.DbAllianceLog](allianceDB, CollectionAllianceLog)
 
-		if err := Db.DbAlliance.CreateUniqueIndex("uniq_sector_name", bson.D{
-			{Key: "sector_id", Value: 1},
-			{Key: "name", Value: 1},
-		}); err != nil {
+		if err := Db.DbAlliance.CreateUniqueIndex("uniq_sector_name", SortBy(
+			Asc(db.DbAllianceField.SectorID),
+			Asc(db.DbAllianceField.Name),
+		)); err != nil {
 			return err
 		}
-		if err := Db.DbAlliance.CreateUniqueIndex("uniq_sector_tag", bson.D{
-			{Key: "sector_id", Value: 1},
-			{Key: "tag", Value: 1},
-		}); err != nil {
+		if err := Db.DbAlliance.CreateUniqueIndex("uniq_sector_tag", SortBy(
+			Asc(db.DbAllianceField.SectorID),
+			Asc(db.DbAllianceField.Tag),
+		)); err != nil {
 			return err
 		}
-		if err := Db.DbAllianceMember.CreateIndex("idx_alliance_id", bson.D{
-			{Key: "alliance_id", Value: 1},
-		}); err != nil {
+		if err := Db.DbAllianceMember.CreateIndex("idx_alliance_id", SortBy(
+			Asc(db.DbAllianceMemberField.AllianceID),
+		)); err != nil {
 			return err
 		}
-		if err := Db.DbAllianceApply.CreateIndex("idx_apply_alliance", bson.D{
-			{Key: "alliance_id", Value: 1},
-		}); err != nil {
+		if err := Db.DbAllianceApply.CreateIndex("idx_apply_alliance", SortBy(
+			Asc(db.DbAllianceApplyField.AllianceID),
+		)); err != nil {
 			return err
 		}
-		if err := Db.DbAllianceHelp.CreateIndex("idx_help_alliance", bson.D{
-			{Key: "alliance_id", Value: 1},
-		}); err != nil {
+		if err := Db.DbAllianceHelp.CreateIndex("idx_help_alliance", SortBy(
+			Asc(db.DbAllianceHelpField.AllianceID),
+		)); err != nil {
 			return err
 		}
-		if err := Db.DbAllianceLog.CreateIndex("idx_log_alliance_time", bson.D{
-			{Key: "alliance_id", Value: 1},
-			{Key: "created_at", Value: -1},
-		}); err != nil {
+		if err := Db.DbAllianceLog.CreateIndex("idx_log_alliance_time", SortBy(
+			Asc(db.DbAllianceLogField.AllianceID),
+			Desc(db.DbAllianceLogField.CreatedAt),
+		)); err != nil {
 			return err
 		}
 	}
@@ -155,33 +154,33 @@ func initScopedCollections(
 		Db.DbSlgTroop = NewDbCollection[int64, db.DbSlgTroop](serverDB, CollectionSlgTroop)
 		Db.DbSlgRank = NewDbCollection[int32, db.DbSlgRank](serverDB, CollectionSlgRank)
 
-		if err := Db.DbPlayer.CreateIndex("idx_player_account", bson.D{
-			{Key: "account", Value: 1},
-		}); err != nil {
+		if err := Db.DbPlayer.CreateIndex("idx_player_account", SortBy(
+			Asc(db.DbPlayerField.Account),
+		)); err != nil {
 			return err
 		}
-		if err := Db.DbSlgMapObj.CreateIndex("idx_map_obj_region", bson.D{
-			{Key: "region_x", Value: 1},
-			{Key: "region_y", Value: 1},
-		}); err != nil {
+		if err := Db.DbSlgMapObj.CreateIndex("idx_map_obj_region", SortBy(
+			Asc(db.DbSlgMapObjField.RegionX),
+			Asc(db.DbSlgMapObjField.RegionY),
+		)); err != nil {
 			return err
 		}
-		// 仅对玩家主城（obj_type == 1）建立唯一部分索引，硬性杜绝同服双城！
-		if err := Db.DbSlgMapObj.CreatePartialUniqueIndex("uniq_owner_city", bson.D{
-			{Key: "owner_player_id", Value: 1},
-			{Key: "obj_type", Value: 1},
-		}, bson.M{"obj_type": int32(1)}); err != nil {
+		// 仅对玩家主城（ObjType == 1）建立唯一部分索引，硬性杜绝同服双城！
+		if err := Db.DbSlgMapObj.CreatePartialUniqueIndex("uniq_owner_city", SortBy(
+			Asc(db.DbSlgMapObjField.OwnerPlayerID),
+			Asc(db.DbSlgMapObjField.ObjType),
+		), Eq(db.DbSlgMapObjField.ObjType, int32(1))); err != nil {
 			return err
 		}
-		if err := Db.DbSlgTroop.CreateIndex("idx_troop_region", bson.D{
-			{Key: "region_x", Value: 1},
-			{Key: "region_y", Value: 1},
-		}); err != nil {
+		if err := Db.DbSlgTroop.CreateIndex("idx_troop_region", SortBy(
+			Asc(db.DbSlgTroopField.RegionX),
+			Asc(db.DbSlgTroopField.RegionY),
+		)); err != nil {
 			return err
 		}
-		if err := Db.DbSlgTroop.CreateIndex("idx_troop_owner", bson.D{
-			{Key: "owner_player_id", Value: 1},
-		}); err != nil {
+		if err := Db.DbSlgTroop.CreateIndex("idx_troop_owner", SortBy(
+			Asc(db.DbSlgTroopField.OwnerPlayerID),
+		)); err != nil {
 			return err
 		}
 	}

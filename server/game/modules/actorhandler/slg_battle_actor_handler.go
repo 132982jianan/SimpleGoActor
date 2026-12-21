@@ -23,18 +23,18 @@ func (slgBattleActorHandler *SlgBattleActorHandler) RegisterActorHandlers() {
 
 	/***************玩家请求***************/
 
-	//功能：（Game.SlgRegionActor -> Game.SlgBattleActor）战中切换锁定敌方目标或拉扯风筝走位。
+	//功能：（Game.SlgMapActor -> Game.SlgBattleActor）战中切换锁定敌方目标或拉扯风筝走位。
 	actor.ProtoRequestSpawn[*rpcpb.SlgBattleRedirectAsk, *rpcpb.SlgBattleRedirectAnswer](battleBuilder, slgBattleActorHandler.slgBattleService.HandleRedirectBattleUnit)
 
-	//功能：（Game.SlgRegionActor -> Game.SlgBattleActor）触发指定参战部队提前脱战撤军并结算追击伤。
+	//功能：（Game.SlgMapActor -> Game.SlgBattleActor）触发指定参战部队提前脱战撤军并结算追击伤。
 	actor.ProtoRequestSpawn[*rpcpb.SlgBattleRetreatAsk, *rpcpb.SlgBattleRetreatAnswer](battleBuilder, slgBattleActorHandler.slgBattleService.HandleRetreatBattleUnit)
 
 	/***************非玩家请求***************/
 
-	//功能：（Game.SlgRegionActor -> Game.SlgBattleActor）创建新战局并触发第 0 拍开战被动技能。
+	//功能：（Game.SlgMapActor -> Game.SlgBattleActor）创建新战局并触发第 0 拍开战被动技能。
 	actor.ProtoRequestSpawn[*rpcpb.SlgBattleCreateAsk, *rpcpb.SlgBattleCreateAnswer](battleBuilder, slgBattleActorHandler.slgBattleService.HandleCreateBattleInstance)
 
-	//功能：（Game.SlgRegionActor -> Game.SlgBattleActor）向进行中的实时战局增援入团新部队。
+	//功能：（Game.SlgMapActor -> Game.SlgBattleActor）向进行中的实时战局增援入团新部队。
 	actor.ProtoRequestSpawn[*rpcpb.SlgBattleReinforceAsk, *rpcpb.SlgBattleReinforceAnswer](battleBuilder, slgBattleActorHandler.slgBattleService.HandleReinforceBattleUnit)
 
 	//功能：（Game.SlgBattleService 500ms 定时器 -> Game.SlgBattleActor）驱动 2Hz 空间追击移动与逢偶拍 1Hz 权威回合结算。

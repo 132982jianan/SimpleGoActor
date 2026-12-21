@@ -9,6 +9,7 @@ import (
 
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
+	"simplegoactor/server/common/define"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 	"simplegoactor/server/common/rpc"
@@ -20,26 +21,26 @@ import (
 )
 
 /*
-战斗向大地图 Region 异步反馈回调接口（由 SlgRegionService 自动按接口注入）
+战斗向大地图 SlgMapActor 异步反馈回调接口（由 SlgWorldService 自动按接口注入）
 */
-type BattleRegionCallback interface {
-	PostBroadcastBattleFrame(rx, ry int32, frame *clientpb.SlgBattleFramePush)
-	PostBattleFinished(rx, ry int32, result BattleFinishResult)
+type BattleMapCallback interface {
+	PostBroadcastBattleFrame(frame *clientpb.SlgBattleFramePush)
+	PostBattleFinished(result BattleFinishResult)
 }
 
 /*
 在 SlgBattleActor 邮箱内串行驱动 2Hz 空间追击射程 + 1Hz Skill->Effect->Buff 实时战斗
 */
 type SlgBattleManager struct {
-	battleRegionCallback BattleRegionCallback `inject:"optional"` // 回调 SlgRegionService 异步广播战斗帧与回写战毕结果
-	rng                  *rand.Rand           // 战局内伪随机数生成器（用于技能概率与暴击判定）
+	battleMapCallback BattleMapCallback `inject:"optional"` //回调 SlgWorldService 异步广播战斗帧与回写战毕结果
+	rng               *rand.Rand        //战局内伪随机数生成器（用于技能概率与暴击判定）
 }
 
 /*
-功能: SetRegionCallback 供单元测试或运行时显式注入战局回写 Region 的回调接口
+功能: SetMapCallback 供单元测试或运行时显式注入战局回写大地图的回调接口
 */
-func (slgBattleManager *SlgBattleManager) SetRegionCallback(cb BattleRegionCallback) {
-	slgBattleManager.battleRegionCallback = cb
+func (slgBattleManager *SlgBattleManager) SetMapCallback(callback BattleMapCallback) {
+	slgBattleManager.battleMapCallback = callback
 }
 
 /*
@@ -63,13 +64,13 @@ func (slgBattleManager *SlgBattleManager) initParticipant(p *battlemodel.BattleP
 		p.SkillCasts = make(map[string]int)
 	}
 	if p.AttackRangeX100 <= 0 {
-		switch p.UnitClass {
-		case 3:
-			p.AttackRangeX100 = 450
-		case 4:
-			p.AttackRangeX100 = 500
+		switch xls.ESlgUnitClass(p.UnitClass) {
+		case xls.ESlgUnitClass_archer:
+			p.AttackRangeX100 = define.BattleDefaultArcherRangeX100
+		case xls.ESlgUnitClass_mage:
+			p.AttackRangeX100 = define.BattleDefaultMageRangeX100
 		default:
-			p.AttackRangeX100 = 150
+			p.AttackRangeX100 = define.BattleDefaultMeleeRangeX100
 		}
 	}
 	if p.MoveSpeedTiles <= 0 {
@@ -131,8 +132,6 @@ func (slgBattleManager *SlgBattleManager) HandleCreateBattleInstance(
 	_ = json.Unmarshal(ask.GetPayloadJson(), &req)
 	state.BattleID = req.BattleID
 	state.ServerID = req.ServerID
-	state.OriginRX = req.OriginRX
-	state.OriginRY = req.OriginRY
 	state.BattleKind = req.BattleKind
 	state.TargetObjID = req.TargetObjID
 	state.CenterX = req.CenterX
@@ -244,7 +243,7 @@ func (slgBattleManager *SlgBattleManager) HandleRetreatBattleUnit(
 	}
 	unit.Retreated = true
 	events = append(events, &clientpb.SlgBattleEventFrame{
-		EventType: 8,
+		EventType: define.BattleEventRetreatOrReset,
 		SourceId:  unit.UnitEntityID,
 		Label:     "脱战撤军",
 	})
@@ -362,7 +361,7 @@ func (slgBattleManager *SlgBattleManager) stepSpatial2Hz(state *battleactor.SlgB
 				u.Y100 = u.HomeY100
 				u.CurrentTroops = u.MaxTroops
 				*events = append(*events, &clientpb.SlgBattleEventFrame{
-					EventType: 8,
+					EventType: define.BattleEventRetreatOrReset,
 					SourceId:  u.UnitEntityID,
 					Label:     "脱战回血",
 				})
@@ -553,9 +552,9 @@ func (slgBattleManager *SlgBattleManager) selectTargets(
 		maxT = 1
 	}
 	switch sCfg.TargetType {
-	case 4: // Self
+	case xls.ESlgSkillTarget_self:
 		return []*battlemodel.BattleParticipant{caster}
-	case 5: // Friendly AoE
+	case xls.ESlgSkillTarget_friendly_aoe:
 		res := []*battlemodel.BattleParticipant{caster}
 		rad := float64(sCfg.AoeRadiusX100)
 		if rad <= 0 {
@@ -574,7 +573,7 @@ func (slgBattleManager *SlgBattleManager) selectTargets(
 			}
 		}
 		return res
-	case 2, 3: // Enemy Circle / Fan AoE
+	case xls.ESlgSkillTarget_enemy_aoe_circle, xls.ESlgSkillTarget_enemy_aoe_fan:
 		anchor := primary
 		if anchor == nil {
 			anchor = slgBattleManager.ensureLockTarget(state, caster)
@@ -624,7 +623,7 @@ func (slgBattleManager *SlgBattleManager) executeEffect(
 	events *[]*clientpb.SlgBattleEventFrame,
 ) {
 	effectTargets := baseTargets
-	if eCfg.TargetOverride == 1 {
+	if eCfg.TargetOverride == define.SkillEffectTargetOverrideSelf {
 		effectTargets = []*battlemodel.BattleParticipant{caster}
 	}
 
@@ -633,38 +632,38 @@ func (slgBattleManager *SlgBattleManager) executeEffect(
 			continue
 		}
 		switch eCfg.EffectType {
-		case 1, 2: // 直伤 / 技能伤
+		case xls.ESlgEffectType_direct_damage, xls.ESlgEffectType_skill_damage:
 			dmg := slgBattleManager.computeDamage(state, caster, target, eCfg.FactorX100, false, true)
-			slgBattleManager.applyDamage(state, caster, target, dmg, 4, sCfg.SkillId, sCfg.Name, events)
+			slgBattleManager.applyDamage(state, caster, target, dmg, define.BattleEventSkillDamage, sCfg.SkillId, sCfg.Name, events)
 			if len(*events) > 0 {
 				(*events)[len(*events)-1].AoeRadiusX100 = sCfg.AoeRadiusX100
 			}
-		case 3: // 真实穿透伤害（无视护盾与防御）
+		case xls.ESlgEffectType_true_damage:
 			dmg := slgBattleManager.computeDamage(state, caster, target, eCfg.FactorX100, true, false)
-			slgBattleManager.applyDamage(state, caster, target, dmg, 4, sCfg.SkillId, sCfg.Name+"(真伤)", events)
-		case 4: // 治疗轻伤恢复作战兵力
+			slgBattleManager.applyDamage(state, caster, target, dmg, define.BattleEventSkillDamage, sCfg.SkillId, sCfg.Name+"(真伤)", events)
+		case xls.ESlgEffectType_heal_light_wound:
 			heal := slgBattleManager.computeHeal(target, eCfg.FactorX100)
 			slgBattleManager.applyHeal(target, heal, sCfg.SkillId, sCfg.Name, events)
-		case 5: // 施加吸收护盾池
+		case xls.ESlgEffectType_add_shield:
 			shield := int32(math.Round(math.Sqrt(math.Max(1, float64(caster.CurrentTroops))) * float64(eCfg.FactorX100) / 10.0))
 			if shield < 10 {
 				shield = 10
 			}
 			target.ShieldPool += shield
 			*events = append(*events, &clientpb.SlgBattleEventFrame{
-				EventType: 6,
+				EventType: define.BattleEventShield,
 				SourceId:  caster.UnitEntityID,
 				TargetId:  target.UnitEntityID,
 				SkillId:   sCfg.SkillId,
 				Value:     shield,
 				Label:     sCfg.Name + "·护盾",
 			})
-		case 6: // 怒气增减吸取
+		case xls.ESlgEffectType_modify_rage:
 			battleutil.AddRage(target, eCfg.ValueParam)
-		case 7: // 挂载状态 Buff（含 4 种叠层覆盖规则）
+		case xls.ESlgEffectType_apply_buff:
 			slgBattleManager.applyBuff(caster, target, eCfg.BuffId)
-		case 8: // 驱散敌方增益(1) 或 净化己方减益(2)
-			wantDebuff := eCfg.ValueParam == 2
+		case xls.ESlgEffectType_dispel_buff:
+			wantDebuff := eCfg.ValueParam == define.SkillEffectCleanseSelfDebuff
 			kept := target.Buffs[:0]
 			for _, b := range target.Buffs {
 				if b.Dispellable && b.IsDebuff == wantDebuff {
@@ -673,9 +672,9 @@ func (slgBattleManager *SlgBattleManager) executeEffect(
 				kept = append(kept, b)
 			}
 			target.Buffs = kept
-		case 9: // 额外普攻连击
+		case xls.ESlgEffectType_extra_attack:
 			dmg := slgBattleManager.computeDamage(state, caster, target, eCfg.FactorX100, false, true)
-			slgBattleManager.applyDamage(state, caster, target, dmg, 1, sCfg.SkillId, "连击", events)
+			slgBattleManager.applyDamage(state, caster, target, dmg, define.BattleEventNormalAttack, sCfg.SkillId, "连击", events)
 		}
 	}
 }
@@ -701,8 +700,8 @@ func (slgBattleManager *SlgBattleManager) applyBuff(caster, target *battlemodel.
 		Dispellable:  bCfg.Dispellable,
 	}
 
-	// 4 种叠层覆盖规则：1=Refresh 2=Stack 3=ReplaceHigher 4=Coexist
-	if bCfg.StackRule == 4 {
+	// 4 种叠层覆盖规则：Refresh / Stack / ReplaceHigher / Coexist
+	if bCfg.StackRule == xls.ESlgBuffStackRule_coexist {
 		// 同源刷新，异源共存
 		for _, ex := range target.Buffs {
 			if ex.BuffID == buffID && ex.SourceID == caster.UnitEntityID {
@@ -719,16 +718,16 @@ func (slgBattleManager *SlgBattleManager) applyBuff(caster, target *battlemodel.
 			continue
 		}
 		switch bCfg.StackRule {
-		case 1: // Refresh
+		case xls.ESlgBuffStackRule_refresh:
 			ex.RemainRounds = bCfg.DurationRounds
 			return
-		case 2: // Stack
+		case xls.ESlgBuffStackRule_stack:
 			if ex.Stacks < bCfg.MaxStacks {
 				ex.Stacks++
 			}
 			ex.RemainRounds = bCfg.DurationRounds
 			return
-		case 3: // ReplaceHigher
+		case xls.ESlgBuffStackRule_replace_higher:
 			if math.Abs(float64(bCfg.AttrValue)) >= math.Abs(float64(ex.AttrValue)) {
 				target.Buffs[i] = newInst
 			}
@@ -881,7 +880,7 @@ func (slgBattleManager *SlgBattleManager) applyHeal(u *battlemodel.BattlePartici
 	}
 	u.TotalHeal += int64(heal)
 	*events = append(*events, &clientpb.SlgBattleEventFrame{
-		EventType: 5,
+		EventType: define.BattleEventHeal,
 		SourceId:  u.UnitEntityID,
 		TargetId:  u.UnitEntityID,
 		SkillId:   skillID,
@@ -1043,12 +1042,10 @@ func (slgBattleManager *SlgBattleManager) finishBattle(slgBattleActor *battleact
 		})
 	}
 
-	if slgBattleManager.battleRegionCallback != nil {
-		slgBattleManager.battleRegionCallback.PostBattleFinished(state.OriginRX, state.OriginRY, BattleFinishResult{
+	if slgBattleManager.battleMapCallback != nil {
+		slgBattleManager.battleMapCallback.PostBattleFinished(BattleFinishResult{
 			BattleID:        state.BattleID,
 			ServerID:        state.ServerID,
-			OriginRX:        state.OriginRX,
-			OriginRY:        state.OriginRY,
 			BattleKind:      state.BattleKind,
 			TargetObjID:     state.TargetObjID,
 			CenterX:         state.CenterX,
@@ -1066,10 +1063,10 @@ func (slgBattleManager *SlgBattleManager) finishBattle(slgBattleActor *battleact
 }
 
 /*
-功能: emitFrame 组装当前拍次的参战单位快照与事件帧并通过回调异步广播给所在 Region 订阅者
+功能: emitFrame 组装当前拍次的参战单位快照与事件帧并通过回调异步广播给大地图九宫格订阅者
 */
 func (slgBattleManager *SlgBattleManager) emitFrame(state *battleactor.SlgBattleActorState, events []*clientpb.SlgBattleEventFrame) {
-	if slgBattleManager.battleRegionCallback == nil {
+	if slgBattleManager.battleMapCallback == nil {
 		return
 	}
 	unitFrames := make([]*clientpb.SlgBattleUnitFrame, 0, len(state.UnitOrder))
@@ -1101,7 +1098,7 @@ func (slgBattleManager *SlgBattleManager) emitFrame(state *battleactor.SlgBattle
 			Buffs:         buffViews,
 		})
 	}
-	slgBattleManager.battleRegionCallback.PostBroadcastBattleFrame(state.OriginRX, state.OriginRY, &clientpb.SlgBattleFramePush{
+	slgBattleManager.battleMapCallback.PostBroadcastBattleFrame(&clientpb.SlgBattleFramePush{
 		ServerId: state.ServerID,
 		BattleId: state.BattleID,
 		Round:    state.Round,

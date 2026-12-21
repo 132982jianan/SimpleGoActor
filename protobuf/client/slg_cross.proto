@@ -9,7 +9,6 @@ import "client/error.proto";
 // 永久迁服前置条件与可选目标服预检请求
 message SlgMigratePreviewReq {
 }
-// 永久迁服前置条件与可选目标服预检响应
 message SlgMigratePreviewResp {
   ErrorCode                       code                = 1;  // 错误码
   int32                           current_sector_id   = 2;  // 当前归属区服ID
@@ -26,7 +25,6 @@ message SlgMigratePreviewResp {
 message SlgMigrateServerReq {
   int32 target_sector_id = 1;  // 目标区服ID（1或2）
 }
-// 执行永久迁服响应
 message SlgMigrateServerResp {
   ErrorCode code             = 1;  // 错误码
   int32     target_server_id = 2;  // 目标游戏服ID
@@ -39,7 +37,6 @@ message SlgMigrateServerResp {
 // 查询跨服 KvK 赛程阶段与阵营积分请求
 message SlgKvkInfoReq {
 }
-// 查询跨服 KvK 赛程阶段与阵营积分响应
 message SlgKvkInfoResp {
   ErrorCode                  code                = 1;   // 错误码
   int32                      season_id           = 2;   // 当前赛季编号
@@ -56,7 +53,6 @@ message SlgKvkInfoResp {
 // 传送进入跨服 KvK 战场（触发同构切服至 game1001）请求
 message SlgKvkEnterReq {
 }
-// 传送进入跨服 KvK 战场响应
 message SlgKvkEnterResp {
   ErrorCode code           = 1;  // 错误码
   int32     kvk_server_id  = 2;  // 跨服战场服ID（1001）
@@ -69,7 +65,6 @@ message SlgKvkEnterResp {
 // 主动离开跨服战场返回本服（触发同构切服回 homeSectorId）请求
 message SlgKvkExitReq {
 }
-// 主动离开跨服战场返回本服响应
 message SlgKvkExitResp {
   ErrorCode code           = 1;  // 错误码
   int32     home_server_id = 2;  // 本服游戏服ID

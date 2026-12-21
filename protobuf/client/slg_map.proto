@@ -15,7 +15,6 @@ message SlgViewportSubscribeReq {
   int32 max_y    = 4;  // 视口最大 Y 坐标
   int32 zoom_lod = 5;  // 缩放层级（0=近景战术 1=中景穿云 2=远景战略沙盘）
 }
-// 订阅或更新大地图视口与无极缩放LOD层级响应
 message SlgViewportSubscribeResp {
   ErrorCode code      = 1;  // 错误码
   int32     server_id = 2;  // 当前大地图所属游戏服ID
@@ -25,7 +24,6 @@ message SlgViewportSubscribeResp {
 message SlgObjDetailReq {
   int64 obj_id = 1;  // 目标实体ID
 }
-// 按需拉取单个大地图实体详细信息响应
 message SlgObjDetailResp {
   ErrorCode       code   = 1;  // 错误码
   SlgMapObjDetail detail = 2;  // 实体详细信息
@@ -36,7 +34,6 @@ message SlgMapSearchReq {
   SlgMapObjType obj_type = 1;  // 目标实体类型
   int32         level    = 2;  // 目标等级（0表示任意等级）
 }
-// 雷达搜索周边指定类型与等级的野怪/资源田/Boss/奇遇响应
 message SlgMapSearchResp {
   ErrorCode      code   = 1;  // 错误码
   bool           found  = 2;  // 是否找到匹配目标
@@ -55,7 +52,6 @@ message SlgMarchCreateReq {
   map<int32, int32> unit_id_2_count_map = 8;  // 携带兵种 -> 兵力数量
   map<int32, int64> trade_res_map       = 9;  // 联盟商队运输资源（itemId -> 数量）
 }
-// 英雄带兵编队出征响应
 message SlgMarchCreateResp {
   ErrorCode     code  = 1;  // 错误码
   SlgTroopBrief troop = 2;  // 新创建的在外部队摘要
@@ -70,7 +66,6 @@ message SlgMarchRedirectReq {
   int64 target_troop_id = 5;  // 新锁定敌方部队ID（战中切换集火或野外追击）
   bool  camp_on_arrive  = 6;  // 到达空地后是否原地扎营待命
 }
-// 自由行军中途改目标响应
 message SlgMarchRedirectResp {
   ErrorCode     code  = 1;  // 错误码
   SlgTroopBrief troop = 2;  // 更新后的部队摘要
@@ -81,7 +76,6 @@ message SlgMarchSpeedupReq {
   int64 troop_id = 1;  // 目标行军部队ID
   int32 item_id  = 2;  // 加速道具ID（50011行军加速卷轴）
 }
-// 行军加速响应
 message SlgMarchSpeedupResp {
   ErrorCode     code  = 1;  // 错误码
   SlgTroopBrief troop = 2;  // 加速后的部队摘要
@@ -91,7 +85,6 @@ message SlgMarchSpeedupResp {
 message SlgMarchRecallReq {
   int64 troop_id = 1;  // 己方在外部队ID
 }
-// 撤军回城或战中主动脱战撤离响应
 message SlgMarchRecallResp {
   ErrorCode     code  = 1;  // 错误码
   SlgTroopBrief troop = 2;  // 返程中的部队摘要
@@ -103,7 +96,6 @@ message SlgScoutReq {
   int32 target_x      = 2;  // 目标 X 坐标
   int32 target_y      = 3;  // 目标 Y 坐标
 }
-// 派出高速斥候侦查响应
 message SlgScoutResp {
   ErrorCode     code  = 1;  // 错误码
   SlgTroopBrief troop = 2;  // 派出的高速斥候行军摘要
@@ -115,7 +107,6 @@ message SlgCityRelocateReq {
   int32 target_x      = 2;  // 定点迁城目标 X 坐标
   int32 target_y      = 3;  // 定点迁城目标 Y 坐标
 }
-// 主城迁城响应
 message SlgCityRelocateResp {
   ErrorCode code  = 1;  // 错误码
   int32     new_x = 2;  // 迁城后新 X 坐标
@@ -126,7 +117,6 @@ message SlgCityRelocateResp {
 message SlgPeaceShieldReq {
   int32 item_id = 1;  // 护盾道具ID（50101=8h / 50102=24h）
 }
-// 开启主城和平护盾响应
 message SlgPeaceShieldResp {
   ErrorCode code          = 1;  // 错误码
   int64     shield_end_ms = 2;  // 最新护盾截止时间戳
@@ -142,7 +132,6 @@ message SlgBookmarkOpReq {
   int32  y         = 6;  // Y 坐标
   int32  tag       = 7;  // 分类（1=收藏 2=盟友 3=敌对）
 }
-// 坐标书签增删查操作响应
 message SlgBookmarkOpResp {
   ErrorCode            code      = 1;  // 错误码
   repeated SlgBookmark bookmarks = 2;  // 最新书签列表
@@ -151,7 +140,6 @@ message SlgBookmarkOpResp {
 // 查询本联盟活跃集结列表请求
 message SlgRallyListReq {
 }
-// 查询本联盟活跃集结列表响应
 message SlgRallyListResp {
   ErrorCode             code    = 1;  // 错误码
   repeated SlgRallyInfo rallies = 2;  // 活跃集结列表
@@ -167,7 +155,6 @@ message SlgRallyCreateReq {
   repeated int32    hero_ids            = 6;  // 队长出征英雄列表
   map<int32, int32> unit_id_2_count_map = 7;  // 队长出征兵种兵力
 }
-// 发起联盟集结响应
 message SlgRallyCreateResp {
   ErrorCode    code  = 1;  // 错误码
   SlgRallyInfo rally = 2;  // 新建集结详情
@@ -179,7 +166,6 @@ message SlgRallyJoinReq {
   repeated int32    hero_ids            = 2;  // 成员出征英雄列表
   map<int32, int32> unit_id_2_count_map = 3;  // 成员出征兵种兵力
 }
-// 派兵加入指定联盟集结响应
 message SlgRallyJoinResp {
   ErrorCode    code  = 1;  // 错误码
   SlgRallyInfo rally = 2;  // 更新后的集结详情
@@ -191,7 +177,6 @@ message SlgRallyKickOrCancelReq {
   bool  cancel_all       = 2;  // true=队长解散整个集结 false=踢出指定成员
   int64 target_player_id = 3;  // 被踢出成员玩家ID
 }
-// 集结踢人或解散集结响应
 message SlgRallyKickOrCancelResp {
   ErrorCode    code  = 1;  // 错误码
   SlgRallyInfo rally = 2;  // 更新后的集结详情
@@ -200,7 +185,6 @@ message SlgRallyKickOrCancelResp {
 // 查询本服或KvK王座与关隘圣坛归属请求
 message SlgWonderInfoReq {
 }
-// 查询王座与关隘圣坛归属响应
 message SlgWonderInfoResp {
   ErrorCode                 code                = 1;  // 错误码
   int32                     server_id           = 2;  // 当前大地图服ID
@@ -216,7 +200,6 @@ message SlgWonderInfoResp {
 message SlgMonsterSiegeStartReq {
   int32 wave_level = 1;  // 兽潮波次强度（1~5）
 }
-// 触发兽潮攻城反向行军事件响应
 message SlgMonsterSiegeStartResp {
   ErrorCode     code        = 1;  // 错误码
   SlgTroopBrief siege_troop = 2;  // 来袭兽潮部队摘要

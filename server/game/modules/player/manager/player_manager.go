@@ -6,13 +6,13 @@ import (
 	"math"
 	"sync"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
 	"google.golang.org/protobuf/proto"
 
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
 	playersub "simplegoactor/server/common/db/subdoc/player"
+	"simplegoactor/server/common/define"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
@@ -136,14 +136,17 @@ func (playerManager *PlayerManager) PersistPlayer(playerActor *playeractor.Playe
 	// 同步更新 global.db_account 中的角色等级/战力摘要，便于 Portal 选服展示
 	if mongo.Db.DbAccount != nil && player.Doc.Account != "" {
 		_, _ = mongo.Db.DbAccount.UpdateOne(
-			bson.M{"_id": player.Doc.Account, "players.player_id": player.Doc.PlayerID},
-			bson.M{"$set": bson.M{
-				"players.$.nickname":          player.Doc.Nickname,
-				"players.$.castle_level":      player.CastleLevel(),
-				"players.$.power":             player.Doc.SlgData.Power,
-				"players.$.current_server_id": player.Doc.CurrentServerID,
-				"updated_at":                  player.Doc.UpdatedAt,
-			}},
+			mongo.And(
+				mongo.Eq(db.DbAccountField.Account, player.Doc.Account),
+				mongo.Eq(db.ArrayElemField(db.DbAccountField.Players, db.AccountRoleField.PlayerID), player.Doc.PlayerID),
+			),
+			mongo.Set(
+				mongo.Assign(db.ArrayPosField(db.DbAccountField.Players, db.AccountRoleField.Nickname), player.Doc.Nickname),
+				mongo.Assign(db.ArrayPosField(db.DbAccountField.Players, db.AccountRoleField.CastleLevel), player.CastleLevel()),
+				mongo.Assign(db.ArrayPosField(db.DbAccountField.Players, db.AccountRoleField.Power), player.Doc.SlgData.Power),
+				mongo.Assign(db.ArrayPosField(db.DbAccountField.Players, db.AccountRoleField.CurrentServerID), player.Doc.CurrentServerID),
+				mongo.Assign(db.DbAccountField.UpdatedAt, player.Doc.UpdatedAt),
+			),
 		)
 	}
 }
@@ -371,17 +374,17 @@ func (playerManager *PlayerManager) SettleFinishedQueues(playerActor *playeracto
 	player.Doc.SlgData.Queues = remaining
 	for _, q := range finished {
 		switch q.QueueType {
-		case 1: // 建筑升级完工
+		case define.SlgQueueTypeBuild:
 			if q.TargetLevel > player.Doc.SlgData.Buildings[q.TargetID] {
 				player.Doc.SlgData.Buildings[q.TargetID] = q.TargetLevel
 			}
-		case 2: // 学院科技研发完工
+		case define.SlgQueueTypeTech:
 			if q.TargetLevel > player.Doc.SlgData.TechLevels[q.TargetID] {
 				player.Doc.SlgData.TechLevels[q.TargetID] = q.TargetLevel
 			}
-		case 3: // 兵营造兵完工
+		case define.SlgQueueTypeTrain:
 			player.Doc.SlgData.IdleTroops[q.TargetID] += q.TargetLevel
-		case 4: // 医院治疗完工
+		case define.SlgQueueTypeHeal:
 			if len(q.HealTroops) > 0 {
 				for uID, cnt := range q.HealTroops {
 					player.Doc.SlgData.IdleTroops[uID] += cnt
@@ -472,7 +475,7 @@ func (playerManager *PlayerManager) HandlePlayerAllianceNotify(
 	nowMs := clock.NowMillis()
 
 	switch ask.GetEventType() {
-	case 1: // 入盟通过
+	case define.AllianceEventJoinApproved:
 		player.Doc.AllianceID = ask.GetAllianceId()
 		player.Doc.AllianceTag = ask.GetAllianceTag()
 		if len(ask.GetTechLevels()) > 0 {
@@ -481,14 +484,14 @@ func (playerManager *PlayerManager) HandlePlayerAllianceNotify(
 		playerActor.State.Dirty = true
 		playerManager.SyncPowerAndCityMeta(playerActor)
 
-	case 2: // 被踢出联盟
+	case define.AllianceEventKicked:
 		player.Doc.AllianceID = 0
 		player.Doc.AllianceTag = ""
 		player.Doc.SlgData.AllianceTechLevels = map[int32]int32{}
 		playerActor.State.Dirty = true
 		playerManager.SyncPowerAndCityMeta(playerActor)
 
-	case 4: // 盟友点击帮助：立刻缩短对应队列 max(60秒, 剩余时间1%)！
+	case define.AllianceEventHelpClicked:
 		queueID := ask.GetQueueId()
 		for i := range player.Doc.SlgData.Queues {
 			q := &player.Doc.SlgData.Queues[i]
@@ -513,7 +516,7 @@ func (playerManager *PlayerManager) HandlePlayerAllianceNotify(
 			City: player.ToCitySnapshotProto(isKvk),
 		})
 
-	case 5: // 联盟科技升级：增量重算 SlgAttrTable 并实时推送最新属性面板！
+	case define.AllianceEventTechUpgraded:
 		player.Doc.SlgData.AllianceTechLevels = ask.GetTechLevels()
 		playerActor.State.Dirty = true
 		playerManager.SyncPowerAndCityMeta(playerActor)
@@ -525,7 +528,7 @@ func (playerManager *PlayerManager) HandlePlayerAllianceNotify(
 	if len(ask.GetAlliancePushRaw()) > 0 && playerActor.State.SessionID > 0 {
 		playerManager.sessionService.NotifySendRaw(playerActor.State.SessionID, int32(clientpb.MsgId_ALLIANCE_UPDATE_PUSH), ask.GetAlliancePushRaw())
 	}
-	if ask.GetEventType() == 1 || ask.GetEventType() == 2 {
+	if ask.GetEventType() == define.AllianceEventJoinApproved || ask.GetEventType() == define.AllianceEventKicked {
 		playerManager.SendProtoToActor(playerActor, clientpb.MsgId_PLAYER_INFO_PUSH, &clientpb.PlayerInfoPush{
 			Brief:        player.ToBriefProto(),
 			ServerTimeMs: nowMs,
@@ -692,18 +695,59 @@ func (playerManager *PlayerManager) HandlePlayerCityAttacked(
 		player.ConsumeItem(itemID, take)
 		actualLoot[itemID] = take
 	}
-	if ask.GetWallBroken() {
-		player.Doc.SlgData.WallHP = player.Doc.SlgData.MaxWallHP
-	}
-
+	// 破城归零时由 SlgMapActor 紧接着原子随机打飞并通过 HandlePlayerCityForcedRelocate 重置坐标与满城防，此处严禁原地把城防同步回满
 	playerActor.State.Dirty = true
-	playerManager.SyncPowerAndCityMeta(playerActor)
+	if !ask.GetWallBroken() {
+		playerManager.SyncPowerAndCityMeta(playerActor)
+	}
 	if playerActor.State.SessionID > 0 {
 		playerManager.SendProtoToActor(playerActor, clientpb.MsgId_SLG_CITY_UPDATE_PUSH, &clientpb.SlgCityUpdatePush{
 			City: player.ToCitySnapshotProto(playerManager.appConfig.Node.IsKvkMode()),
 		})
 	}
 	return &rpcpb.PlayerCityAttackedAnswer{Ok: true, ActualLoot: actualLoot}, nil
+}
+
+/*
+功能: HandlePlayerCityForcedRelocate 城防归零被攻破打飞后同步新主城坐标、重置满城防并投递系统通知邮件
+*/
+func (playerManager *PlayerManager) HandlePlayerCityForcedRelocate(
+	playerActor *playeractor.PlayerActor,
+	ask *rpcpb.PlayerCityForcedRelocateAsk,
+) (*rpcpb.PlayerCityForcedRelocateAnswer, error) {
+	// 1. 更新玩家主城坐标并重置城墙满耐久与熄火状态
+	player := playerActor.State.Player
+	if player == nil {
+		return &rpcpb.PlayerCityForcedRelocateAnswer{Ok: false}, nil
+	}
+	isKvk := playerManager.appConfig.Node.IsKvkMode()
+	if isKvk {
+		player.Doc.CrossCityX = ask.GetNewX()
+		player.Doc.CrossCityY = ask.GetNewY()
+	} else {
+		player.Doc.SlgCityX = ask.GetNewX()
+		player.Doc.SlgCityY = ask.GetNewY()
+	}
+	player.Doc.SlgData.WallHP = player.Doc.SlgData.MaxWallHP
+	player.Doc.SlgData.BurnEndMs = 0
+	playerActor.State.Dirty = true
+
+	// 2. 立即落库、刷新大地图新位置元数据，并向在线玩家推送最新主城快照与系统邮件
+	playerManager.PersistPlayer(playerActor)
+	playerManager.SyncPowerAndCityMeta(playerActor)
+	if playerActor.State.SessionID > 0 {
+		playerManager.SendProtoToActor(playerActor, clientpb.MsgId_SLG_CITY_UPDATE_PUSH, &clientpb.SlgCityUpdatePush{
+			City: player.ToCitySnapshotProto(isKvk),
+		})
+	}
+	rpc.PostCenter(rpcpb.CenterRpcServiceClient.SendMail, &rpcpb.CenterSendMailAsk{
+		ReceiverId:     player.Doc.PlayerID,
+		ReceiverServer: playerManager.appConfig.Node.EffectiveServerID(),
+		Category:       int32(clientpb.MailCategory_MAIL_CATEGORY_SYSTEM),
+		Title:          "主城被攻破强制打飞通知",
+		Content:        fmt.Sprintf("您的主城 (%d,%d) 城防耐久归零已被攻破，已自动随机迁飞至 (%d,%d) 并重建城防！", ask.GetOldX(), ask.GetOldY(), ask.GetNewX(), ask.GetNewY()),
+	})
+	return &rpcpb.PlayerCityForcedRelocateAnswer{Ok: true}, nil
 }
 
 /*

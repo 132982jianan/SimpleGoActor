@@ -16,7 +16,7 @@ import (
 )
 
 /*
-集结发车时回调大地图 Region 生成集结大军的接口（由 SlgRegionService 自动注入）
+集结发车时回调大地图 SlgMapActor 生成集结大军的接口（由 SlgWorldService 自动注入）
 */
 type RallyLaunchCallback interface {
 	PostLaunchRallyArmy(launch RallyLaunchPayload)
@@ -27,7 +27,7 @@ type RallyLaunchCallback interface {
 */
 type SlgRallyManager struct {
 	actorManager         *actor.ActorManager   `inject:""`         //直接向 PlayerActor 异步退兵归城（零吞兵）
-	rallyLaunchCallback  RallyLaunchCallback   `inject:"optional"` //回调 SlgRegionService 在大地图生成集结大军
+	rallyLaunchCallback  RallyLaunchCallback   `inject:"optional"` //回调 SlgWorldService 在大地图生成集结大军
 	slgRallyProtoManager *SlgRallyProtoManager `inject:""`         //统计集结兵力并组装客户端集结视图 Protobuf
 }
 

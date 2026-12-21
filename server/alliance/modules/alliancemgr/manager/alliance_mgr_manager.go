@@ -6,12 +6,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
 	"google.golang.org/protobuf/proto"
 
 	mgractor "simplegoactor/server/alliance/modules/alliancemgr/actor"
 	mgrmodel "simplegoactor/server/alliance/modules/alliancemgr/model"
 	"simplegoactor/server/common/config"
+	"simplegoactor/server/common/db"
 	"simplegoactor/server/common/id"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
@@ -40,14 +40,14 @@ func (allianceMgrManager *AllianceMgrManager) ensureLoaded(allianceMgrActor *mgr
 	state.Loaded = true
 
 	sectorID := allianceMgrActor.ID.SectorID
-	allianceFilter := bson.M{}
+	allianceFilter := mongo.All[db.DbAlliance]()
 	if sectorID > 0 {
-		allianceFilter["sector_id"] = sectorID
+		allianceFilter = mongo.Eq(db.DbAllianceField.SectorID, sectorID)
 	}
 
 	allianceIDSet := make(map[int64]bool)
 	if mongo.Db.DbAlliance != nil {
-		alliances, err := mongo.Db.DbAlliance.FindMany(allianceFilter, nil, 5000)
+		alliances, err := mongo.Db.DbAlliance.FindMany(allianceFilter, mongo.NoSort[db.DbAlliance](), 5000)
 		if err != nil {
 			slog.Error("load sector alliances failed", "sectorId", sectorID, "error", err)
 		} else {
@@ -74,7 +74,11 @@ func (allianceMgrManager *AllianceMgrManager) ensureLoaded(allianceMgrActor *mgr
 		for allianceID := range allianceIDSet {
 			allianceIDs = append(allianceIDs, allianceID)
 		}
-		members, err := mongo.Db.DbAllianceMember.FindMany(bson.M{"alliance_id": bson.M{"$in": allianceIDs}}, nil, 50000)
+		members, err := mongo.Db.DbAllianceMember.FindMany(
+			mongo.In(db.DbAllianceMemberField.AllianceID, allianceIDs),
+			mongo.NoSort[db.DbAllianceMember](),
+			50000,
+		)
 		if err != nil {
 			slog.Error("load sector alliance members failed", "sectorId", sectorID, "error", err)
 		} else {

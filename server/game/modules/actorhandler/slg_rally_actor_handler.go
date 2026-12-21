@@ -37,7 +37,7 @@ func (slgRallyActorHandler *SlgRallyActorHandler) RegisterActorHandlers() {
 
 	/***************非玩家请求***************/
 
-	//功能：（Game.SlgRegionActor -> Game.SlgRallyActor）标记集结成员部队抵达队长主城。
+	//功能：（Game.SlgMapActor -> Game.SlgRallyActor）标记集结成员部队抵达队长主城。
 	actor.ProtoRequestSpawn[*rpcpb.SlgRallyArriveAsk, *rpcpb.SlgRallyArriveAnswer](rallyBuilder, slgRallyActorHandler.slgRallyService.HandleMarkRallyMemberArrived)
 
 	//功能：（Game.SlgRallyService 1秒定时器 -> Game.SlgRallyActor）驱动集结倒计时并在到期时合成大军发车。

@@ -86,6 +86,18 @@ func RasterizeLineCells(waypoints []worldsub.SlgTilePos, mapSize int32, regionSi
 }
 
 /*
+功能: RasterizeGlobalAoiCells 计算整条行军折线途径的全局 30×30 AOI 空间桶坐标列表（用于单 SlgMapActor 纯内存光轨索引）
+*/
+func RasterizeGlobalAoiCells(waypoints []worldsub.SlgTilePos, mapSize int32, cellSize int32) [][2]int32 {
+	coords := RasterizeLineCells(waypoints, mapSize, mapSize, cellSize)
+	out := make([][2]int32, 0, len(coords))
+	for _, coord := range coords {
+		out = append(out, [2]int32{coord.CellX, coord.CellY})
+	}
+	return out
+}
+
+/*
 功能: PathLengthTiles 计算折线总长度（格数）
 */
 func PathLengthTiles(waypoints []worldsub.SlgTilePos) float64 {

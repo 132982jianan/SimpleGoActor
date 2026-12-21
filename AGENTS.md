@@ -32,7 +32,7 @@
 | 容器服务 | 启动参数 | 宿主机对外端口 | 宿主机 RPC 端口 | 独占/授权 MongoDB 分库 | 核心职责与承载 Actor |
 | --- | --- | :---: | :---: | --- | --- |
 | `portal` | `--kind=portal --id=1` | HTTP `30000` | `31000` | `global`（`db_sector/db_account`） | 选服直连路由 `/api/sectors`（1~5服）、GM 调试 `/api/gm/*` |
-| `game1` ~ `game5` | `--kind=game --id=1..5 --server-id=1..5 --server-mode=normal` | WS `30100`~`30104` | `31200`~`31204` | `s1`~`s5` + `global(sector/account)` | 1~5 常规服内城+大地图合一（100% 同构）：`Session/Account/Player/WorldCoord/36×Region/Rally/Battle/ServerRank/ServerChat` |
+| `game1` ~ `game5` | `--kind=game --id=1..5 --server-id=1..5 --server-mode=normal` | WS `30100`~`30104` | `31200`~`31204` | `s1`~`s5` + `global(sector/account)` | 1~5 常规服内城+大地图合一（100% 同构）：`Session/Account/Player/SlgMap/SlgRally/SlgBattle/ServerRank/ServerChat` |
 | `game1001` | `--kind=game --id=6 --server-id=1001 --server-mode=kvk` | WS `30105` | `31205` | `s1001` + `global(sector/account)` | KvK 跨服战场（与常规服完全同构，进程内零 RPC 运行内城+战场大地图） |
 | `alliance1` ~ `alliance4` | `--kind=alliance --id=1..4` | — | `31400`~`31403` | `simplegoactor_alliance` | 4 节点独立联盟服集群：按 `sectorId` 确定性一致性分片路由（`(sectorId-1)%len(nodes)`），拆分为 `alliancemgr`（`AllianceMgrActor`）与 `alliance`（`AllianceActor`）两个独立 Actor 包，支持向玩家当前所在服（含 1001）主动回推帮助与科技升级 |
 | `center` | `--kind=center --id=1` | — | `31300` | `global`（`kvk/mail/clock/...`） | `SlgKvkSupervisorActor`（5阶段赛程+节流每批50人返乡）、`MailActor`、`ChatActor`、`RankActor`（KvK 跳表三榜）与逻辑时钟持久化广播 |
@@ -44,9 +44,11 @@
 ## 3. Actor 并发模型与防死锁红线
 
 1. **串行无锁保证**：每个 Actor 由单一 goroutine 串行消费无锁 MPSC 邮箱，状态独占、零互斥锁、零分布式锁。
-2. **大地图 4 级 Actor 严格单向 DAG**：
-   - 允许同步 `CallProto`：`PlayerActor -> SlgWorldCoordActor -> SlgRegionActor`、`PlayerActor -> SlgRallyActor`。
-   - 严禁反向 `CallProto`，必须使用非阻塞 `PostProto`：`SlgRegionActor <-> SlgRegionActor`（跨块 Handover 与穿格行军线同步）、`SlgRegionActor <-> SlgBattleActor`（开战/增援/战毕回写）、`SlgRallyActor -> SlgRegionActor`（集结发车）、`SlgRegionActor / SlgBattleActor -> PlayerActor / SessionActor`（归城入账、AOI 与战斗帧推送）。
+2. **大地图 3 类 Actor 严格单向 DAG 与 LF 风格纯内存异步落盘**：
+   - **单一 `SlgMapActor` + 30×30 纯内存九宫格 AOI**：每张 600×600 大地图由单一 `SlgMapActor` 独占全部静态实体、在外部队、主城索引与 30×30（20×20 格/桶）纯内存 AOI 桶，彻底消除跨块 Handover 与边界割裂 Bug；生态补刷采用 36 区时间片轮巡，城防归零原子打飞远离原地 `>= 80` 格。
+   - **LF 风格异步写回落盘（`common/mongo.AsyncPersistBuffer` + `SlgMapPersistManager`）**：大地图热路径零同步 DB 阻塞，通过主键写合并、`I+D` 短命实体零 IO 抵消、`25s + rand(0..5s)` 随机错峰抖动、100 条分页 `BulkWrite`（先删后写防唯一索引冲突）、失败自动回填与优雅停服全量排空持久化。
+   - 允许同步 `CallProto`：`PlayerActor -> SlgMapActor`、`PlayerActor -> SlgRallyActor`。
+   - 严禁反向 `CallProto`，必须使用非阻塞 `PostProto`：`SlgMapActor <-> SlgBattleActor`（开战/增援/战毕回写）、`SlgRallyActor -> SlgMapActor`（集结发车）、`SlgMapActor / SlgBattleActor -> PlayerActor / SessionActor`（归城入账、强飞坐标同步、AOI 与战斗帧推送）。
 3. **跨服同构切服状态机（`MIGRATE_SERVER / CROSS_FIGHT_ENTER / CROSS_FIGHT_EXIT`）**：
    - 原服 `PlayerActor` 串行冻结 -> 二次校验无在外部队 -> 摘城或设置 `CROSS_WAR_SHADOW` 虚影 -> 序列化完整 `DbPlayer` 快照通过 `GameRpc.TransferPlayerIn` 交接目标同构 `Game` -> 目标服落库建城并签发 30 秒一次性 `transferToken` -> 原服下发 `SlgServerRedirectPush` -> 客户端自动无缝重连目标 WS 完成登录。
 4. **编码、拆分、命名与注释规范**：
@@ -54,5 +56,5 @@
    - 禁止在业务包中使用 `init()` 做隐式注册；所有 DI Bean 统一在 `*_start.go` 中显式注册，且所有奇数客户端请求 `MsgId` 必须在 `game_start.go` 的 `network.BindHandlers` 中全量绑定（由 `TestAllNodeKindsDIWiring` 强制验收）。
    - **包与职责拆分**：尽量 1 个 `type ... struct` 独立 1 个 `.go` 文件；Controller/Handler 只负责薄入口，Service + Manager 经 DI 负责领域逻辑；1 个 Actor 独立 1 个包与 1 个 `*ActorHandler`（以 `/***************玩家请求***************/` 与 `/***************非玩家请求***************/` 分组并标明 `//功能：（来源 -> 目标Actor）说明。`，统一直接传入服务回调不写匿名闭包）；每个业务模块的 `actor/` 目录严格仅保留 3 个核心文件（`*_actor.go`、`*_actor_id.go`、`*_actor_state.go`），其余数据模型一律放至模块 `model/` 包；`common/db/subdoc/<module>` 按领域分包；每个客户端协议 Handler 独立 1 个 `msg_*_handler.go` 文件；Protobuf 视图转换拆分至 `*_proto_manager.go`；纯无状态数值公式与计算辅助独立至 `util/` 包。
    - **协议职责单一与显式调用**：严禁在 Actor 内部协议中使用 `OpType`/`CmdType` 聚合多操作大 `switch`，每个操作必须对应独立一对 `<Action>Ask` / `<Action>Answer`；跨进程 RPC 在调用点显式使用 `rpc.CallGame` / `rpc.CallAlliance` / `rpc.CallCenter` / `rpc.Post*`，进程内 Actor 通信显式使用 `actor.CallProtoWith` / `actorManager.PostProto`；禁止在方法体内嵌套定义局部匿名函数（`:= func(...)`）或内联匿名结构体（`var ... struct { ... }`）。
-   - **严格全名小驼峰与 HandleXxx 入口**：方法接收者、`` `inject:""` `` 注入字段及核心领域局部变量必须使用完整小驼峰（如 `gameRpcImpl *GameRpcImpl`、`slgCityService *slgcity.SlgCityService`、`player := playerActor.State.Player`），禁止使用 `impl` / `svc` / `mgr` / `pm` 等缩写；Service/Manager 处理请求入口统一采用见名知意的 `Handle<Verb><DomainObject>` 命名。
-   - **三级注释与步骤注释风格**：类/结构体/接口使用 `/*\n描述\n*/`；方法与函数使用 `/*\n功能: MethodName 描述\n*/`；结构体成员、依赖注入字段与 `const` 常量均使用行尾 `//描述`（注入字段需说明使用了目标 Bean 的哪项能力）；Service/Manager/Rpc 内多步骤业务流程按 `// 1. ...`、`// 2. ...` 分步注释。
+   - **严禁魔法数字与严格全名小驼峰**：业务枚举与状态分支一律使用 Protobuf 枚举、`common/xls` 枚举或 `common/define` / 模块 `util` 命名常量，严禁散落魔法数字；方法接收者、`` `inject:""` `` 注入字段及核心领域局部变量必须使用完整小驼峰（如 `gameRpcImpl *GameRpcImpl`、`slgCityService *slgcity.SlgCityService`、`player := playerActor.State.Player`），禁止使用 `impl` / `svc` / `mgr` / `pm` 等缩写；Service/Manager 处理请求入口统一采用见名知意的 `Handle<Verb><DomainObject>` 命名。
+   - **三级注释与步骤注释风格**：类/结构体/接口使用 `/*\n描述\n*/`；方法与函数使用 `/*\n功能: MethodName 描述\n*/`；结构体成员、依赖注入字段与 `const` 常量均使用行尾 `//描述`（注入字段需说明使用了目标 Bean 的哪项能力）；`main` 入口及 Service/Manager/Rpc 内多步骤业务流程均按 `// 1. ...`、`// 2. ...` 分步注释。

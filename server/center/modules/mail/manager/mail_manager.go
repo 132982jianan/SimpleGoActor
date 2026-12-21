@@ -3,7 +3,6 @@ package manager
 import (
 	"sort"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
 	"google.golang.org/protobuf/proto"
 
 	mailactor "simplegoactor/server/center/modules/mail/actor"
@@ -40,8 +39,8 @@ func (mailManager *MailManager) ensureLoaded(mailActor *mailactor.MailActor) {
 		return
 	}
 	docs, err := mongo.Db.DbMail.FindMany(
-		bson.M{"receiver_id": mailActor.ID.PlayerID},
-		bson.D{{Key: "created_at", Value: -1}},
+		mongo.Eq(db.DbMailField.ReceiverID, mailActor.ID.PlayerID),
+		mongo.SortBy(mongo.Desc(db.DbMailField.CreatedAt)),
 		200,
 	)
 	if err != nil {

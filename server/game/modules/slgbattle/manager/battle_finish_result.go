@@ -1,13 +1,11 @@
 package manager
 
 /*
-战毕汇总回写载荷（单向 PostProto 回 Region）
+战毕汇总回写载荷（单向 PostProto 回 SlgMapActor）
 */
 type BattleFinishResult struct {
 	BattleID        int64               `json:"battleId"`        //战局唯一 ID
 	ServerID        int32               `json:"serverId"`        //战局所属游戏服 ID
-	OriginRX        int32               `json:"originRx"`        //发起战局的归属 Region X 坐标
-	OriginRY        int32               `json:"originRy"`        //发起战局的归属 Region Y 坐标
 	BattleKind      string              `json:"battleKind"`      //战局类型（pve/pvp_field/city_siege/building_siege）
 	TargetObjID     int64               `json:"targetObjId"`     //目标静态地图对象 ID（纯野战部队互殴时为 0）
 	CenterX         int32               `json:"centerX"`         //战场中心点 X 瓦片坐标

@@ -6,6 +6,7 @@ option go_package = "simplegoactor/server/common/proto/rpcpb;rpcpb";
 
 // ==================== Game SessionActor 内部消息 ====================
 
+// 客户端 WebSocket 建连初始化会话
 message SessionConnectedAsk {
   int64  session_id  = 1;  // 会话唯一ID
   string remote_addr = 2;  // 客户端地址
@@ -14,6 +15,7 @@ message SessionConnectedAnswer {
   bool ok = 1;  // 是否成功
 }
 
+// 会话收到客户端上行解密帧并按登录态转发路由
 message SessionRecvClientMsgAsk {
   int32 msg_id = 1;  // 消息ID
   int32 seq    = 2;  // 请求序号
@@ -23,6 +25,7 @@ message SessionRecvClientMsgAnswer {
   bool ok = 1;  // 是否受理
 }
 
+// 向客户端 WebSocket 连接加密发送下行协议帧
 message SessionSendMsgAsk {
   int32 msg_id = 1;  // 消息ID
   int32 seq    = 2;  // 序号（推送为0）
@@ -32,6 +35,7 @@ message SessionSendMsgAnswer {
   bool ok = 1;  // 是否发送成功
 }
 
+// 登录成功后为会话绑定已认证账号与角色 ID
 message SessionBindAuthAsk {
   string account   = 1;  // 已认证账号
   int64  player_id = 2;  // 已绑定角色ID
@@ -40,6 +44,7 @@ message SessionBindAuthAnswer {
   bool ok = 1;  // 是否成功
 }
 
+// 客户端 WebSocket 断连清理会话并通知账号下线
 message SessionDisconnectedAsk {
   string reason = 1;  // 断开原因
 }
@@ -47,6 +52,7 @@ message SessionDisconnectedAnswer {
   bool ok = 1;  // 是否处理完成
 }
 
+// 顶号互踢或切服后强制下发登出原因并关闭连接
 message SessionForceCloseAsk {
   int32  logout_reason = 1;  // clientpb.LogoutReason
   string message       = 2;  // 提示说明
@@ -55,6 +61,7 @@ message SessionForceCloseAnswer {
   bool ok = 1;  // 是否成功
 }
 
+// 优雅停服关闭 SessionActor
 message SessionShutdownAsk {
 }
 message SessionShutdownAnswer {
@@ -63,6 +70,7 @@ message SessionShutdownAnswer {
 
 // ==================== Game AccountActor 内部消息 ====================
 
+// 账号串行鉴权、同账号顶号互踢、创角或切服票据登录
 message AccountLoginInternalAsk {
   int64  session_id     = 1;  // 请求会话ID
   int32  seq            = 2;  // 请求序号
@@ -77,6 +85,7 @@ message AccountLoginInternalAnswer {
   int64  player_id = 3;  // 角色ID
 }
 
+// 跨服同账号互踢驱逐旧会话并触发角色下线落盘
 message AccountKickInternalAsk {
   string reason = 1;  // 互踢原因
 }
@@ -84,6 +93,7 @@ message AccountKickInternalAnswer {
   bool ok = 1;  // 是否完成
 }
 
+// 会话断开时同步通知账号解绑当前会话并触发角色离线
 message AccountSessionClosedAsk {
   int64 session_id = 1;  // 关闭的会话ID
 }
@@ -91,6 +101,7 @@ message AccountSessionClosedAnswer {
   bool ok = 1;  // 是否处理
 }
 
+// 优雅停服关闭 AccountActor
 message AccountShutdownAsk {
 }
 message AccountShutdownAnswer {
@@ -99,6 +110,7 @@ message AccountShutdownAnswer {
 
 // ==================== Game PlayerActor 内部消息 ====================
 
+// 玩家上线加载角色主档、同步联盟科技、自愈主城并补算离线队列
 message PlayerOnlineAsk {
   int64  session_id     = 1;  // 绑定会话ID
   string account        = 2;  // 账号
@@ -115,6 +127,7 @@ message PlayerOnlineAnswer {
   int32  city_y       = 6;  // 主城Y
 }
 
+// 在 PlayerActor 邮箱内串行分发玩家客户端上行协议
 message PlayerClientMsgAsk {
   int64 session_id = 1;  // 会话ID
   int32 msg_id     = 2;  // 客户端 MsgId
@@ -125,6 +138,7 @@ message PlayerClientMsgAnswer {
   bool ok = 1;  // 是否处理
 }
 
+// 玩家断线解绑会话、落盘角色主档并上报离线状态
 message PlayerOfflineAsk {
   int64  session_id = 1;  // 断线会话ID
   string reason     = 2;  // 原因
@@ -133,12 +147,14 @@ message PlayerOfflineAnswer {
   bool ok = 1;  // 是否完成
 }
 
+// 定时脏数据存盘驱动（每 5 分钟）
 message PlayerSaveTickAsk {
 }
 message PlayerSaveTickAnswer {
   bool ok = 1;  // 是否完成
 }
 
+// 1 秒周期检查并结算内城建造、科研、练兵与治疗到期队列
 message PlayerQueueTickAsk {
   int64 now_ms = 1;  // 当前逻辑时间戳
 }
@@ -146,6 +162,7 @@ message PlayerQueueTickAnswer {
   bool ok = 1;  // 是否完成
 }
 
+// 向玩家当前绑定会话下行推送原始序列化协议载荷
 message PlayerPushRawAsk {
   int32 msg_id = 1;  // 客户端 MsgId
   bytes body   = 2;  // 消息体字节
@@ -154,6 +171,7 @@ message PlayerPushRawAnswer {
   bool ok = 1;  // 是否投递
 }
 
+// 接收独立联盟服跨服推送（入盟/被踢/帮助减时/科技升级）并生效
 message PlayerAllianceNotifyInternalAsk {
   int32             event_type        = 1;  // 事件类型
   int64             alliance_id       = 2;  // 联盟ID
@@ -168,6 +186,7 @@ message PlayerAllianceNotifyInternalAnswer {
   bool ok = 1;  // 是否完成
 }
 
+// 大地图出征部队归城兵力、重伤进院、英雄经验与战利品资源入账
 message PlayerMarchReturnAsk {
   int64             troop_id            = 1;  // 返城部队ID
   repeated int32    hero_ids            = 2;  // 释放英雄列表
@@ -182,6 +201,7 @@ message PlayerMarchReturnAnswer {
   bool ok = 1;  // 是否入账完成
 }
 
+// 主城遭敌方攻破城防扣血、燃烧与仓库保护外资源掠夺结算
 message PlayerCityAttackedAsk {
   int32             wall_damage  = 1;  // 城墙扣血
   int64             burn_end_ms  = 2;  // 燃烧截止时间戳
@@ -193,6 +213,18 @@ message PlayerCityAttackedAnswer {
   map<int32, int64> actual_loot = 2;  // 扣除仓库保护上限后实际可掠夺资源
 }
 
+// 主城城防归零被攻破强制打飞后同步新坐标、满城防重置与发邮件
+message PlayerCityForcedRelocateAsk {
+  int32 old_x = 1;  // 原被攻破主城 X 坐标
+  int32 old_y = 2;  // 原被攻破主城 Y 坐标
+  int32 new_x = 3;  // 强制打飞落点 X 坐标
+  int32 new_y = 4;  // 强制打飞落点 Y 坐标
+}
+message PlayerCityForcedRelocateAnswer {
+  bool ok = 1;  // 是否完成坐标与满城防重置
+}
+
+// KvK 赛季结束触发战场内玩家强制返乡回原服
 message PlayerForceReturnKvkAsk {
   bool online_redirect = 1;  // 在线则下发 SlgServerRedirectPush
 }
@@ -200,6 +232,7 @@ message PlayerForceReturnKvkAnswer {
   bool ok = 1;  // 是否成功返乡
 }
 
+// GM 在线给指定玩家发放道具资源、兵力或体力
 message PlayerGmGrantInternalAsk {
   map<int32, int64> items       = 1;  // 道具/资源
   map<int32, int32> troops      = 2;  // 兵力
@@ -209,15 +242,24 @@ message PlayerGmGrantInternalAnswer {
   bool ok = 1;  // 是否成功
 }
 
+// 优雅停服落盘并关闭 PlayerActor
 message PlayerShutdownAsk {
 }
 message PlayerShutdownAnswer {
   bool ok = 1;  // 是否完成
 }
 
-// ==================== Game SlgWorldCoordActor 内部消息 ====================
+// ==================== Game SlgMapActor 内部消息 ====================
 
-message SlgWorldEnsureCityAsk {
+// 启动初始化唯一 600×600 大地图（加载本服持久实体与部队、补刷战略据点与野外生态）
+message SlgMapInitAsk {
+}
+message SlgMapInitAnswer {
+  bool ok = 1;  // 是否完成大地图初始化与生态补刷
+}
+
+// 幂等确保玩家在当前大地图拥有唯一主城落位
+message SlgMapEnsureCityAsk {
   int64  player_id      = 1;  // 玩家ID
   string nickname       = 2;  // 昵称
   int64  alliance_id    = 3;  // 联盟ID
@@ -227,45 +269,49 @@ message SlgWorldEnsureCityAsk {
   int64  power          = 7;  // 战力
   int64  existing_obj   = 8;  // 已有城池实体ID（0则新建）
 }
-message SlgWorldEnsureCityAnswer {
+message SlgMapEnsureCityAnswer {
   bool  ok          = 1;  // 是否成功
   int64 city_obj_id = 2;  // 主城实体ID
   int32 x           = 3;  // X 坐标
   int32 y           = 4;  // Y 坐标
 }
 
-message SlgWorldRemoveCityAsk {
+// 永久迁服或 KvK 离场返乡时从大地图摘除玩家主城
+message SlgMapRemoveCityAsk {
   int64 player_id   = 1;  // 玩家ID
   int64 city_obj_id = 2;  // 主城实体ID
   bool  check_march = 3;  // 是否二次校验无在外部队
 }
-message SlgWorldRemoveCityAnswer {
+message SlgMapRemoveCityAnswer {
   bool  ok         = 1;  // 是否成功
   int32 error_code = 2;  // 失败错误码
 }
 
-message SlgWorldSetShadowAsk {
+// 开启或解除原服主城跨服免战虚影保护态（CROSS_WAR_SHADOW）
+message SlgMapSetShadowAsk {
   int64 player_id    = 1;  // 玩家ID
   bool  cross_shadow = 2;  // 是否虚影免战
 }
-message SlgWorldSetShadowAnswer {
+message SlgMapSetShadowAnswer {
   bool ok = 1;  // 是否成功
 }
 
-message SlgWorldRelocateCityAsk {
+// 执行随机、定点或新手主城本服迁城（原子摘旧落新）
+message SlgMapRelocateCityAsk {
   int64 player_id     = 1;  // 玩家ID
   int32 relocate_mode = 2;  // 1随机 2定点 3新手
   int32 target_x      = 3;  // 目标X
   int32 target_y      = 4;  // 目标Y
 }
-message SlgWorldRelocateCityAnswer {
+message SlgMapRelocateCityAnswer {
   bool  ok         = 1;  // 是否成功
   int32 error_code = 2;  // 错误码
   int32 new_x      = 3;  // 新X
   int32 new_y      = 4;  // 新Y
 }
 
-message SlgWorldSyncCityMetaAsk {
+// 同步玩家主城等级、战力、联盟标签、护盾与城墙燃烧外观元数据
+message SlgMapSyncCityMetaAsk {
   int64  player_id     = 1;  // 玩家ID
   string nickname      = 2;  // 昵称
   int64  alliance_id   = 3;  // 联盟ID
@@ -277,11 +323,12 @@ message SlgWorldSyncCityMetaAsk {
   int32  max_wall_hp   = 9;  // 最大城墙血量
   int64  burn_end_ms   = 10; // 燃烧截止时间
 }
-message SlgWorldSyncCityMetaAnswer {
+message SlgMapSyncCityMetaAnswer {
   bool ok = 1;  // 是否成功
 }
 
-message SlgWorldViewportSubscribeAsk {
+// 更新玩家大地图 30×30 AOI 视口订阅并下发视口快照或宏观沙盘
+message SlgMapViewportSubscribeAsk {
   int64 player_id = 1;  // 玩家ID
   int32 min_x     = 2;  // 视口最小X
   int32 min_y     = 3;  // 视口最小Y
@@ -289,43 +336,47 @@ message SlgWorldViewportSubscribeAsk {
   int32 max_y     = 5;  // 视口最大Y
   int32 zoom_lod  = 6;  // 缩放层级 LOD
 }
-message SlgWorldViewportSubscribeAnswer {
+message SlgMapViewportSubscribeAnswer {
   bool ok = 1;  // 是否完成
 }
 
-message SlgWorldObjDetailAsk {
+// 查询大地图单个城池、矿点、野怪或奇观详情面板
+message SlgMapObjDetailAsk {
   int64 player_id = 1;  // 请求玩家ID
   int64 obj_id    = 2;  // 目标实体ID
 }
-message SlgWorldObjDetailAnswer {
+message SlgMapObjDetailAnswer {
   bool  ok          = 1;  // 是否找到
   int32 error_code  = 2;  // 错误码
   bytes payload_raw = 3;  // 序列化 clientpb.SlgMapObjDetail
 }
 
-message SlgWorldMapSearchAsk {
+// 按实体类型与等级搜索距离起点最近的大地图野外目标
+message SlgMapSearchNearestAsk {
   int64 player_id = 1;  // 请求玩家ID
   int32 obj_type  = 2;  // 目标实体类型
   int32 level     = 3;  // 目标等级（0为不限）
   int32 origin_x  = 4;  // 搜索起点X
   int32 origin_y  = 5;  // 搜索起点Y
 }
-message SlgWorldMapSearchAnswer {
+message SlgMapSearchNearestAnswer {
   bool  ok          = 1;  // 是否找到
   bytes payload_raw = 2;  // 序列化 clientpb.SlgMapObjBrief
 }
 
-message SlgWorldSpawnTroopAsk {
+// 将新出征部队落入大地图权威索引、光栅化行军光轨并广播敌袭预警
+message SlgMapSpawnTroopAsk {
   int64 player_id  = 1;  // 玩家ID
   bytes troop_json = 2;  // DbSlgTroop JSON 载荷
 }
-message SlgWorldSpawnTroopAnswer {
+message SlgMapSpawnTroopAnswer {
   bool  ok          = 1;  // 是否落队成功
   int32 error_code  = 2;  // 错误码
   bytes payload_raw = 3;  // 序列化 clientpb.SlgTroopBrief
 }
 
-message SlgWorldRedirectTroopAsk {
+// 自由行军中途改道、切换目标或战中风筝拉扯走位
+message SlgMapRedirectTroopAsk {
   int64 player_id       = 1;  // 玩家ID
   int64 troop_id        = 2;  // 部队ID
   int32 target_x        = 3;  // 目标X
@@ -333,42 +384,63 @@ message SlgWorldRedirectTroopAsk {
   int64 target_obj_id   = 5;  // 目标静态对象ID
   int64 target_troop_id = 6;  // 目标敌方部队ID
 }
-message SlgWorldRedirectTroopAnswer {
+message SlgMapRedirectTroopAnswer {
   bool  ok          = 1;  // 是否成功
   int32 error_code  = 2;  // 错误码
   bytes payload_raw = 3;  // 序列化 clientpb.SlgTroopBrief
 }
 
-message SlgWorldSpeedupTroopAsk {
+// 消耗行军加速缩减部队剩余行程耗时并刷新光轨
+message SlgMapSpeedupTroopAsk {
   int64 player_id = 1;  // 玩家ID
   int64 troop_id  = 2;  // 部队ID
   int32 ratio_pct = 3;  // 加速缩减百分比
 }
-message SlgWorldSpeedupTroopAnswer {
+message SlgMapSpeedupTroopAnswer {
   bool  ok          = 1;  // 是否成功
   int32 error_code  = 2;  // 错误码
   bytes payload_raw = 3;  // 序列化 clientpb.SlgTroopBrief
 }
 
-message SlgWorldRecallTroopAsk {
+// 召回在外部队立即返城或触发战中强行脱战撤军
+message SlgMapRecallTroopAsk {
   int64 player_id = 1;  // 玩家ID
   int64 troop_id  = 2;  // 部队ID
 }
-message SlgWorldRecallTroopAnswer {
+message SlgMapRecallTroopAnswer {
   bool  ok          = 1;  // 是否成功
   int32 error_code  = 2;  // 错误码
   bytes payload_raw = 3;  // 序列化 clientpb.SlgTroopBrief
 }
 
-message SlgWorldWonderInfoAsk {
+// 统计指定玩家当前在大地图上的在外部队总数（校验出征队列与迁城/迁服前置）
+message SlgMapCountPlayerTroopsAsk {
+  int64 player_id = 1;  // 玩家ID
+}
+message SlgMapCountPlayerTroopsAnswer {
+  bool  ok    = 1;  // 是否成功
+  int32 count = 2;  // 在外部队总数
+}
+
+// 跨服返乡或迁服前强制瞬时召回玩家全图所有在外部队
+message SlgMapRecallAllOfPlayerAsk {
+  int64 player_id = 1;  // 玩家ID
+}
+message SlgMapRecallAllOfPlayerAnswer {
+  bool ok = 1;  // 是否完成
+}
+
+// 查询本服帝国王座、关隘与增益圣坛等战略奇观占领归属列表
+message SlgMapWonderInfoAsk {
   int64 player_id = 1;  // 请求玩家ID
 }
-message SlgWorldWonderInfoAnswer {
+message SlgMapWonderInfoAnswer {
   bool  ok          = 1;  // 是否成功
   bytes payload_raw = 2;  // 序列化 clientpb.SlgWonderInfoResp
 }
 
-message SlgWorldPlaceFlagAsk {
+// 在大地图指定坐标放置联盟领地旗帜或联盟中心要塞
+message SlgMapPlaceFlagAsk {
   int64  player_id      = 1;  // 玩家ID
   int32  obj_type       = 2;  // 旗帜或要塞对象类型
   int32  x              = 3;  // 目标X
@@ -378,265 +450,55 @@ message SlgWorldPlaceFlagAsk {
   string alliance_tag   = 7;  // 联盟简称
   int32  home_sector_id = 8;  // 归属区服ID
 }
-message SlgWorldPlaceFlagAnswer {
+message SlgMapPlaceFlagAnswer {
   bool  ok         = 1;  // 是否放置成功
   int32 error_code = 2;  // 错误码
   int64 obj_id     = 3;  // 生成的实体ID
 }
 
-message SlgWorldCountTroopsAsk {
-  int64 player_id = 1;  // 玩家ID
-}
-message SlgWorldCountTroopsAnswer {
-  bool  ok    = 1;  // 是否成功
-  int32 count = 2;  // 在外部队总数
-}
-
-message SlgWorldRecallAllTroopsAsk {
-  int64 player_id = 1;  // 玩家ID
-}
-message SlgWorldRecallAllTroopsAnswer {
-  bool ok = 1;  // 是否完成
-}
-
-message SlgWorldMacroTickAsk {
-  int64 now_ms = 1;  // 当前逻辑时间
-}
-message SlgWorldMacroTickAnswer {
-  bool ok = 1;  // 是否完成
-}
-
-message SlgWorldShutdownAsk {
-}
-message SlgWorldShutdownAnswer {
-  bool ok = 1;  // 是否完成
-}
-
-// ==================== Game SlgRegionActor 内部消息（36 并行分块） ====================
-
-message SlgRegionInitAsk {
-  int32 rx = 1;  // Region X (0..5)
-  int32 ry = 2;  // Region Y (0..5)
-}
-message SlgRegionInitAnswer {
-  bool ok = 1;  // 是否完成
-}
-
-message SlgRegionPlaceCityAsk {
-  int64  obj_id         = 1;  // 已有主城ID（0则新分配）
-  int64  player_id      = 2;  // 玩家ID
-  string nickname       = 3;  // 玩家昵称
-  int64  alliance_id    = 4;  // 联盟ID
-  string alliance_tag   = 5;  // 联盟简称
-  int32  home_sector_id = 6;  // 归属本服ID
-  int32  castle_level   = 7;  // 主城等级
-  int64  power          = 8;  // 玩家战力
-  int32  target_x       = 9;  // 目标X（<=0 表示块内随机找空位）
-  int32  target_y       = 10; // 目标Y
-  bool   cross_shadow   = 11; // 是否虚影保护
-  int64  shield_end_ms  = 12; // 护盾截止时间
-}
-message SlgRegionPlaceCityAnswer {
-  bool  ok         = 1;  // 是否成功
-  int32 error_code = 2;  // 错误码
-  int64 obj_id     = 3;  // 主城实体ID
-  int32 x          = 4;  // 实际落位X
-  int32 y          = 5;  // 实际落位Y
-}
-
-message SlgRegionRemoveObjAsk {
-  int64 obj_id = 1;  // 待摘除实体ID
-}
-message SlgRegionRemoveObjAnswer {
-  bool ok = 1;  // 是否完成
-}
-
-message SlgRegionSetShadowAsk {
-  int64 obj_id       = 1;  // 主城实体ID
-  bool  cross_shadow = 2;  // 是否虚影保护
-}
-message SlgRegionSetShadowAnswer {
-  bool ok = 1;  // 是否完成
-}
-
-message SlgRegionSyncCityMetaAsk {
-  int64  obj_id        = 1;  // 主城实体ID
-  string nickname      = 2;  // 玩家昵称
-  int64  alliance_id   = 3;  // 联盟ID
-  string alliance_tag  = 4;  // 联盟简称
-  int32  castle_level  = 5;  // 主城等级
-  int64  power         = 6;  // 战力
-  int64  shield_end_ms = 7;  // 护盾截止时间
-  int32  wall_hp       = 8;  // 城墙耐久
-  int32  max_wall_hp   = 9;  // 城墙耐久上限
-  int64  burn_end_ms   = 10; // 燃烧截止时间
-}
-message SlgRegionSyncCityMetaAnswer {
-  bool ok = 1;  // 是否完成
-}
-
-message SlgRegionSubscribeViewportAsk {
-  int64 player_id = 1;  // 观察者玩家ID
-  int32 min_x     = 2;  // 视口最小X
-  int32 min_y     = 3;  // 视口最小Y
-  int32 max_x     = 4;  // 视口最大X
-  int32 max_y     = 5;  // 视口最大Y
-  bool  unsub     = 6;  // true 表示退订当前块全部桶
-}
-message SlgRegionSubscribeViewportAnswer {
-  bool  ok          = 1;  // 是否成功
-  bytes payload_raw = 2;  // 序列化 clientpb.SlgViewportSnapshotPush
-}
-
-message SlgRegionObjDetailAsk {
-  int64 obj_id = 1;  // 目标静态实体ID
-}
-message SlgRegionObjDetailAnswer {
-  bool  ok          = 1;  // 是否命中
-  bytes payload_raw = 2;  // 序列化 clientpb.SlgMapObjDetail
-}
-
-message SlgRegionSearchNearestAsk {
-  int32 obj_type = 1;  // 目标对象类型
-  int32 level    = 2;  // 目标等级
-  int32 origin_x = 3;  // 搜索起点X
-  int32 origin_y = 4;  // 搜索起点Y
-}
-message SlgRegionSearchNearestAnswer {
-  bool  ok          = 1;  // 是否找到
-  bytes payload_raw = 2;  // 序列化 clientpb.SlgMapObjBrief
-}
-
-message SlgRegionSpawnTroopAsk {
-  bytes troop_json = 1;  // DbSlgTroop JSON 载荷
-}
-message SlgRegionSpawnTroopAnswer {
-  bool  ok          = 1;  // 是否成功
-  bytes payload_raw = 2;  // 序列化 clientpb.SlgTroopBrief
-}
-
-message SlgRegionTroopHandoverAsk {
-  bytes troop_json = 1;  // 跨区交接 DbSlgTroop JSON 载荷
-}
-message SlgRegionTroopHandoverAnswer {
-  bool ok = 1;  // 是否成功
-}
-
-message SlgRegionAoiCellCoord {
-  int32 cx = 1;  // 块内 AOI 桶 X (0..4)
-  int32 cy = 2;  // 块内 AOI 桶 Y (0..4)
-}
-
-message SlgRegionLineSyncAsk {
-  bool                           remove   = 1;  // true 表示移除穿格行军光轨
-  int64                          troop_id = 2;  // 行军部队ID
-  repeated SlgRegionAoiCellCoord cells    = 3;  // 穿过的块内 AOI 桶列表
-  bytes                          line_raw = 4;  // 序列化 clientpb.SlgMarchLine
-}
-message SlgRegionLineSyncAnswer {
-  bool ok = 1;  // 是否完成
-}
-
-message SlgRegionRedirectTroopAsk {
-  int64 player_id       = 1;  // 玩家ID
-  int64 troop_id        = 2;  // 部队ID
-  int32 target_x        = 3;  // 目标X
-  int32 target_y        = 4;  // 目标Y
-  int64 target_obj_id   = 5;  // 目标对象ID
-  int64 target_troop_id = 6;  // 目标敌方部队ID
-}
-message SlgRegionRedirectTroopAnswer {
-  bool  ok          = 1;  // 是否命中并改道
-  bytes payload_raw = 2;  // 序列化 clientpb.SlgTroopBrief
-}
-
-message SlgRegionSpeedupTroopAsk {
-  int64 player_id = 1;  // 玩家ID
-  int64 troop_id  = 2;  // 部队ID
-  int32 ratio_pct = 3;  // 加速缩减百分比
-}
-message SlgRegionSpeedupTroopAnswer {
-  bool  ok          = 1;  // 是否成功
-  bytes payload_raw = 2;  // 序列化 clientpb.SlgTroopBrief
-}
-
-message SlgRegionRecallTroopAsk {
-  int64 player_id = 1;  // 玩家ID
-  int64 troop_id  = 2;  // 部队ID
-}
-message SlgRegionRecallTroopAnswer {
-  bool  ok          = 1;  // 是否成功
-  bytes payload_raw = 2;  // 序列化 clientpb.SlgTroopBrief
-}
-
-message SlgRegionBroadcastBattleAsk {
+// 将 SlgBattleActor 产出的 1Hz 战斗表现帧向战场周边九宫格 AOI 观察者广播
+message SlgMapBroadcastBattleAsk {
   bytes frame_raw = 1;  // 序列化 clientpb.SlgBattleFramePush
 }
-message SlgRegionBroadcastBattleAnswer {
+message SlgMapBroadcastBattleAnswer {
   bool ok = 1;  // 是否完成
 }
 
-message SlgRegionBattleFinishedAsk {
+// 接收 SlgBattleActor 战毕结算结果（清野怪/易主据点/攻城扣防与城防归零打飞/部队返城）
+message SlgMapBattleFinishedAsk {
   bytes result_json = 1;  // BattleFinishResult JSON 载荷
 }
-message SlgRegionBattleFinishedAnswer {
+message SlgMapBattleFinishedAnswer {
   bool ok = 1;  // 是否完成
 }
 
-message SlgRegionPlaceFlagAsk {
-  int32  obj_type       = 1;  // 旗帜或要塞类型
-  int32  x              = 2;  // 目标X
-  int32  y              = 3;  // 目标Y
-  int64  player_id      = 4;  // 建造玩家ID
-  string nickname       = 5;  // 玩家昵称
-  int64  alliance_id    = 6;  // 联盟ID
-  string alliance_tag   = 7;  // 联盟简称
-  int32  home_sector_id = 8;  // 归属区服ID
-}
-message SlgRegionPlaceFlagAnswer {
-  bool  ok         = 1;  // 是否放置成功
-  int32 error_code = 2;  // 错误码
-  int64 obj_id     = 3;  // 生成的实体ID
-}
-
-message SlgRegionQueryStrategicsAsk {
-}
-message SlgRegionQueryStrategicsAnswer {
-  bool  ok          = 1;  // 是否成功
-  bytes payload_raw = 2;  // 战略节点/疆域/热点汇总 JSON
-}
-
-message SlgRegionCountPlayerTroopsAsk {
-  int64 player_id = 1;  // 玩家ID
-}
-message SlgRegionCountPlayerTroopsAnswer {
-  bool  ok    = 1;  // 是否成功
-  int32 count = 2;  // 本块内该玩家在外部队数量
-}
-
-message SlgRegionRecallAllOfPlayerAsk {
-  int64 player_id = 1;  // 玩家ID
-}
-message SlgRegionRecallAllOfPlayerAnswer {
-  bool ok = 1;  // 是否完成
-}
-
-message SlgRegionTickAsk {
+// 2Hz 驱动全图行军推进、资源采集、时间片生态补刷与脏盘同步
+message SlgMapTickAsk {
   int64 now_ms   = 1;  // 当前逻辑时间戳
-  bool  flush_db = 2;  // 是否执行30秒脏盘写库
+  bool  flush_db = 2;  // 是否执行30秒脏盘写库与时间片补刷
 }
-message SlgRegionTickAnswer {
+message SlgMapTickAnswer {
   bool ok = 1;  // 是否完成
 }
 
-message SlgRegionShutdownAsk {
+// 3 秒周期向宏观缩放层（LOD3）在线观察者推送全图疆域与战事热点快照
+message SlgMapMacroTickAsk {
+  int64 now_ms = 1;  // 当前逻辑时间戳
 }
-message SlgRegionShutdownAnswer {
+message SlgMapMacroTickAnswer {
+  bool ok = 1;  // 是否完成
+}
+
+// 优雅停服全量同步排空异步写盘缓冲区并关闭 SlgMapActor
+message SlgMapShutdownAsk {
+}
+message SlgMapShutdownAnswer {
   bool ok = 1;  // 是否完成
 }
 
 // ==================== Game SlgRallyActor 内部消息 ====================
 
+// 创建联盟集结房间并锁定队长初始出征兵力
 message SlgRallyCreateAsk {
   int64             rally_id          = 1;  // 集结房间ID
   int32             server_id         = 2;  // 游戏服ID
@@ -664,6 +526,7 @@ message SlgRallyCreateAnswer {
   bytes payload_raw = 3;  // 序列化 clientpb.SlgRallyInfo
 }
 
+// 盟友派兵加入进行中的联盟集结房间
 message SlgRallyJoinAsk {
   int64             player_id         = 1;  // 加入成员玩家ID
   string            nickname          = 2;  // 成员昵称
@@ -680,6 +543,7 @@ message SlgRallyJoinAnswer {
   bytes payload_raw = 3;  // 序列化 clientpb.SlgRallyInfo
 }
 
+// 集结参战成员部队抵达队长主城报到
 message SlgRallyArriveAsk {
   int64 player_id = 1;  // 抵达成员玩家ID
 }
@@ -687,6 +551,7 @@ message SlgRallyArriveAnswer {
   bool ok = 1;  // 是否登记抵达成功
 }
 
+// 集结队长踢出指定成员或解散整场集结并全额退兵
 message SlgRallyKickCancelAsk {
   int64 operator_id = 1;  // 操作者玩家ID（队长）
   bool  cancel_all  = 2;  // true 表示解散整场集结
@@ -698,12 +563,14 @@ message SlgRallyKickCancelAnswer {
   bytes payload_raw = 3;  // 序列化 clientpb.SlgRallyInfo
 }
 
+// 1 秒周期驱动集结倒计时并在到期时合成集结大军发车
 message SlgRallyTickAsk {
 }
 message SlgRallyTickAnswer {
   bool ok = 1;  // 是否完成
 }
 
+// 查询单个集结房间实时详情视图
 message SlgRallyQueryAsk {
 }
 message SlgRallyQueryAnswer {
@@ -711,6 +578,7 @@ message SlgRallyQueryAnswer {
   bytes payload_raw = 2;  // 序列化 clientpb.SlgRallyInfo
 }
 
+// 优雅停服退还等待中成员兵力并关闭 SlgRallyActor
 message SlgRallyShutdownAsk {
 }
 message SlgRallyShutdownAnswer {
@@ -719,6 +587,7 @@ message SlgRallyShutdownAnswer {
 
 // ==================== Game SlgBattleActor 内部消息 ====================
 
+// 创建新实时战局并触发第 0 拍开战被动技能
 message SlgBattleCreateAsk {
   bytes payload_json = 1;  // BattleCreatePayload JSON 载荷
 }
@@ -726,6 +595,7 @@ message SlgBattleCreateAnswer {
   bool ok = 1;  // 是否创建成功
 }
 
+// 向进行中的实时战局中途增援入团新部队
 message SlgBattleReinforceAsk {
   bytes participant_json = 1;  // BattleParticipant JSON 载荷
 }
@@ -733,6 +603,7 @@ message SlgBattleReinforceAnswer {
   bool ok = 1;  // 是否增援成功
 }
 
+// 战中切换锁定敌方目标或执行拉扯风筝走位
 message SlgBattleRedirectAsk {
   int64 unit_entity_id  = 1;  // 参战单位实体ID
   int64 target_troop_id = 2;  // 切换锁定的敌方部队ID
@@ -743,6 +614,7 @@ message SlgBattleRedirectAnswer {
   bool ok = 1;  // 是否成功
 }
 
+// 触发指定参战单位提前脱战撤军并结算近战追击伤
 message SlgBattleRetreatAsk {
   int64 unit_entity_id = 1;  // 申请脱战撤军的单位实体ID
 }
@@ -750,18 +622,21 @@ message SlgBattleRetreatAnswer {
   bool ok = 1;  // 是否成功
 }
 
+// 2Hz(500ms) 空间追击移动与逢偶拍 1Hz 权威回合战斗结算
 message SlgBattleHalfTickAsk {
 }
 message SlgBattleHalfTickAnswer {
   bool ok = 1;  // 是否完成
 }
 
+// 外部强制中止进行中的战局并安全脱战回写大地图
 message SlgBattleForceEndStopAsk {
 }
 message SlgBattleForceEndStopAnswer {
   bool ok = 1;  // 是否完成
 }
 
+// 优雅停服强制脱战结算并关闭 SlgBattleActor
 message SlgBattleShutdownAsk {
 }
 message SlgBattleShutdownAnswer {
@@ -770,6 +645,7 @@ message SlgBattleShutdownAnswer {
 
 // ==================== Game ServerRankActor & ServerChatActor 内部消息 ====================
 
+// 更新本服内存跳表排行榜单条实体分值与元数据
 message ServerRankUpsertAsk {
   int32  rank_type = 1;  // 榜单类型枚举
   int64  entity_id = 2;  // 实体唯一ID
@@ -782,6 +658,7 @@ message ServerRankUpsertAnswer {
   bool ok = 1;  // 是否成功
 }
 
+// 从本服排行榜移除已迁出或解散实体
 message ServerRankDeleteAsk {
   int32 rank_type = 1;  // 榜单类型（<=0 表示从本服全部榜单移除）
   int64 entity_id = 2;  // 待移除实体ID
@@ -790,6 +667,7 @@ message ServerRankDeleteAnswer {
   bool ok = 1;  // 是否成功
 }
 
+// 查询本服内存跳表排行榜 Top-N 与自身名次
 message ServerRankQueryAsk {
   int32 rank_type = 1;  // 榜单类型
   int32 top_n     = 2;  // Top-N 数量
@@ -800,18 +678,21 @@ message ServerRankQueryAnswer {
   bytes payload_raw = 2;  // 序列化 clientpb.RankListResp
 }
 
+// 定时将本服跳表三榜快照持久化至 db_slg_rank
 message ServerRankFlushAsk {
 }
 message ServerRankFlushAnswer {
   bool ok = 1;  // 是否完成
 }
 
+// 优雅停服刷盘并关闭 ServerRankActor
 message ServerRankShutdownAsk {
 }
 message ServerRankShutdownAnswer {
   bool ok = 1;  // 是否完成
 }
 
+// 发送本服世界频道聊天并全服在线广播
 message ServerChatSendAsk {
   int64  sender_id     = 1;  // 发送者玩家ID
   string sender_name   = 2;  // 发送者昵称
@@ -824,6 +705,7 @@ message ServerChatSendAnswer {
   bytes payload_raw = 2;  // 序列化 clientpb.ChatMessage
 }
 
+// 拉取本服世界频道最近聊天历史记录
 message ServerChatHistoryAsk {
 }
 message ServerChatHistoryAnswer {
@@ -831,6 +713,7 @@ message ServerChatHistoryAnswer {
   bytes payload_raw = 2;  // 序列化 clientpb.ChatHistoryResp
 }
 
+// 优雅停服关闭 ServerChatActor
 message ServerChatShutdownAsk {
 }
 message ServerChatShutdownAnswer {
@@ -839,6 +722,7 @@ message ServerChatShutdownAnswer {
 
 // ==================== Alliance 节点 AllianceMgrActor 内部消息 ====================
 
+// 按关键字查询指定区服联盟摘要列表
 message AllianceMgrListAsk {
   string keyword = 1;  // 名称或简称模糊过滤关键字
 }
@@ -848,6 +732,7 @@ message AllianceMgrListAnswer {
   bytes payload_raw = 3;  // 序列化 clientpb.AllianceListResp
 }
 
+// 区服级原子校验唯一名称/简称并预分配新联盟 ID
 message AllianceMgrCreateAsk {
   int32  sector_id = 1;  // 逻辑区服ID
   int64  player_id = 2;  // 建盟玩家ID
@@ -865,6 +750,7 @@ message AllianceMgrCreateAnswer {
   string tag         = 5;  // 清洗大写的联盟简称
 }
 
+// 按玩家 ID 反查其所属联盟 ID
 message AllianceMgrLookupPlayerAsk {
   int64 player_id = 1;  // 玩家ID
 }
@@ -873,6 +759,7 @@ message AllianceMgrLookupPlayerAnswer {
   int64 alliance_id = 2;  // 玩家所属联盟ID（0 表示无联盟）
 }
 
+// 原子绑定玩家与目标联盟归属索引（防并发重复入盟）
 message AllianceMgrBindPlayerAsk {
   int64 player_id   = 1;  // 玩家ID
   int64 alliance_id = 2;  // 目标联盟ID
@@ -882,6 +769,7 @@ message AllianceMgrBindPlayerAnswer {
   int32 error_code = 2;  // 错误码（重复入盟返回 ALLIANCE_ALREADY_IN）
 }
 
+// 玩家退盟或被踢后解绑区服级玩家归属索引
 message AllianceMgrUnbindPlayerAsk {
   int64 player_id = 1;  // 玩家ID
 }
@@ -889,6 +777,7 @@ message AllianceMgrUnbindPlayerAnswer {
   bool ok = 1;  // 是否完成
 }
 
+// 同步联盟人数、盟主与总战力至区服列表摘要缓存
 message AllianceMgrUpdateSummaryAsk {
   int64  alliance_id  = 1;  // 联盟ID
   int32  sector_id    = 2;  // 区服ID
@@ -904,6 +793,7 @@ message AllianceMgrUpdateSummaryAnswer {
   bool ok = 1;  // 是否完成
 }
 
+// 联盟解散后释放名称/简称占用并移除列表摘要
 message AllianceMgrDeleteAllianceAsk {
   int64 alliance_id = 1;  // 已解散的联盟ID
 }
@@ -911,6 +801,7 @@ message AllianceMgrDeleteAllianceAnswer {
   bool ok = 1;  // 是否完成
 }
 
+// 优雅停服关闭 AllianceMgrActor
 message AllianceMgrShutdownAsk {
 }
 message AllianceMgrShutdownAnswer {
@@ -919,6 +810,7 @@ message AllianceMgrShutdownAnswer {
 
 // ==================== Alliance 节点 AllianceActor 内部消息 ====================
 
+// 初始化新建联盟档案、首位 R5 盟主成员并持久化
 message AllianceActorInitNewAsk {
   int64  alliance_id       = 1;  // 新建联盟ID
   int32  sector_id         = 2;  // 逻辑区服ID
@@ -936,6 +828,7 @@ message AllianceActorInitNewAnswer {
   bytes payload_raw = 3;  // 序列化 clientpb.AllianceDetail
 }
 
+// 查询单个联盟完整详情（成员、科技、申请与事件日志）
 message AllianceActorGetDetailAsk {
 }
 message AllianceActorGetDetailAnswer {
@@ -944,6 +837,7 @@ message AllianceActorGetDetailAnswer {
   bytes payload_raw = 3;  // 序列化 clientpb.AllianceDetail
 }
 
+// 提交入盟申请并推送通知在线 R4/R5 审批官
 message AllianceActorApplyAsk {
   int32  sector_id         = 1;  // 申请人所属区服ID
   int32  current_server_id = 2;  // 申请人当前所在游戏服ID
@@ -957,6 +851,7 @@ message AllianceActorApplyAnswer {
   int32 error_code = 2;  // 错误码
 }
 
+// R4/R5 审批同意或拒绝玩家入盟申请
 message AllianceActorApproveAsk {
   int64 operator_id  = 1;  // 审批官玩家ID
   int64 applicant_id = 2;  // 申请人玩家ID
@@ -968,6 +863,7 @@ message AllianceActorApproveAnswer {
   bytes payload_raw = 3;  // 序列化 clientpb.AllianceDetail
 }
 
+// 处理成员主动退盟、踢出成员或末位成员退出自动解散
 message AllianceActorLeaveOrKickAsk {
   int64 operator_id = 1;  // 操作者玩家ID
   int64 target_id   = 2;  // 目标成员ID（0或等于操作者表示主动退盟）
@@ -977,6 +873,7 @@ message AllianceActorLeaveOrKickAnswer {
   int32 error_code = 2;  // 错误码
 }
 
+// 调整成员职级（含 R5 盟主禅让）与官职
 message AllianceActorSetRankAsk {
   int64 operator_id   = 1;  // 盟主玩家ID
   int64 target_id     = 2;  // 目标成员玩家ID
@@ -989,6 +886,7 @@ message AllianceActorSetRankAnswer {
   bytes payload_raw = 3;  // 序列化 clientpb.AllianceDetail
 }
 
+// 查询本联盟当前待加速帮助的盟友队列列表
 message AllianceActorListHelpAsk {
   int64 player_id = 1;  // 查询玩家ID
 }
@@ -998,6 +896,7 @@ message AllianceActorListHelpAnswer {
   bytes payload_raw = 3;  // 序列化 clientpb.AllianceHelpListResp
 }
 
+// 登记玩家内城队列的联盟互助求助记录
 message AllianceActorRequestHelpAsk {
   int64  player_id         = 1;  // 求助玩家ID
   string nickname          = 2;  // 求助玩家昵称
@@ -1011,6 +910,7 @@ message AllianceActorRequestHelpAnswer {
   int32 error_code = 2;  // 错误码
 }
 
+// 一键协助本联盟所有待助队列并跨服推送目标游戏服减时
 message AllianceActorClickHelpAllAsk {
   int64  helper_id   = 1;  // 施助者玩家ID
   string helper_name = 2;  // 施助者昵称
@@ -1021,6 +921,7 @@ message AllianceActorClickHelpAllAnswer {
   int32 helped_count = 3;  // 本次帮助成功的队列数
 }
 
+// 联盟科技捐献并在升级时推送全盟在线成员跨服重算属性
 message AllianceActorDonateTechAsk {
   int64 player_id = 1;  // 捐献玩家ID
   int32 tech_id   = 2;  // 联盟科技配置ID
@@ -1034,6 +935,7 @@ message AllianceActorDonateTechAnswer {
   bool              leveled_up  = 5;  // 是否触发升级
 }
 
+// 预占或归还联盟大地图领地旗帜/要塞建造配额
 message AllianceActorReserveTerritoryAsk {
   int64 player_id = 1;  // 操作玩家ID
   int32 delta     = 2;  // 领地旗帜配额增量（+1 占用 / -1 归还）
@@ -1045,6 +947,7 @@ message AllianceActorReserveTerritoryAnswer {
   int32 territory_limit = 4;  // 领地配额上限
 }
 
+// 同步成员当前所在游戏服（含 1001 KvK）、在线状态与最新战力
 message AllianceActorUpdateMemberAsk {
   int64  player_id         = 1;  // 成员玩家ID
   int32  current_server_id = 2;  // 成员当前所在游戏服ID
@@ -1057,6 +960,7 @@ message AllianceActorUpdateMemberAnswer {
   int32 error_code = 2;  // 错误码
 }
 
+// 查询单个玩家所属联盟科技、职级与全盟成员分布摘要
 message AllianceActorGetPlayerInfoAsk {
   int64 player_id = 1;  // 玩家ID
 }
@@ -1066,6 +970,7 @@ message AllianceActorGetPlayerInfoAnswer {
   bytes payload_raw = 3;  // 序列化 rpcpb.AllianceRpcGetPlayerAllianceAnswer
 }
 
+// 优雅停服关闭 AllianceActor
 message AllianceActorShutdownAsk {
 }
 message AllianceActorShutdownAnswer {
@@ -1074,6 +979,7 @@ message AllianceActorShutdownAnswer {
 
 // ==================== Center 节点 SlgKvkSupervisorActor 内部消息 ====================
 
+// 查询当前 KvK 赛季五阶段赛程与阵营积分概览
 message KvkActorGetInfoAsk {
   int64 player_id = 1;  // 查询玩家ID
 }
@@ -1082,6 +988,7 @@ message KvkActorGetInfoAnswer {
   bytes payload_raw = 2;  // 序列化 clientpb.SlgKvkInfoResp
 }
 
+// GM 手动推进或切换 KvK 赛季阶段
 message KvkActorAdvanceAsk {
   int32 target_phase = 1;  // 目标阶段（<0 表示顺序推进下一阶段）
 }
@@ -1092,12 +999,14 @@ message KvkActorAdvanceAnswer {
   string message           = 4;  // 提示说明
 }
 
+// 定时推进 KvK 阶段状态机并在赛终节流每批 50 人强制返乡
 message KvkActorTickAsk {
 }
 message KvkActorTickAnswer {
   bool ok = 1;  // 是否完成
 }
 
+// 优雅停服持久化并关闭 SlgKvkSupervisorActor
 message CenterKvkShutdownAsk {
 }
 message CenterKvkShutdownAnswer {
@@ -1106,11 +1015,13 @@ message CenterKvkShutdownAnswer {
 
 // ==================== Center 节点 MailActor 内部消息 ====================
 
+// MailActor 内部邮件附件道具条目
 message MailActorAttachment {
   int32 item_id = 1;  // 道具配置ID
   int64 count   = 2;  // 道具数量
 }
 
+// 向指定玩家投递战报、侦查、采集或系统奖励邮件并推送红点
 message MailActorSendAsk {
   int32                        receiver_server = 1;  // 收件人当前在线游戏服ID
   int32                        category        = 2;  // 邮件分类枚举
@@ -1125,6 +1036,7 @@ message MailActorSendAnswer {
   int64 mail_id    = 3;  // 新生成邮件ID
 }
 
+// 按分类拉取玩家跨服邮箱邮件列表
 message MailActorListAsk {
   int32 category = 1;  // 分类过滤（0 表示全部）
 }
@@ -1134,6 +1046,7 @@ message MailActorListAnswer {
   bytes payload_raw = 3;  // 序列化 clientpb.MailListResp
 }
 
+// 标记单封或全部邮件已读
 message MailActorReadAsk {
   int64 mail_id = 1;  // 邮件ID（<=0 表示全部标记已读）
 }
@@ -1142,6 +1055,7 @@ message MailActorReadAnswer {
   int32 error_code = 2;  // 错误码
 }
 
+// 幂等校验并核销单封或一键全领邮件附件
 message MailActorClaimAsk {
   int64 mail_id = 1;  // 邮件ID（<=0 表示一键领取全部）
 }
@@ -1151,6 +1065,7 @@ message MailActorClaimAnswer {
   repeated MailActorAttachment claimed_items = 3;  // 本次幂等核销成功的附件清单
 }
 
+// 删除单封或一键清理已读无附件邮件
 message MailActorDeleteAsk {
   int64 mail_id = 1;  // 邮件ID（<=0 表示一键清理已读无附件邮件）
 }
@@ -1159,6 +1074,7 @@ message MailActorDeleteAnswer {
   int32 error_code = 2;  // 错误码
 }
 
+// 优雅停服关闭 MailActor
 message CenterMailShutdownAsk {
 }
 message CenterMailShutdownAnswer {
@@ -1167,6 +1083,7 @@ message CenterMailShutdownAnswer {
 
 // ==================== Center 节点 ChatActor 内部消息 ====================
 
+// 发送跨服战区或跨服联盟聊天并全服/定向在线广播
 message ChatActorSendAsk {
   int32          channel           = 1;  // 频道类型（联盟/跨服）
   int64          alliance_id       = 2;  // 联盟ID（联盟频道时有效）
@@ -1183,6 +1100,7 @@ message ChatActorSendAnswer {
   bytes payload_raw = 3;  // 序列化 clientpb.ChatMessage
 }
 
+// 查询跨服战区或跨服联盟最近聊天历史
 message ChatActorHistoryAsk {
   int32 channel     = 1;  // 频道类型
   int64 alliance_id = 2;  // 联盟ID
@@ -1193,6 +1111,7 @@ message ChatActorHistoryAnswer {
   bytes payload_raw = 3;  // 序列化 clientpb.ChatHistoryResp
 }
 
+// 优雅停服关闭跨服 ChatActor
 message CenterCrossChatShutdownAsk {
 }
 message CenterCrossChatShutdownAnswer {
@@ -1201,6 +1120,7 @@ message CenterCrossChatShutdownAnswer {
 
 // ==================== Center 节点 RankActor 内部消息 ====================
 
+// 跨服 KvK 排行榜实体积分快照条目
 message RankActorMetaItem {
   int64  entity_id  = 1;  // 实体ID
   string name       = 2;  // 名称
@@ -1211,6 +1131,7 @@ message RankActorMetaItem {
   int64  updated_at = 7;  // 更新时间戳
 }
 
+// 累加 KvK 个人、联盟与区服三榜积分与击杀数
 message RankActorAddScoreAsk {
   int64  player_id     = 1;  // 玩家ID
   string player_name   = 2;  // 玩家昵称
@@ -1226,6 +1147,7 @@ message RankActorAddScoreAnswer {
   int64 player_total = 2;  // 玩家最新总积分
 }
 
+// 查询 KvK 跨服跳表三榜 Top-N 与自身名次
 message RankActorQueryAsk {
   int32 rank_type = 1;  // 榜单类型
   int32 top_n     = 2;  // Top-N 数量
@@ -1236,12 +1158,14 @@ message RankActorQueryAnswer {
   bytes payload_raw = 2;  // 序列化 clientpb.RankListResp
 }
 
+// 新赛季开启时清空 KvK 跨服三榜跳表数据
 message RankActorResetAsk {
 }
 message RankActorResetAnswer {
   bool ok = 1;  // 是否完成
 }
 
+// 赛季结算导出个人榜与区服阵营榜完整快照
 message RankActorExportAsk {
 }
 message RankActorExportAnswer {
@@ -1250,6 +1174,7 @@ message RankActorExportAnswer {
   repeated RankActorMetaItem sectors = 3;  // 区服阵营榜完整快照
 }
 
+// 优雅停服关闭跨服 RankActor
 message CenterCrossRankShutdownAsk {
 }
 message CenterCrossRankShutdownAnswer {

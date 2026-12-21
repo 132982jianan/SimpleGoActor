@@ -11,7 +11,6 @@ import "client/error.proto";
 message MailListReq {
   int32 category = 1;  // 0=全部 1=系统 2=战报 3=侦查 4=采集
 }
-// 查询邮箱邮件列表响应
 message MailListResp {
   ErrorCode         code         = 1;  // 错误码
   repeated MailItem mails        = 2;  // 邮件列表（按时间倒序）
@@ -22,7 +21,6 @@ message MailListResp {
 message MailReadReq {
   int64 mail_id = 1;  // 邮件ID（0表示一键全部已读）
 }
-// 标记邮件已读响应
 message MailReadResp {
   ErrorCode code = 1;  // 错误码
 }
@@ -31,7 +29,6 @@ message MailReadResp {
 message MailClaimReq {
   int64 mail_id = 1;  // 邮件ID（0表示一键领取全部可领附件）
 }
-// 领取邮件附件奖励响应
 message MailClaimResp {
   ErrorCode          code          = 1;  // 错误码
   repeated ItemStack claimed_items = 2;  // 本次领取的道具列表
@@ -41,7 +38,6 @@ message MailClaimResp {
 message MailDeleteReq {
   int64 mail_id = 1;  // 邮件ID（0表示清理全部已读且无未领附件邮件）
 }
-// 删除邮件响应
 message MailDeleteResp {
   ErrorCode code = 1;  // 错误码
 }

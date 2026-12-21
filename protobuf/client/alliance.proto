@@ -11,7 +11,6 @@ import "client/slg_map.proto";
 message AllianceListReq {
   string keyword = 1;  // 可选搜索关键字（名称或简称）
 }
-// 查询本服联盟列表响应
 message AllianceListResp {
   ErrorCode              code      = 1;  // 错误码
   repeated AllianceBrief alliances = 2;  // 本服联盟列表
@@ -20,7 +19,6 @@ message AllianceListResp {
 // 查询我的联盟详情请求
 message AllianceInfoReq {
 }
-// 查询我的联盟详情响应
 message AllianceInfoResp {
   ErrorCode      code     = 1;  // 错误码
   AllianceDetail alliance = 2;  // 联盟完整详情（未入盟为空）
@@ -32,7 +30,6 @@ message AllianceCreateReq {
   string tag    = 2;  // 联盟简称（2~4字符）
   string notice = 3;  // 联盟公告
 }
-// 创建联盟响应
 message AllianceCreateResp {
   ErrorCode      code     = 1;  // 错误码
   AllianceDetail alliance = 2;  // 新建联盟详情
@@ -43,7 +40,6 @@ message AllianceApplyReq {
   int64  alliance_id = 1;  // 目标联盟ID
   string message     = 2;  // 申请附言
 }
-// 申请加入联盟响应
 message AllianceApplyResp {
   ErrorCode code          = 1;  // 错误码
   bool      joined_direct = 2;  // 是否已直接入盟
@@ -54,7 +50,6 @@ message AllianceApproveReq {
   int64 applicant_player_id = 1;  // 申请人玩家ID
   bool  approve             = 2;  // true=同意 false=拒绝
 }
-// 审批入盟申请响应
 message AllianceApproveResp {
   ErrorCode      code     = 1;  // 错误码
   AllianceDetail alliance = 2;  // 最新联盟详情
@@ -64,7 +59,6 @@ message AllianceApproveResp {
 message AllianceLeaveOrKickReq {
   int64 target_player_id = 1;  // 0或自己ID=主动退盟，其他成员ID=踢出（需R4/R5）
 }
-// 退出联盟或踢出成员响应
 message AllianceLeaveOrKickResp {
   ErrorCode code = 1;  // 错误码
 }
@@ -75,7 +69,6 @@ message AllianceSetRankReq {
   int32 rank             = 2;  // 新职级（1~5，5=转让盟主）
   int32 official_type    = 3;  // 独立官职类型（0=无 1=战神 2=外交官 3=建设官）
 }
-// 设置成员职级或官职响应
 message AllianceSetRankResp {
   ErrorCode      code     = 1;  // 错误码
   AllianceDetail alliance = 2;  // 最新联盟详情
@@ -84,7 +77,6 @@ message AllianceSetRankResp {
 // 查询盟友待帮助队列列表请求
 message AllianceHelpListReq {
 }
-// 查询盟友待帮助队列列表响应
 message AllianceHelpListResp {
   ErrorCode                 code  = 1;  // 错误码
   repeated AllianceHelpItem items = 2;  // 盟友待帮助队列列表
@@ -94,7 +86,6 @@ message AllianceHelpListResp {
 message AllianceHelpRequestReq {
   string queue_id = 1;  // 己方进行中的队列ID
 }
-// 发起己方队列联盟求助响应
 message AllianceHelpRequestResp {
   ErrorCode code = 1;  // 错误码
 }
@@ -102,7 +93,6 @@ message AllianceHelpRequestResp {
 // 一键帮助全部盟友请求
 message AllianceHelpClickReq {
 }
-// 一键帮助全部盟友响应
 message AllianceHelpClickResp {
   ErrorCode code         = 1;  // 错误码
   int32     helped_count = 2;  // 本次成功帮助盟友的次数
@@ -113,7 +103,6 @@ message AllianceTechDonateReq {
   int32 tech_id  = 1;  // 联盟科技ID（301~303）
   int32 res_type = 2;  // 捐献资源道具ID（1001~1004）
 }
-// 联盟科技捐献响应
 message AllianceTechDonateResp {
   ErrorCode         code        = 1;  // 错误码
   map<int32, int32> tech_levels = 2;  // 最新联盟科技等级
@@ -126,7 +115,6 @@ message AllianceFlagBuildReq {
   int32         x        = 2;  // 放置 X 坐标
   int32         y        = 3;  // 放置 Y 坐标
 }
-// 放置联盟领地旗帜或要塞响应
 message AllianceFlagBuildResp {
   ErrorCode code   = 1;  // 错误码
   int64     obj_id = 2;  // 新创建的旗帜/要塞实体ID

@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"simplegoactor/server/common/xls"
 	battlemodel "simplegoactor/server/game/modules/slgbattle/model"
 )
 
@@ -13,26 +14,26 @@ import (
 */
 func EffectiveAttr(participant *battlemodel.BattleParticipant, attrType int32) int64 {
 	var base int64
-	switch attrType {
-	case 1:
+	switch xls.ESlgAttrType(attrType) {
+	case xls.ESlgAttrType_atk:
 		base = participant.Attr.Atk
-	case 2:
+	case xls.ESlgAttrType_def:
 		base = participant.Attr.Def
-	case 3:
+	case xls.ESlgAttrType_hp:
 		base = participant.Attr.HP
-	case 12:
+	case xls.ESlgAttrType_dmg_up:
 		base = participant.Attr.DmgUpBps
-	case 13:
+	case xls.ESlgAttrType_dmg_down:
 		base = participant.Attr.DmgDownBps
-	case 14:
+	case xls.ESlgAttrType_rage_gain:
 		base = participant.Attr.RageGainBps
-	case 17:
+	case xls.ESlgAttrType_crit_rate:
 		base = participant.Attr.CritRateBps
-	case 18:
+	case xls.ESlgAttrType_crit_dmg:
 		base = participant.Attr.CritDmgBps
 	}
 	for _, buff := range participant.Buffs {
-		if buff.BuffType == 1 && buff.AttrType == attrType && buff.RemainRounds > 0 {
+		if xls.ESlgBuffType(buff.BuffType) == xls.ESlgBuffType_extra_attr && buff.AttrType == attrType && buff.RemainRounds > 0 {
 			base += buff.AttrValue * int64(buff.Stacks)
 		}
 	}
@@ -68,9 +69,11 @@ func AddRage(participant *battlemodel.BattleParticipant, delta int32) {
 功能: IsCounter 判定攻守双方兵种是否存在克制关系（步克骑、骑克弓法、弓法克步）
 */
 func IsCounter(atkClass, defClass int32) bool {
-	return (atkClass == 1 && defClass == 2) ||
-		(atkClass == 2 && (defClass == 3 || defClass == 4)) ||
-		((atkClass == 3 || atkClass == 4) && defClass == 1)
+	atk := xls.ESlgUnitClass(atkClass)
+	def := xls.ESlgUnitClass(defClass)
+	return (atk == xls.ESlgUnitClass_infantry && def == xls.ESlgUnitClass_cavalry) ||
+		(atk == xls.ESlgUnitClass_cavalry && (def == xls.ESlgUnitClass_archer || def == xls.ESlgUnitClass_mage)) ||
+		((atk == xls.ESlgUnitClass_archer || atk == xls.ESlgUnitClass_mage) && def == xls.ESlgUnitClass_infantry)
 }
 
 /*

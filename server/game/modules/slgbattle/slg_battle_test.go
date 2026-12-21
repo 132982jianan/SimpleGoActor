@@ -22,13 +22,13 @@ type mockBattleCallback struct {
 	finished *manager.BattleFinishResult
 }
 
-func (m *mockBattleCallback) PostBroadcastBattleFrame(_, _ int32, frame *clientpb.SlgBattleFramePush) {
+func (m *mockBattleCallback) PostBroadcastBattleFrame(frame *clientpb.SlgBattleFramePush) {
 	m.mu.Lock()
 	m.frames = append(m.frames, frame)
 	m.mu.Unlock()
 }
 
-func (m *mockBattleCallback) PostBattleFinished(_, _ int32, result manager.BattleFinishResult) {
+func (m *mockBattleCallback) PostBattleFinished(result manager.BattleFinishResult) {
 	m.mu.Lock()
 	copied := result
 	m.finished = &copied
@@ -44,7 +44,7 @@ func TestSlgBattleRangedKitingSkillsBuffsAndMultiTroopFlanking(t *testing.T) {
 	am := actor.NewActorManager()
 	cb := &mockBattleCallback{}
 	mgr := &manager.SlgBattleManager{}
-	mgr.SetRegionCallback(cb)
+	mgr.SetMapCallback(cb)
 
 	builder := actor.ServeWith[battleactor.SlgBattleActorID, *battleactor.SlgBattleActorState](am)
 	actor.ProtoRequestSpawn[*rpcpb.SlgBattleCreateAsk, *rpcpb.SlgBattleCreateAnswer](builder, mgr.HandleCreateBattleInstance)
@@ -92,8 +92,6 @@ func TestSlgBattleRangedKitingSkillsBuffsAndMultiTroopFlanking(t *testing.T) {
 	createPayload, _ := json.Marshal(manager.BattleCreatePayload{
 		BattleID:     battleID,
 		ServerID:     1,
-		OriginRX:     1,
-		OriginRY:     1,
 		BattleKind:   "pve",
 		TargetObjID:  600001,
 		CenterX:      102,

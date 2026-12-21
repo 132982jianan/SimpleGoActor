@@ -4,8 +4,7 @@ import (
 	"fmt"
 	"sync/atomic"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
-
+	"simplegoactor/server/common/db"
 	"simplegoactor/server/common/mongo"
 )
 
@@ -42,8 +41,8 @@ func (idService *IDService) nextSeq(seqKey string) (int64, error) {
 		return idService.memFallback.Add(1), nil
 	}
 	dbIdSeq, err := mongo.Db.DbIdSeq.FindOneAndUpdate(
-		bson.M{"_id": seqKey},
-		bson.M{"$inc": bson.M{"seq": int64(1)}},
+		mongo.Eq(db.DbIdSeqField.Key, seqKey),
+		mongo.Inc(mongo.Assign(db.DbIdSeqField.Seq, 1)),
 		true,
 	)
 	if err != nil {

@@ -38,6 +38,7 @@ service AllianceRpcService {
   rpc SyncClockOffset(AllianceRpcSyncClockAsk) returns (AllianceRpcSyncClockAnswer);
 }
 
+// 查询指定区服联盟列表
 message AllianceRpcListAsk {
   int32  sector_id = 1;  // 所属区服ID（严格分服隔离）
   string keyword   = 2;  // 可选搜索关键字
@@ -47,6 +48,7 @@ message AllianceRpcListAnswer {
   bytes payload_raw  = 2;  // 序列化 clientpb.AllianceListResp 字节
 }
 
+// 查询联盟完整详情
 message AllianceRpcDetailAsk {
   int32 sector_id   = 1;  // 所属区服ID（用于4联盟服一致性负载均衡路由）
   int64 alliance_id = 2;  // 联盟ID
@@ -57,6 +59,7 @@ message AllianceRpcDetailAnswer {
   bytes payload_raw = 2;  // 序列化 clientpb.AllianceDetail 字节
 }
 
+// 创建新联盟
 message AllianceRpcCreateAsk {
   int32  sector_id         = 1;  // 所属区服ID
   int32  current_server_id = 2;  // 创建者当前所在游戏服ID
@@ -75,6 +78,7 @@ message AllianceRpcCreateAnswer {
   bytes             payload_raw  = 5;  // 序列化 clientpb.AllianceDetail 字节
 }
 
+// 申请加入联盟
 message AllianceRpcApplyAsk {
   int32  sector_id         = 1;  // 申请人归属区服ID
   int32  current_server_id = 2;  // 申请人当前所在游戏服ID
@@ -89,6 +93,7 @@ message AllianceRpcApplyAnswer {
   bool  joined_direct = 2;  // 是否直接入盟
 }
 
+// 审批入盟申请
 message AllianceRpcApproveAsk {
   int32 sector_id           = 1;  // 所属区服ID
   int64 alliance_id         = 2;  // 联盟ID
@@ -101,6 +106,7 @@ message AllianceRpcApproveAnswer {
   bytes payload_raw = 2;  // 序列化 clientpb.AllianceDetail 字节
 }
 
+// 主动退盟或踢出成员
 message AllianceRpcLeaveKickAsk {
   int32 sector_id          = 1;  // 所属区服ID
   int64 alliance_id        = 2;  // 联盟ID
@@ -111,6 +117,7 @@ message AllianceRpcLeaveKickAnswer {
   int32 error_code = 1;  // 错误码
 }
 
+// 设置成员职级或官职
 message AllianceRpcSetRankAsk {
   int32 sector_id          = 1;  // 所属区服ID
   int64 alliance_id        = 2;  // 联盟ID
@@ -124,6 +131,7 @@ message AllianceRpcSetRankAnswer {
   bytes payload_raw = 2;  // 序列化 clientpb.AllianceDetail 字节
 }
 
+// 查询盟友待帮助队列列表
 message AllianceRpcHelpListAsk {
   int32 sector_id   = 1;  // 所属区服ID
   int64 alliance_id = 2;  // 联盟ID
@@ -134,6 +142,7 @@ message AllianceRpcHelpListAnswer {
   bytes payload_raw = 2;  // 序列化 clientpb.AllianceHelpListResp 字节
 }
 
+// 发布内城队列联盟求助
 message AllianceRpcHelpRequestAsk {
   int32  sector_id         = 1;  // 所属区服ID
   int64  alliance_id       = 2;  // 联盟ID
@@ -148,6 +157,7 @@ message AllianceRpcHelpRequestAnswer {
   int32 error_code = 1;  // 错误码
 }
 
+// 一键帮助全部盟友队列
 message AllianceRpcHelpClickAsk {
   int32  sector_id   = 1;  // 所属区服ID
   int64  alliance_id = 2;  // 联盟ID
@@ -159,6 +169,7 @@ message AllianceRpcHelpClickAnswer {
   int32 helped_count = 2;  // 成功帮助次数
 }
 
+// 联盟科技捐献
 message AllianceRpcTechDonateAsk {
   int32 sector_id   = 1;  // 所属区服ID
   int64 alliance_id = 2;  // 联盟ID
@@ -173,6 +184,7 @@ message AllianceRpcTechDonateAnswer {
   bool              leveled_up  = 4;  // 本次捐献是否触发升级
 }
 
+// 校验并预占或释放联盟领地配额
 message AllianceRpcReserveTerritoryAsk {
   int32 sector_id   = 1;  // 所属区服ID
   int64 alliance_id = 2;  // 联盟ID
@@ -185,6 +197,7 @@ message AllianceRpcReserveTerritoryAnswer {
   int32 territory_limit = 3;  // 上限数量
 }
 
+// 同步成员当前所在服、在线状态与战力
 message AllianceRpcUpdateMemberServerAsk {
   int32  sector_id         = 1;  // 所属区服ID
   int64  player_id         = 2;  // 玩家ID
@@ -198,6 +211,7 @@ message AllianceRpcUpdateMemberServerAnswer {
   bool ok = 1;  // 是否成功
 }
 
+// 查询玩家所属联盟简要信息与科技等级
 message AllianceRpcGetPlayerAllianceAsk {
   int32 sector_id = 1;  // 所属区服ID
   int64 player_id = 2;  // 玩家ID
@@ -213,6 +227,7 @@ message AllianceRpcGetPlayerAllianceAnswer {
   map<int64, int32> member_server = 8;  // 成员当前所在游戏服映射
 }
 
+// 同步联盟服节点全局逻辑时钟偏移
 message AllianceRpcSyncClockAsk {
   int64 offset_ms = 1;  // 逻辑时钟偏移（毫秒）
 }

@@ -69,7 +69,9 @@ func (mongoService *MongoService) Init() error {
 	connectCtx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSec)*time.Second)
 	defer cancel()
 
-	clientOptions := options.Client().ApplyURI(mongoConfig.URI)
+	clientOptions := options.Client().
+		ApplyURI(mongoConfig.URI).
+		SetRegistry(NewBSONRegistry())
 	mongoClient, err := mongodriver.Connect(clientOptions)
 	if err != nil {
 		return fmt.Errorf("connect mongodb failed: %w", err)

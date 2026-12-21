@@ -9,7 +9,6 @@ import "client/error.proto";
 // 拉取 SLG 内城全量快照请求
 message SlgCityInfoReq {
 }
-// 拉取 SLG 内城全量快照响应
 message SlgCityInfoResp {
   ErrorCode       code = 1;  // 错误码
   SlgCitySnapshot city = 2;  // 内城完整快照
@@ -19,7 +18,6 @@ message SlgCityInfoResp {
 message SlgResourceCollectReq {
   int32 building_type = 1;  // 0=收取全部资源建筑 否则指定建筑类型（2农田/3伐木/4采石/5金矿）
 }
-// 一键收取内城资源建筑累计产出响应
 message SlgResourceCollectResp {
   ErrorCode       code         = 1;  // 错误码
   int64           gained_food  = 2;  // 本次收取粮食
@@ -33,7 +31,6 @@ message SlgResourceCollectResp {
 message SlgBuildUpgradeReq {
   int32 building_type = 1;  // 建筑类型枚举值（1~14）
 }
-// 升级指定内城建筑响应
 message SlgBuildUpgradeResp {
   ErrorCode       code  = 1;  // 错误码
   SlgQueueInfo    queue = 2;  // 新创建的建筑升级队列
@@ -46,7 +43,6 @@ message SlgQueueSpeedupReq {
   int32  item_id  = 2;  // 加速道具ID（50001/50002/50003）
   int32  count    = 3;  // 使用数量（默认1）
 }
-// 使用加速道具缩短内城队列剩余时间响应
 message SlgQueueSpeedupResp {
   ErrorCode       code     = 1;  // 错误码
   bool            finished = 2;  // 加速后该队列是否已直接完工
@@ -57,7 +53,6 @@ message SlgQueueSpeedupResp {
 message SlgTechResearchReq {
   int32 tech_id = 1;  // 学院科技ID（101~206）
 }
-// 开始研究学院科技响应
 message SlgTechResearchResp {
   ErrorCode       code  = 1;  // 错误码
   SlgQueueInfo    queue = 2;  // 新创建的科技研究队列
@@ -69,7 +64,6 @@ message SlgTrainTroopReq {
   int32 unit_id = 1;  // 兵种ID（11~44）
   int32 count   = 2;  // 训练数量
 }
-// 兵营训练士兵响应
 message SlgTrainTroopResp {
   ErrorCode       code  = 1;  // 错误码
   SlgQueueInfo    queue = 2;  // 新创建的训练队列
@@ -80,7 +74,6 @@ message SlgTrainTroopResp {
 message SlgHealWoundedReq {
   map<int32, int32> unit_id_2_count_map = 1;  // 待治疗兵种ID -> 数量（为空表示全部治疗）
 }
-// 医院治疗重伤兵响应
 message SlgHealWoundedResp {
   ErrorCode       code  = 1;  // 错误码
   SlgQueueInfo    queue = 2;  // 新创建的治疗队列
@@ -91,7 +84,6 @@ message SlgHealWoundedResp {
 message SlgHeroRecruitReq {
   int32 hero_id = 1;  // 英雄ID（1001~1008）
 }
-// 招募新奇幻英雄响应
 message SlgHeroRecruitResp {
   ErrorCode    code  = 1;  // 错误码
   SlgHeroInfo  hero  = 2;  // 新招募的英雄详情
@@ -103,7 +95,6 @@ message SlgHeroUpgradeReq {
   int32 hero_id    = 1;  // 英雄ID
   int32 book_count = 2;  // 消耗英雄经验书数量（itemId=50501）
 }
-// 英雄使用经验书升级响应
 message SlgHeroUpgradeResp {
   ErrorCode    code  = 1;  // 错误码
   SlgHeroInfo  hero  = 2;  // 更新后的英雄详情
@@ -114,7 +105,6 @@ message SlgHeroUpgradeResp {
 message SlgHeroStarUpReq {
   int32 hero_id = 1;  // 英雄ID
 }
-// 英雄使用信物升星突破响应
 message SlgHeroStarUpResp {
   ErrorCode    code  = 1;  // 错误码
   SlgHeroInfo  hero  = 2;  // 更新后的英雄详情
@@ -126,7 +116,6 @@ message SlgHeroSkillUpReq {
   int32 hero_id    = 1;  // 英雄ID
   int32 skill_slot = 2;  // 技能槽位（1=主动大招 2=被动技）
 }
-// 英雄升级技能等级响应
 message SlgHeroSkillUpResp {
   ErrorCode    code  = 1;  // 错误码
   SlgHeroInfo  hero  = 2;  // 更新后的英雄详情
@@ -137,7 +126,6 @@ message SlgHeroSkillUpResp {
 message SlgFormationSaveReq {
   SlgFormationPreset preset = 1;  // 编队预设配置
 }
-// 保存英雄带兵预设编队响应
 message SlgFormationSaveResp {
   ErrorCode                   code    = 1;  // 错误码
   repeated SlgFormationPreset presets = 2;  // 全部预设编队列表

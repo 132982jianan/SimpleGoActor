@@ -46,11 +46,14 @@ func (playerActorHandler *PlayerActorHandler) RegisterActorHandlers() {
 	//功能：（Alliance -> Game.GameRpcImpl -> Game.PlayerActor）接收独立联盟服主动推送（帮助减时、科技升级、入盟踢出）。
 	actor.ProtoRequest[*rpcpb.PlayerAllianceNotifyInternalAsk, *rpcpb.PlayerAllianceNotifyInternalAnswer](playerBuilder, playerActorHandler.playerService.HandlePlayerAllianceNotify)
 
-	//功能：（Game.SlgRegionActor -> Game.PlayerActor）大地图部队归城兵力与采集打野资源入账（单向异步回写）。
+	//功能：（Game.SlgMapActor -> Game.PlayerActor）大地图部队归城兵力与采集打野资源入账（单向异步回写）。
 	actor.ProtoRequest[*rpcpb.PlayerMarchReturnAsk, *rpcpb.PlayerMarchReturnAnswer](playerBuilder, playerActorHandler.playerService.HandlePlayerMarchReturn)
 
-	//功能：（Game.SlgRegionActor -> Game.PlayerActor）主城遭攻城扣减城墙耐久与仓库保护掠夺计算。
+	//功能：（Game.SlgMapActor -> Game.PlayerActor）主城遭攻城扣减城墙耐久与仓库保护掠夺计算。
 	actor.ProtoRequest[*rpcpb.PlayerCityAttackedAsk, *rpcpb.PlayerCityAttackedAnswer](playerBuilder, playerActorHandler.playerService.HandlePlayerCityAttacked)
+
+	//功能：（Game.SlgMapActor -> Game.PlayerActor）城防归零被攻破打飞后同步新坐标、重置满城防并投递系统邮件。
+	actor.ProtoRequest[*rpcpb.PlayerCityForcedRelocateAsk, *rpcpb.PlayerCityForcedRelocateAnswer](playerBuilder, playerActorHandler.playerService.HandlePlayerCityForcedRelocate)
 
 	//功能：（Center -> Game.GameRpcImpl -> Game.PlayerActor）KvK 赛终触发在线玩家强制返乡。
 	actor.ProtoRequest[*rpcpb.PlayerForceReturnKvkAsk, *rpcpb.PlayerForceReturnKvkAnswer](playerBuilder, playerActorHandler.playerService.HandlePlayerForceReturnKvk)

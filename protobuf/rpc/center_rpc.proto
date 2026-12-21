@@ -36,6 +36,7 @@ service CenterRpcService {
   rpc NotifyPlayerMigrated(CenterNotifyMigratedAsk) returns (CenterNotifyMigratedAnswer);
 }
 
+// 查询当前 KvK 赛季阶段与积分
 message CenterKvkGetInfoAsk {
   int64 player_id = 1;  // 查询玩家ID
 }
@@ -49,13 +50,14 @@ message CenterKvkGetInfoAnswer {
   bytes  sector_scores_raw = 7;  // 序列化 SlgKvkInfoResp 阵营积分部分或整包
 }
 
+// 上报 KvK 个人、联盟与区服积分击杀
 message CenterKvkReportScoreAsk {
   int64  player_id     = 1;  // 玩家ID
   string player_name   = 2;  // 玩家名
   int64  alliance_id   = 3;  // 联盟ID
   string alliance_name = 4;  // 联盟名
   string alliance_tag  = 5;  // 联盟简称
-  int32  home_sector   = 6;  // 归属本服ID（1或2）
+  int32  home_sector   = 6;  // 归属本服ID（1~5）
   int64  score_delta   = 7;  // 积分增量
   int64  kills_delta   = 8;  // 击杀增量
 }
@@ -64,6 +66,7 @@ message CenterKvkReportScoreAnswer {
   int64 total_score = 2;  // 累加后的个人总积分
 }
 
+// GM 手动推进或切换 KvK 赛季阶段
 message CenterKvkAdminAdvanceAsk {
   int32 target_phase = 1;  // -1=顺序推进至下一阶段，0..4=直接切换至目标阶段
 }
@@ -74,11 +77,13 @@ message CenterKvkAdminAdvanceAnswer {
   string message           = 4;  // 反馈说明
 }
 
+// 邮件附件道具条目
 message CenterMailAttachment {
   int32 item_id = 1;  // 道具ID
   int64 count   = 2;  // 道具数量
 }
 
+// 发送战报、侦查、采集或系统奖励邮件
 message CenterSendMailAsk {
   int64                         receiver_id       = 1;  // 收件玩家ID
   int32                         receiver_server   = 2;  // 收件人当前所在游戏服ID（0表示离线不推）
@@ -93,6 +98,7 @@ message CenterSendMailAnswer {
   int64 mail_id = 2;  // 新邮件ID
 }
 
+// 查询玩家跨服邮箱列表
 message CenterListMailAsk {
   int64 player_id = 1;  // 玩家ID
   int32 category  = 2;  // 邮件分类（0全部）
@@ -102,6 +108,7 @@ message CenterListMailAnswer {
   bytes payload_raw = 2;  // 序列化 clientpb.MailListResp 字节
 }
 
+// 标记单封或全部邮件已读
 message CenterReadMailAsk {
   int64 player_id = 1;  // 玩家ID
   int64 mail_id   = 2;  // 邮件ID（0全部已读）
@@ -110,6 +117,7 @@ message CenterReadMailAnswer {
   int32 error_code = 1;  // 错误码
 }
 
+// 校验并幂等领取单封或一键全领邮件附件
 message CenterClaimMailAsk {
   int64 player_id = 1;  // 玩家ID
   int64 mail_id   = 2;  // 邮件ID（0一键全领）
@@ -119,6 +127,7 @@ message CenterClaimMailAnswer {
   repeated CenterMailAttachment claimed_items = 2;  // 本次已核销的待发放道具
 }
 
+// 删除单封或批量清理邮件
 message CenterDeleteMailAsk {
   int64 player_id = 1;  // 玩家ID
   int64 mail_id   = 2;  // 邮件ID（0批量清理）
@@ -127,6 +136,7 @@ message CenterDeleteMailAnswer {
   int32 error_code = 1;  // 错误码
 }
 
+// 发送跨服战区或跨服联盟聊天消息
 message CenterCrossChatSendAsk {
   int32          channel          = 1;  // 2=联盟跨服 3=跨服战区
   int64          alliance_id      = 2;  // 联盟频道时的联盟ID
@@ -142,6 +152,7 @@ message CenterCrossChatSendAnswer {
   bytes payload_raw = 2;  // 序列化 clientpb.ChatMessage 字节
 }
 
+// 查询跨服战区或跨服联盟聊天历史
 message CenterCrossChatHistoryAsk {
   int32 channel     = 1;  // 频道（2联盟 / 3跨服）
   int64 alliance_id = 2;  // 联盟ID
@@ -151,6 +162,7 @@ message CenterCrossChatHistoryAnswer {
   bytes payload_raw = 2;  // 序列化 clientpb.ChatHistoryResp 字节
 }
 
+// 查询 KvK 跨服三榜（个人/联盟/区服跳表）
 message CenterCrossRankQueryAsk {
   int32 rank_type   = 1;  // RankType（4/5/6）
   int32 top_n       = 2;  // Top N
@@ -161,6 +173,7 @@ message CenterCrossRankQueryAnswer {
   bytes payload_raw = 2;  // 序列化 clientpb.RankListResp 字节
 }
 
+// GM 快进或重置全集群分布式逻辑时钟
 message CenterSyncClockAdvanceAsk {
   int64 delta_ms    = 1;  // 快进毫秒数（正数向前快进）
   bool  reset_zero  = 2;  // true=重置时钟偏移为0
@@ -171,6 +184,7 @@ message CenterSyncClockAdvanceAnswer {
   int64 server_time_ms = 3;  // 最新逻辑时间戳（毫秒）
 }
 
+// 拉取集群当前全局逻辑时钟偏移
 message CenterGetClockOffsetAsk {
 }
 message CenterGetClockOffsetAnswer {
@@ -178,6 +192,7 @@ message CenterGetClockOffsetAnswer {
   int64 server_time_ms = 2;  // 当前逻辑时间戳（毫秒）
 }
 
+// 通知 Center 玩家已完成永久跨服迁移
 message CenterNotifyMigratedAsk {
   int64 player_id   = 1;  // 玩家ID
   int32 from_sector = 2;  // 原服ID

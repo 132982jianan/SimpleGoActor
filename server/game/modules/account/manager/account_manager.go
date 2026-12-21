@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
 	"google.golang.org/protobuf/proto"
 
 	"simplegoactor/server/common/actor"
@@ -167,20 +166,18 @@ func (accountManager *AccountManager) HandleAccountLogin(
 				updatedPlayers = append(updatedPlayers, newRole)
 				dbAcc.Players = updatedPlayers
 				if _, updateErr := mongo.Db.DbAccount.UpdateOne(
-					bson.M{"_id": accountName},
-					bson.M{
-						"$set": bson.M{
-							"players":    updatedPlayers,
-							"updated_at": nowMs,
-						},
-					},
+					mongo.Eq(db.DbAccountField.Account, accountName),
+					mongo.Set(
+						mongo.Assign(db.DbAccountField.Players, updatedPlayers),
+						mongo.Assign(db.DbAccountField.UpdatedAt, nowMs),
+					),
 				); updateErr != nil {
 					slog.Error("persist new account role failed", "account", accountName, "playerId", playerID, "error", updateErr)
 				}
 				if mongo.Db.DbSector != nil {
 					_, _ = mongo.Db.DbSector.UpdateOne(
-						bson.M{"_id": homeSectorID},
-						bson.M{"$inc": bson.M{"registered_count": int32(1)}},
+						mongo.Eq(db.DbSectorField.SectorID, homeSectorID),
+						mongo.Inc(mongo.Assign(db.DbSectorField.RegisteredCount, 1)),
 					)
 				}
 			}
@@ -192,13 +189,13 @@ func (accountManager *AccountManager) HandleAccountLogin(
 	// 3. 更新全局账号在线归属占位
 	if mongo.Db.DbAccount != nil {
 		_, _ = mongo.Db.DbAccount.UpdateOne(
-			bson.M{"_id": accountName},
-			bson.M{"$set": bson.M{
-				"online_server_id": selfServerID,
-				"online_player_id": playerID,
-				"login_at":         nowMs,
-				"updated_at":       nowMs,
-			}},
+			mongo.Eq(db.DbAccountField.Account, accountName),
+			mongo.Set(
+				mongo.Assign(db.DbAccountField.OnlineServerID, selfServerID),
+				mongo.Assign(db.DbAccountField.OnlinePlayerID, playerID),
+				mongo.Assign(db.DbAccountField.LoginAt, nowMs),
+				mongo.Assign(db.DbAccountField.UpdatedAt, nowMs),
+			),
 		)
 	}
 
@@ -332,7 +329,13 @@ func (accountManager *AccountManager) releaseAccountOnlineClaim(accountName stri
 	}
 	selfServerID := accountManager.appConfig.Node.EffectiveServerID()
 	_, _ = mongo.Db.DbAccount.UpdateOne(
-		bson.M{"_id": accountName, "online_server_id": selfServerID},
-		bson.M{"$set": bson.M{"online_server_id": int32(0), "online_player_id": int64(0)}},
+		mongo.And(
+			mongo.Eq(db.DbAccountField.Account, accountName),
+			mongo.Eq(db.DbAccountField.OnlineServerID, selfServerID),
+		),
+		mongo.Set(
+			mongo.Assign(db.DbAccountField.OnlineServerID, 0),
+			mongo.Assign(db.DbAccountField.OnlinePlayerID, 0),
+		),
 	)
 }
