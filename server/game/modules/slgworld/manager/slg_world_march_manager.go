@@ -11,7 +11,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
-	worldsub "simplegoactor/server/common/db/world"
+	"simplegoactor/server/common/db/world"
 	"simplegoactor/server/common/id"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
@@ -436,7 +436,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleScout(playerActor *playe
 	_, cityX, cityY := player.ActiveCityCoords(isKvk)
 	troopID, _ := slgWorldMarchManager.idService.NextTroopID()
 	nowMs := clock.NowMillis()
-	waypoints := []worldsub.SlgTilePos{{X: cityX, Y: cityY}, {X: targetX, Y: targetY}}
+	waypoints := []world.SlgTilePos{{X: cityX, Y: cityY}, {X: targetX, Y: targetY}}
 	dist := worldmodel.PathLengthTiles(waypoints)
 	stopDistTiles := maputil.ResolveMarchStopDistX100(int32(clientpb.SlgMarchType_SLG_MARCH_SCOUT), 0, targetFootprint, false) / 100.0
 	effectiveDist := math.Max(0.3, dist-stopDistTiles)
@@ -532,7 +532,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMonsterSiegeStart(player
 		DepartTimeMs:         nowMs,
 		ArriveTimeMs:         nowMs + int64(math.Max(2000, dist/speed*1000)),
 		LastTickMs:           nowMs,
-		AttrSnapshot:         worldsub.SlgBattleAttrSnapshot{Atk: int64(100 + wave*20), Def: int64(90 + wave*15), HP: 120},
+		AttrSnapshot:         world.SlgBattleAttrSnapshot{Atk: int64(100 + wave*20), Def: int64(90 + wave*15), HP: 120},
 	}
 	raw, _ := json.Marshal(troopDoc)
 	ans, err := actor.CallProtoWith[*rpcpb.SlgMapSpawnTroopAnswer](

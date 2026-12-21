@@ -9,7 +9,7 @@ import (
 	"simplegoactor/server/common/actor"
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
-	playersub "simplegoactor/server/common/db/player"
+	dbplayer "simplegoactor/server/common/db/player"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 	"simplegoactor/server/game/modules/player"
@@ -213,7 +213,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleBookmarkOp(playerActor
 	player := playerActor.State.Player
 	switch req.GetOp() {
 	case maputil.BookmarkOpAdd:
-		bookmark := playersub.SlgBookmark{
+		bookmark := dbplayer.SlgBookmark{
 			ID:       fmt.Sprintf("bm-%d", clock.NowMillis()),
 			Label:    req.GetLabel(),
 			ServerID: slgWorldActionManager.appConfig.Node.EffectiveServerID(),

@@ -3,7 +3,7 @@ package model_test
 import (
 	"testing"
 
-	worldsub "simplegoactor/server/common/db/world"
+	"simplegoactor/server/common/db/world"
 	"simplegoactor/server/game/modules/slgworld/model"
 )
 
@@ -37,7 +37,7 @@ func TestTerrainPathfinderAroundRiverBridgeAndDDALineCrossing(t *testing.T) {
 
 	// 3. 验证维度二 DDA 行军线穿格 AOI 光栅化跨多 Region 覆盖全部中间桶
 	cells := model.RasterizeLineCells(
-		[]worldsub.SlgTilePos{{X: 50, Y: 50}, {X: 250, Y: 50}},
+		[]world.SlgTilePos{{X: 50, Y: 50}, {X: 250, Y: 50}},
 		600, 100, 20,
 	)
 	foundMiddleRegion := false

@@ -8,9 +8,9 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"simplegoactor/server/common/db"
-	accountsub "simplegoactor/server/common/db/account"
-	playersub "simplegoactor/server/common/db/player"
-	worldsub "simplegoactor/server/common/db/world"
+	"simplegoactor/server/common/db/account"
+	"simplegoactor/server/common/db/player"
+	"simplegoactor/server/common/db/world"
 )
 
 /*
@@ -51,7 +51,7 @@ func TestExactNameStructCodecRoundTrip(t *testing.T) {
 		OnlineServerID: 2,
 		OnlinePlayerID: 10001,
 		LoginAt:        1700000000000,
-		Players: []accountsub.AccountRole{
+		Players: []account.AccountRole{
 			{
 				PlayerID:        10001,
 				HomeSectorID:    1,
@@ -95,12 +95,12 @@ func TestExactNameStructCodecRoundTrip(t *testing.T) {
 		HomeSectorID:    1,
 		CurrentServerID: 1001,
 		Items:           map[int32]int64{1001: 5000, 1002: 3000},
-		SlgData: playersub.SlgPlayerData{
+		SlgData: player.SlgPlayerData{
 			Buildings: map[int32]int32{1: 10},
-			Heroes: map[int32]*playersub.SlgHero{
+			Heroes: map[int32]*player.SlgHero{
 				2001: {HeroID: 2001, Level: 25, Star: 3},
 			},
-			Queues: []playersub.SlgQueue{
+			Queues: []player.SlgQueue{
 				{QueueID: "q1", QueueType: 1, TargetID: 1, TargetLevel: 11},
 			},
 			WallHP: 950,
@@ -117,8 +117,8 @@ func TestExactNameStructCodecRoundTrip(t *testing.T) {
 	sourceTroop := db.DbSlgTroop{
 		TroopID:       500001,
 		OwnerPlayerID: 10001,
-		Waypoints:     []worldsub.SlgTilePos{{X: 10, Y: 20}, {X: 15, Y: 25}},
-		AttrSnapshot:  worldsub.SlgBattleAttrSnapshot{Atk: 120, Def: 90, HP: 500},
+		Waypoints:     []world.SlgTilePos{{X: 10, Y: 20}, {X: 15, Y: 25}},
+		AttrSnapshot:  world.SlgBattleAttrSnapshot{Atk: 120, Def: 90, HP: 500},
 	}
 	rawTroop := marshalWithExactRegistry(t, sourceTroop)
 	var decodedTroop db.DbSlgTroop
@@ -133,7 +133,7 @@ func TestExactNameStructCodecRoundTrip(t *testing.T) {
 */
 func TestQueryBuilderDSL(t *testing.T) {
 	dbAccount := Schema[db.DbAccount]()
-	accountRole := Schema[accountsub.AccountRole]()
+	accountRole := Schema[account.AccountRole]()
 	dbMail := Schema[db.DbMail]()
 	dbPlayer := Schema[db.DbPlayer]()
 

@@ -12,7 +12,7 @@ import (
 	"simplegoactor/server/common/actor"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
-	worldsub "simplegoactor/server/common/db/world"
+	"simplegoactor/server/common/db/world"
 	"simplegoactor/server/common/di"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
@@ -116,7 +116,7 @@ func TestSlgMapRangedSiegeAndWallBrokenFlyAway(t *testing.T) {
 		TargetObjID:          cityObjID,
 		AttackRangeX100:      450,
 		MoveSpeedTilesPerSec: 3.5,
-		Waypoints: []worldsub.SlgTilePos{
+		Waypoints: []world.SlgTilePos{
 			{X: startX, Y: startY},
 			{X: oldX, Y: oldY},
 		},

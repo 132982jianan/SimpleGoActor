@@ -11,7 +11,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
-	accountsub "simplegoactor/server/common/db/account"
+	"simplegoactor/server/common/db/account"
 	"simplegoactor/server/common/id"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
@@ -114,7 +114,7 @@ func (accountManager *AccountManager) HandleAccountLogin(
 				}
 				dbAcc = &db.DbAccount{
 					Account:   accountName,
-					Players:   []accountsub.AccountRole{},
+					Players:   []account.AccountRole{},
 					CreatedAt: nowMs,
 					UpdatedAt: nowMs,
 				}
@@ -153,7 +153,7 @@ func (accountManager *AccountManager) HandleAccountLogin(
 				if nick == "" {
 					nick = fmt.Sprintf("%s_%d", accountName, homeSectorID)
 				}
-				newRole := accountsub.AccountRole{
+				newRole := account.AccountRole{
 					PlayerID:        playerID,
 					HomeSectorID:    homeSectorID,
 					CurrentServerID: selfServerID,
@@ -161,7 +161,7 @@ func (accountManager *AccountManager) HandleAccountLogin(
 					CastleLevel:     1,
 					Power:           5000,
 				}
-				updatedPlayers := make([]accountsub.AccountRole, 0, len(dbAcc.Players)+1)
+				updatedPlayers := make([]account.AccountRole, 0, len(dbAcc.Players)+1)
 				updatedPlayers = append(updatedPlayers, dbAcc.Players...)
 				updatedPlayers = append(updatedPlayers, newRole)
 				dbAcc.Players = updatedPlayers
@@ -326,7 +326,7 @@ func (accountManager *AccountManager) HandleAccountShutdown(accActor *accountact
 /*
 功能: findRoleByHomeSector 按归属区服从账号角色摘要列表中查找角色
 */
-func (accountManager *AccountManager) findRoleByHomeSector(roles []accountsub.AccountRole, homeSectorID int32) *accountsub.AccountRole {
+func (accountManager *AccountManager) findRoleByHomeSector(roles []account.AccountRole, homeSectorID int32) *account.AccountRole {
 	for index := range roles {
 		if roles[index].HomeSectorID == homeSectorID {
 			return &roles[index]

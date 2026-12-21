@@ -5,5 +5,5 @@ package db
 */
 type DbIdSeq struct {
 	Key string `bson:"_id"` //配置键或跳表排序主键
-	Seq int64               //消息或事件递增序号
+	Seq int64  //消息或事件递增序号
 }

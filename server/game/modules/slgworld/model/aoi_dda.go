@@ -3,7 +3,7 @@ package model
 import (
 	"math"
 
-	worldsub "simplegoactor/server/common/db/world"
+	"simplegoactor/server/common/db/world"
 )
 
 /*
@@ -53,7 +53,7 @@ func appendRasterizedCell(
 /*
 功能: RasterizeLineCells 使用 DDA/超级覆盖光栅化算法计算整条行军折线途径的全部 20×20 AOI 桶，彻底解决跨格行军线可见性问题
 */
-func RasterizeLineCells(waypoints []worldsub.SlgTilePos, mapSize int32, regionSize int32, cellSize int32) []AoiCellCoord {
+func RasterizeLineCells(waypoints []world.SlgTilePos, mapSize int32, regionSize int32, cellSize int32) []AoiCellCoord {
 	if len(waypoints) == 0 || cellSize <= 0 {
 		return nil
 	}
@@ -88,7 +88,7 @@ func RasterizeLineCells(waypoints []worldsub.SlgTilePos, mapSize int32, regionSi
 /*
 功能: RasterizeGlobalAoiCells 计算整条行军折线途径的全局 30×30 AOI 空间桶坐标列表（用于单 SlgMapActor 纯内存光轨索引）
 */
-func RasterizeGlobalAoiCells(waypoints []worldsub.SlgTilePos, mapSize int32, cellSize int32) [][2]int32 {
+func RasterizeGlobalAoiCells(waypoints []world.SlgTilePos, mapSize int32, cellSize int32) [][2]int32 {
 	coords := RasterizeLineCells(waypoints, mapSize, mapSize, cellSize)
 	out := make([][2]int32, 0, len(coords))
 	for _, coord := range coords {
@@ -100,7 +100,7 @@ func RasterizeGlobalAoiCells(waypoints []worldsub.SlgTilePos, mapSize int32, cel
 /*
 功能: PathLengthTiles 计算折线总长度（格数）
 */
-func PathLengthTiles(waypoints []worldsub.SlgTilePos) float64 {
+func PathLengthTiles(waypoints []world.SlgTilePos) float64 {
 	var total float64
 	for i := 0; i < len(waypoints)-1; i++ {
 		total += math.Hypot(

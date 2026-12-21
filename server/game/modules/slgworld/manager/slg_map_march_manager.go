@@ -11,7 +11,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
-	worldsub "simplegoactor/server/common/db/world"
+	"simplegoactor/server/common/db/world"
 	"simplegoactor/server/common/id"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
@@ -837,7 +837,7 @@ func (slgMapMarchManager *SlgMapMarchManager) launchTroopVsObjBattle(state *mapa
 		InitialUnits:    map[int32]int32{maputil.DefaultDefendUnitID: defTroops},
 		CurrentTroops:   defTroops,
 		MaxTroops:       defTroops,
-		Attr: worldsub.SlgBattleAttrSnapshot{
+		Attr: world.SlgBattleAttrSnapshot{
 			Atk: int64(maputil.Max32(maputil.DefaultDefendMinAttr, obj.MonsterAtk)),
 			Def: int64(maputil.Max32(maputil.DefaultDefendMinAttr, obj.MonsterDef)),
 			HP:  maputil.DefaultDefendUnitHP,

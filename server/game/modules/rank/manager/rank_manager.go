@@ -6,7 +6,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/datastructure/skiplist"
 	"simplegoactor/server/common/db"
-	ranksub "simplegoactor/server/common/db/rank"
+	"simplegoactor/server/common/db/rank"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
@@ -30,7 +30,7 @@ func ensureLocalBoard(state *rankactor.ServerRankActorState, rankType int32) *ra
 	if !ok {
 		board = &rankmodel.LocalRankBoard{
 			List: skiplist.New[int64](),
-			Meta: make(map[int64]*ranksub.SlgRankEntry),
+			Meta: make(map[int64]*rank.SlgRankEntry),
 		}
 		state.Boards[rankType] = board
 	}
@@ -77,7 +77,7 @@ func (rankManager *RankManager) flushAll(state *rankactor.ServerRankActorState, 
 			continue
 		}
 		all := board.List.All()
-		entries := make([]ranksub.SlgRankEntry, 0, len(all))
+		entries := make([]rank.SlgRankEntry, 0, len(all))
 		for _, item := range all {
 			if meta := board.Meta[item.Key]; meta != nil {
 				entries = append(entries, *meta)
@@ -105,7 +105,7 @@ func (rankManager *RankManager) HandleUpsertServerRankScore(
 	}
 	nowMs := clock.NowMillis()
 	board := ensureLocalBoard(rankActor.State, ask.GetRankType())
-	board.Meta[ask.GetEntityId()] = &ranksub.SlgRankEntry{
+	board.Meta[ask.GetEntityId()] = &rank.SlgRankEntry{
 		EntityID:  ask.GetEntityId(),
 		Name:      ask.GetName(),
 		Tag:       ask.GetTag(),

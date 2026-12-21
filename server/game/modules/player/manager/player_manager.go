@@ -11,8 +11,8 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
-	accountsub "simplegoactor/server/common/db/account"
-	playersub "simplegoactor/server/common/db/player"
+	"simplegoactor/server/common/db/account"
+	dbplayer "simplegoactor/server/common/db/player"
 	"simplegoactor/server/common/define"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
@@ -137,7 +137,7 @@ func (playerManager *PlayerManager) PersistPlayer(playerActor *playeractor.Playe
 	// 同步更新 global.db_account 中的角色等级/战力摘要，便于 Portal 选服展示
 	if mongo.Db.DbAccount != nil && player.Doc.Account != "" {
 		dbAccountSchema := mongo.Schema[db.DbAccount]()
-		accountRoleSchema := mongo.Schema[accountsub.AccountRole]()
+		accountRoleSchema := mongo.Schema[account.AccountRole]()
 		_, _ = mongo.Db.DbAccount.UpdateOne(
 			mongo.And(
 				mongo.Eq(dbAccountSchema, &dbAccountSchema.Account, player.Doc.Account),
@@ -362,8 +362,8 @@ func (playerManager *PlayerManager) SettleFinishedQueues(playerActor *playeracto
 		return 0
 	}
 	isKvk := playerManager.appConfig.Node.IsKvkMode()
-	remaining := make([]playersub.SlgQueue, 0, len(player.Doc.SlgData.Queues))
-	finished := make([]playersub.SlgQueue, 0)
+	remaining := make([]dbplayer.SlgQueue, 0, len(player.Doc.SlgData.Queues))
+	finished := make([]dbplayer.SlgQueue, 0)
 	for _, q := range player.Doc.SlgData.Queues {
 		if q.FinishTimeMs <= nowMs {
 			finished = append(finished, q)

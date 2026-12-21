@@ -5,7 +5,7 @@ import (
 
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/db"
-	accountsub "simplegoactor/server/common/db/account"
+	"simplegoactor/server/common/db/account"
 	"simplegoactor/server/common/etcd"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/rpcpb"
@@ -38,7 +38,7 @@ func (accountManager *AccountManager) HandleAccountLogin(request *model.AccountL
 		if err == nil && existingAccount == nil {
 			_, _ = mongo.Db.DbAccount.Insert(&db.DbAccount{
 				Account:   accountName,
-				Players:   []accountsub.AccountRole{},
+				Players:   []account.AccountRole{},
 				CreatedAt: nowMs,
 				UpdatedAt: nowMs,
 			})

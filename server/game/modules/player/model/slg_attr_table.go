@@ -3,7 +3,7 @@ package model
 import (
 	"sort"
 
-	worldsub "simplegoactor/server/common/db/world"
+	"simplegoactor/server/common/db/world"
 	"simplegoactor/server/common/proto/clientpb"
 )
 
@@ -99,8 +99,8 @@ func (slgAttrTable *SlgAttrTable) SumBySource(attrType int32, sourceType int32) 
 /*
 功能: ToBattleSnapshot 导出出征冻结的战斗属性快照
 */
-func (slgAttrTable *SlgAttrTable) ToBattleSnapshot() worldsub.SlgBattleAttrSnapshot {
-	return worldsub.SlgBattleAttrSnapshot{
+func (slgAttrTable *SlgAttrTable) ToBattleSnapshot() world.SlgBattleAttrSnapshot {
+	return world.SlgBattleAttrSnapshot{
 		Atk:            slgAttrTable.Sum(1),
 		Def:            slgAttrTable.Sum(2),
 		HP:             slgAttrTable.Sum(3),

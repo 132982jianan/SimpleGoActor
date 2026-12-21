@@ -5,6 +5,6 @@ package db
 */
 type DbGlobalClock struct {
 	ID           string `bson:"_id"` //实体或 Actor 唯一标识
-	OffsetMillis int64               //全局逻辑时钟快进偏移毫秒数
-	UpdatedAt    int64               //记录最近更新时间戳（毫秒）
+	OffsetMillis int64  //全局逻辑时钟快进偏移毫秒数
+	UpdatedAt    int64  //记录最近更新时间戳（毫秒）
 }

@@ -9,7 +9,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
-	mailsub "simplegoactor/server/common/db/mail"
+	"simplegoactor/server/common/db/mail"
 	"simplegoactor/server/common/id"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
@@ -75,9 +75,9 @@ func (mailManager *MailManager) HandleDeliverPlayerMail(
 	if expireDays <= 0 {
 		expireDays = 30
 	}
-	attachments := make([]mailsub.MailAttachment, 0, len(ask.GetAttachments()))
+	attachments := make([]mail.MailAttachment, 0, len(ask.GetAttachments()))
 	for _, att := range ask.GetAttachments() {
-		attachments = append(attachments, mailsub.MailAttachment{
+		attachments = append(attachments, mail.MailAttachment{
 			ItemID: att.GetItemId(),
 			Count:  att.GetCount(),
 		})

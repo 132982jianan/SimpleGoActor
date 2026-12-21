@@ -14,7 +14,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
-	accountsub "simplegoactor/server/common/db/account"
+	dbaccount "simplegoactor/server/common/db/account"
 	"simplegoactor/server/common/etcd"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
@@ -323,7 +323,7 @@ func (slgTransferManager *SlgTransferManager) HandleMigratePreview(playerActor *
 /*
 功能: hasRoleInHomeSector 判断账号角色摘要列表中是否已在指定归属区服存在角色
 */
-func (slgTransferManager *SlgTransferManager) hasRoleInHomeSector(roles []accountsub.AccountRole, homeSectorID int32) bool {
+func (slgTransferManager *SlgTransferManager) hasRoleInHomeSector(roles []dbaccount.AccountRole, homeSectorID int32) bool {
 	for index := range roles {
 		if roles[index].HomeSectorID == homeSectorID {
 			return true
@@ -431,7 +431,7 @@ func (slgTransferManager *SlgTransferManager) HandleMigrateServer(playerActor *p
 	fromSector := player.Doc.HomeSectorID
 	if mongo.Db.DbAccount != nil {
 		dbAccountSchema := mongo.Schema[db.DbAccount]()
-		accountRoleSchema := mongo.Schema[accountsub.AccountRole]()
+		accountRoleSchema := mongo.Schema[dbaccount.AccountRole]()
 		_, _ = mongo.Db.DbAccount.UpdateOne(
 			mongo.And(
 				mongo.Eq(dbAccountSchema, &dbAccountSchema.Account, player.Doc.Account),
@@ -575,7 +575,7 @@ func (slgTransferManager *SlgTransferManager) HandleKvkEnter(playerActor *player
 	slgTransferManager.playerService.PersistActor(playerActor)
 	if mongo.Db.DbAccount != nil {
 		dbAccountSchema := mongo.Schema[db.DbAccount]()
-		accountRoleSchema := mongo.Schema[accountsub.AccountRole]()
+		accountRoleSchema := mongo.Schema[dbaccount.AccountRole]()
 		_, _ = mongo.Db.DbAccount.UpdateOne(
 			mongo.And(
 				mongo.Eq(dbAccountSchema, &dbAccountSchema.Account, player.Doc.Account),
@@ -676,7 +676,7 @@ func (slgTransferManager *SlgTransferManager) RunPlayerKvkExit(playerActor *play
 	}
 	if mongo.Db.DbAccount != nil {
 		dbAccountSchema := mongo.Schema[db.DbAccount]()
-		accountRoleSchema := mongo.Schema[accountsub.AccountRole]()
+		accountRoleSchema := mongo.Schema[dbaccount.AccountRole]()
 		_, _ = mongo.Db.DbAccount.UpdateOne(
 			mongo.And(
 				mongo.Eq(dbAccountSchema, &dbAccountSchema.Account, player.Doc.Account),
@@ -772,7 +772,7 @@ func (slgTransferManager *SlgTransferManager) HandleForceKvkReturnBatch(ask *rpc
 			_, _ = mongo.Db.DbPlayer.DeleteOne(doc.PlayerID)
 			if mongo.Db.DbAccount != nil {
 				dbAccountSchema := mongo.Schema[db.DbAccount]()
-				accountRoleSchema := mongo.Schema[accountsub.AccountRole]()
+				accountRoleSchema := mongo.Schema[dbaccount.AccountRole]()
 				_, _ = mongo.Db.DbAccount.UpdateOne(
 					mongo.And(
 						mongo.Eq(dbAccountSchema, &dbAccountSchema.Account, doc.Account),

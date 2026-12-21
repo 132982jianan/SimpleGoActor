@@ -7,7 +7,7 @@ import (
 
 	"simplegoactor/server/common/actor"
 	"simplegoactor/server/common/clock"
-	worldsub "simplegoactor/server/common/db/world"
+	"simplegoactor/server/common/db/world"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 	playeractor "simplegoactor/server/game/modules/player/actor"
@@ -90,7 +90,7 @@ func (slgRallyManager *SlgRallyManager) HandleCreateRallyRoom(
 	for _, count := range units {
 		leaderCount += count
 	}
-	var attrSnapshot worldsub.SlgBattleAttrSnapshot
+	var attrSnapshot world.SlgBattleAttrSnapshot
 	if len(ask.GetAttrSnapshotRaw()) > 0 {
 		_ = json.Unmarshal(ask.GetAttrSnapshotRaw(), &attrSnapshot)
 	}
@@ -158,7 +158,7 @@ func (slgRallyManager *SlgRallyManager) HandleJoinRallyRoom(
 	}
 
 	// 2. 合并或登记盟友成员出征信息
-	var attrSnapshot worldsub.SlgBattleAttrSnapshot
+	var attrSnapshot world.SlgBattleAttrSnapshot
 	if len(ask.GetAttrSnapshotRaw()) > 0 {
 		_ = json.Unmarshal(ask.GetAttrSnapshotRaw(), &attrSnapshot)
 	}

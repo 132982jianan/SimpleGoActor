@@ -8,7 +8,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
-	accountsub "simplegoactor/server/common/db/account"
+	"simplegoactor/server/common/db/account"
 	"simplegoactor/server/common/etcd"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/rpcpb"
@@ -144,7 +144,7 @@ func (sectorManager *SectorManager) HandleGetSectors(rawAccount string) *model.S
 /*
 功能: findRoleByHomeSector 按归属区服从账号角色摘要列表中查找角色
 */
-func (sectorManager *SectorManager) findRoleByHomeSector(roles []accountsub.AccountRole, homeSectorID int32) *accountsub.AccountRole {
+func (sectorManager *SectorManager) findRoleByHomeSector(roles []account.AccountRole, homeSectorID int32) *account.AccountRole {
 	for index := range roles {
 		if roles[index].HomeSectorID == homeSectorID {
 			return &roles[index]
