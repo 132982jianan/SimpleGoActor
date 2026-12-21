@@ -4,233 +4,500 @@ package simplegoactor.rpc;
 
 option go_package = "simplegoactor/server/common/proto/rpcpb;rpcpb";
 
-import "client/error.proto";
-import "client/gomoku.proto";
-import "client/login.proto";
+// ==================== Game SessionActor 内部消息 ====================
 
-// ==================== SessionActor 内部消息 ====================
-
-// WebSocket 加密握手完成创建 SessionActor
 message SessionConnectedAsk {
   int64  session_id  = 1;  // 会话唯一ID
-  string remote_addr = 2;  // 客户端远端地址
+  string remote_addr = 2;  // 客户端地址
 }
-// WebSocket 加密握手完成响应
 message SessionConnectedAnswer {
+  bool ok = 1;  // 是否成功
 }
 
-// 会话收到客户端上行 ClientMsg
-message SessionClientMsgAsk {
+message SessionRecvClientMsgAsk {
   int32 msg_id = 1;  // 消息ID
   int32 seq    = 2;  // 请求序号
   bytes body   = 3;  // 消息体字节
 }
-// 会话处理客户端上行 ClientMsg 响应
-message SessionClientMsgAnswer {
+message SessionRecvClientMsgAnswer {
+  bool ok = 1;  // 是否受理
 }
 
-// 向客户端会话下行发送消息
 message SessionSendMsgAsk {
   int32 msg_id = 1;  // 消息ID
-  int32 seq    = 2;  // 响应序号（推送为 0）
-  bytes body   = 3;  // 消息体字节
+  int32 seq    = 2;  // 序号（推送为0）
+  bytes body   = 3;  // 序列化字节
 }
-// 向客户端会话下行发送消息响应
 message SessionSendMsgAnswer {
+  bool ok = 1;  // 是否发送成功
 }
 
-// 会话绑定账号与角色信息
-message SessionBindAccountAsk {
-  string account   = 1;  // 绑定的账号标识
-  int64  player_id = 2;  // 绑定的角色ID（登录角色后更新）
+message SessionBindAuthAsk {
+  string account   = 1;  // 已认证账号
+  int64  player_id = 2;  // 已绑定角色ID
 }
-// 会话绑定账号与角色信息响应
-message SessionBindAccountAnswer {
-}
-
-// 主动踢出并关闭会话
-message SessionKickCloseAsk {
-  simplegoactor.client.LogoutReason reason  = 1;  // 登出原因
-  string                            message = 2;  // 提示说明
-}
-// 主动踢出并关闭会话响应
-message SessionKickCloseAnswer {
+message SessionBindAuthAnswer {
+  bool ok = 1;  // 是否成功
 }
 
-// 底层网络连接断开通知
 message SessionDisconnectedAsk {
   string reason = 1;  // 断开原因
 }
-// 底层网络连接断开通知响应
 message SessionDisconnectedAnswer {
+  bool ok = 1;  // 是否处理完成
 }
 
-// 停服关闭会话
+message SessionForceCloseAsk {
+  int32  logout_reason = 1;  // clientpb.LogoutReason
+  string message       = 2;  // 提示说明
+}
+message SessionForceCloseAnswer {
+  bool ok = 1;  // 是否成功
+}
+
 message SessionShutdownAsk {
 }
-// 停服关闭会话响应
 message SessionShutdownAnswer {
+  bool ok = 1;  // 是否成功
 }
 
-// ==================== AccountActor 内部消息 ====================
+// ==================== Game AccountActor 内部消息 ====================
 
-// 账号占位登录创建 AccountActor
-message AccountLoginAsk {
-  string account    = 1;  // 账号标识
-  int64  session_id = 2;  // 发起登录的会话ID
-  int32  seq        = 3;  // 客户端请求序号
+message AccountLoginInternalAsk {
+  int64  session_id     = 1;  // 请求会话ID
+  int32  seq            = 2;  // 请求序号
+  string account        = 3;  // 账号标识
+  int32  home_sector_id = 4;  // 目标区服ID
+  string transfer_token = 5;  // 一次性切服票据
+  string nickname       = 6;  // 首次创角昵称
 }
-// 账号占位登录响应
-message AccountLoginAnswer {
-  simplegoactor.client.ErrorCode code = 1;  // 错误码
-}
-
-// 账号收到客户端上行 ClientMsg（路由至 AccountActor 邮箱）
-message AccountClientMsgAsk {
-  int64 session_id = 1;  // 会话ID
-  int32 msg_id     = 2;  // 消息ID
-  int32 seq        = 3;  // 客户端请求序号
-  bytes body       = 4;  // 消息体字节
-}
-// 账号处理客户端上行 ClientMsg 响应
-message AccountClientMsgAnswer {
+message AccountLoginInternalAnswer {
+  bool   ok        = 1;  // 是否成功
+  int32  code      = 2;  // ErrorCode
+  int64  player_id = 3;  // 角色ID
 }
 
-// 账号被同服或跨服顶号踢出
-message AccountKickAsk {
-  simplegoactor.client.LogoutReason reason  = 1;  // 互踢原因
-  string                            message = 2;  // 提示文案
+message AccountKickInternalAsk {
+  string reason = 1;  // 互踢原因
 }
-// 账号被踢响应
-message AccountKickAnswer {
-  bool kicked = 1;  // 是否成功执行踢出
+message AccountKickInternalAnswer {
+  bool ok = 1;  // 是否完成
 }
 
-// 会话断开通知账号释放
 message AccountSessionClosedAsk {
-  int64 session_id = 1;  // 已断开的会话ID
+  int64 session_id = 1;  // 关闭的会话ID
 }
-// 会话断开通知账号释放响应
 message AccountSessionClosedAnswer {
+  bool ok = 1;  // 是否处理
 }
 
-// 停服关闭账号
 message AccountShutdownAsk {
 }
-// 停服关闭账号响应
 message AccountShutdownAnswer {
+  bool ok = 1;  // 是否完成
 }
 
-// ==================== PlayerActor 内部消息 ====================
+// ==================== Game PlayerActor 内部消息 ====================
 
-// 角色登录并初始化 PlayerActor
-message PlayerLoginAsk {
-  int64  player_id  = 1;  // 玩家ID
-  string account    = 2;  // 所属账号
-  int64  session_id = 3;  // 当前会话ID
-  int32  sector_id  = 4;  // 区服ID
+message PlayerOnlineAsk {
+  int64  session_id     = 1;  // 绑定会话ID
+  string account        = 2;  // 账号
+  int32  home_sector_id = 3;  // 归属本服ID
+  string nickname       = 4;  // 创角可选昵称
+  bool   from_transfer  = 5;  // 是否来自同构切服
 }
-// 角色登录响应
-message PlayerLoginAnswer {
-  simplegoactor.client.ErrorCode code      = 1;  // 错误码
-  int64                          player_id = 2;  // 玩家ID
+message PlayerOnlineAnswer {
+  bool   ok           = 1;  // 是否成功
+  int32  code         = 2;  // ErrorCode
+  bytes  brief_raw    = 3;  // 序列化 clientpb.PlayerBrief
+  int64  city_obj_id  = 4;  // 主城实体ID
+  int32  city_x       = 5;  // 主城X
+  int32  city_y       = 6;  // 主城Y
 }
 
-// 玩家收到客户端上行 ClientMsg（路由至 PlayerActor 邮箱）
 message PlayerClientMsgAsk {
   int64 session_id = 1;  // 会话ID
-  int32 msg_id     = 2;  // 消息ID
-  int32 seq        = 3;  // 客户端请求序号
+  int32 msg_id     = 2;  // 客户端 MsgId
+  int32 seq        = 3;  // 序号
   bytes body       = 4;  // 消息体字节
 }
-// 玩家处理客户端上行 ClientMsg 响应
 message PlayerClientMsgAnswer {
+  bool ok = 1;  // 是否处理
 }
 
-// 转发下行推送消息至在线玩家
-message PlayerPushClientMsgAsk {
-  int32 msg_id = 1;  // 消息ID
-  bytes body   = 2;  // 消息体字节
+message PlayerOfflineAsk {
+  int64  session_id = 1;  // 断线会话ID
+  string reason     = 2;  // 原因
 }
-// 转发下行推送消息响应
-message PlayerPushClientMsgAnswer {
-  bool delivered = 1;  // 是否已投递
+message PlayerOfflineAnswer {
+  bool ok = 1;  // 是否完成
 }
 
-// 五子棋匹配成功通知玩家
-message PlayerGomokuMatchSuccessAsk {
-  int64                            room_id      = 1;  // 房间ID
-  int32                            room_node_id = 2;  // Room 节点ID
-  simplegoactor.client.GomokuColor my_color     = 3;  // 己方执子颜色
-}
-// 五子棋匹配成功响应
-message PlayerGomokuMatchSuccessAnswer {
-  bool accepted = 1;  // 是否成功受理
-}
-
-// 五子棋终局结算通知玩家
-message PlayerGomokuSettleAsk {
-  int64                                         room_id          = 1;  // 房间ID
-  simplegoactor.client.GomokuEndReason          reason           = 2;  // 终局原因
-  simplegoactor.client.GomokuColor              winner_color     = 3;  // 胜方执子颜色
-  int64                                         winner_player_id = 4;  // 胜方玩家ID
-  repeated simplegoactor.client.GomokuMovePoint winning_line     = 5;  // 五连获胜坐标列表
-  int32                                         score_delta      = 6;  // 积分变化
-  int32                                         result_type      = 7;  // 战绩类型（1=胜，2=负，3=平）
-}
-// 五子棋终局结算响应
-message PlayerGomokuSettleAnswer {
-  bool settled = 1;  // 是否完成在线结算
-}
-
-// 后台定时脏数据存盘心跳
 message PlayerSaveTickAsk {
 }
-// 后台定时脏数据存盘心跳响应
 message PlayerSaveTickAnswer {
+  bool ok = 1;  // 是否完成
 }
 
-// 玩家下线（保存主档、处理退队/房间离线通知并关闭 Actor）
-message PlayerLogoutAsk {
-  string reason = 1;  // 下线原因
+message PlayerQueueTickAsk {
+  int64 now_ms = 1;  // 当前逻辑时间戳
 }
-// 玩家下线响应
-message PlayerLogoutAnswer {
+message PlayerQueueTickAnswer {
+  bool ok = 1;  // 是否完成
 }
 
-// 停服保存并关闭玩家 Actor
+message PlayerPushRawAsk {
+  int32 msg_id = 1;  // 客户端 MsgId
+  bytes body   = 2;  // 消息体字节
+}
+message PlayerPushRawAnswer {
+  bool ok = 1;  // 是否投递
+}
+
+message PlayerAllianceNotifyInternalAsk {
+  int32             event_type        = 1;  // 事件类型
+  int64             alliance_id       = 2;  // 联盟ID
+  string            alliance_tag      = 3;  // 联盟简称
+  string            queue_id          = 4;  // 队列ID
+  int32             help_count        = 5;  // 最新帮助次数
+  map<int32, int32> tech_levels       = 6;  // 最新联盟科技等级
+  string            notice            = 7;  // 说明
+  bytes             alliance_push_raw = 8;  // 推送载荷
+}
+message PlayerAllianceNotifyInternalAnswer {
+  bool ok = 1;  // 是否完成
+}
+
+message PlayerMarchReturnAsk {
+  int64             troop_id            = 1;  // 返城部队ID
+  repeated int32    hero_ids            = 2;  // 释放英雄列表
+  map<int32, int32> survived_troops     = 3;  // 存活回城兵力（含轻伤自愈）
+  map<int32, int32> wounded_troops      = 4;  // 重伤进医院兵力
+  map<int32, int64> reward_items        = 5;  // 采集/打野/掠夺/奇遇带回资源道具
+  int32             hero_exp_gain       = 6;  // 参战英雄获得经验
+  int64             kills_gain          = 7;  // 击杀数增量
+  int64             kvk_score_gain      = 8;  // KvK 积分增量
+}
+message PlayerMarchReturnAnswer {
+  bool ok = 1;  // 是否入账完成
+}
+
+message PlayerCityAttackedAsk {
+  int32             wall_damage  = 1;  // 城墙扣血
+  int64             burn_end_ms  = 2;  // 燃烧截止时间戳
+  map<int32, int64> loot_request = 3;  // 攻方请求掠夺上限（itemId -> 数量）
+  bool              wall_broken  = 4;  // 城墙归零强飞标记
+}
+message PlayerCityAttackedAnswer {
+  bool              ok          = 1;  // 是否处理
+  map<int32, int64> actual_loot = 2;  // 扣除仓库保护上限后实际可掠夺资源
+}
+
+message PlayerForceReturnKvkAsk {
+  bool online_redirect = 1;  // 在线则下发 SlgServerRedirectPush
+}
+message PlayerForceReturnKvkAnswer {
+  bool ok = 1;  // 是否成功返乡
+}
+
+message PlayerGmGrantInternalAsk {
+  map<int32, int64> items       = 1;  // 道具/资源
+  map<int32, int32> troops      = 2;  // 兵力
+  int32             add_stamina = 3;  // 体力
+}
+message PlayerGmGrantInternalAnswer {
+  bool ok = 1;  // 是否成功
+}
+
 message PlayerShutdownAsk {
 }
-// 停服保存并关闭玩家 Actor 响应
 message PlayerShutdownAnswer {
+  bool ok = 1;  // 是否完成
 }
 
-// ==================== Center Actor 内部消息 ====================
+// ==================== Game 进程内大地图 Actor 内部消息 ====================
 
-// 登记玩家双向房间路由（匹配建房成功后由 MatchActor 调用 RoomMgrActor）
-message RoomMgrRegisterRouteAsk {
-  int64 room_id          = 1;  // 房间ID
-  int32 room_node_id     = 2;  // Room 节点ID
-  int64 black_player_id  = 3;  // 黑棋玩家ID
-  int64 white_player_id  = 4;  // 白棋玩家ID
+message SlgWorldEnsureCityAsk {
+  int64  player_id      = 1;  // 玩家ID
+  string nickname       = 2;  // 昵称
+  int64  alliance_id    = 3;  // 联盟ID
+  string alliance_tag   = 4;  // 联盟简称
+  int32  home_sector_id = 5;  // 归属本服ID（KvK 分阵营落点依据）
+  int32  castle_level   = 6;  // 主城等级
+  int64  power          = 7;  // 战力
+  int64  existing_obj   = 8;  // 已有城池实体ID（0则新建）
 }
-// 登记玩家双向房间路由响应
-message RoomMgrRegisterRouteAnswer {
-  bool registered = 1;  // 是否登记成功
-}
-
-// 停服关闭 Center 单例 Actor
-message CenterActorShutdownAsk {
-}
-// 停服关闭 Center 单例 Actor 响应
-message CenterActorShutdownAnswer {
+message SlgWorldEnsureCityAnswer {
+  bool  ok          = 1;  // 是否成功
+  int64 city_obj_id = 2;  // 主城实体ID
+  int32 x           = 3;  // X 坐标
+  int32 y           = 4;  // Y 坐标
 }
 
-// ==================== Room Actor 内部消息 ====================
-
-// 停服关闭五子棋房间 Actor
-message RoomShutdownAsk {
+message SlgWorldRemoveCityAsk {
+  int64 player_id   = 1;  // 玩家ID
+  int64 city_obj_id = 2;  // 主城实体ID
+  bool  check_march = 3;  // 是否二次校验无在外部队
 }
-// 停服关闭五子棋房间 Actor 响应
-message RoomShutdownAnswer {
+message SlgWorldRemoveCityAnswer {
+  bool   ok         = 1;  // 是否成功
+  int32  error_code = 2;  // 失败错误码
+}
+
+message SlgWorldSetShadowAsk {
+  int64 player_id    = 1;  // 玩家ID
+  bool  cross_shadow = 2;  // 是否虚影免战
+}
+message SlgWorldSetShadowAnswer {
+  bool ok = 1;  // 是否成功
+}
+
+message SlgWorldRelocateCityAsk {
+  int64 player_id     = 1;  // 玩家ID
+  int32 relocate_mode = 2;  // 1随机 2定点 3新手
+  int32 target_x      = 3;  // 目标X
+  int32 target_y      = 4;  // 目标Y
+}
+message SlgWorldRelocateCityAnswer {
+  bool  ok         = 1;  // 是否成功
+  int32 error_code = 2;  // 错误码
+  int32 new_x      = 3;  // 新X
+  int32 new_y      = 4;  // 新Y
+}
+
+message SlgWorldSyncCityMetaAsk {
+  int64  player_id     = 1;  // 玩家ID
+  string nickname      = 2;  // 昵称
+  int64  alliance_id   = 3;  // 联盟ID
+  string alliance_tag  = 4;  // 联盟简称
+  int32  castle_level  = 5;  // 主城等级
+  int64  power         = 6;  // 战力
+  int64  shield_end_ms = 7;  // 护盾截止时间
+  int32  wall_hp       = 8;  // 城墙血量
+  int32  max_wall_hp   = 9;  // 最大城墙血量
+  int64  burn_end_ms   = 10; // 燃烧截止时间
+}
+message SlgWorldSyncCityMetaAnswer {
+  bool ok = 1;  // 是否成功
+}
+
+message SlgWorldDispatchCmdAsk {
+  int64 player_id = 1;  // 玩家ID
+  int32 cmd_type  = 2;  // 1视口订阅 2实体详情 3雷达搜索 4创建行军 5改道 6加速 7召回 8侦查 9王座信息 10建旗 11兽潮 12查在外部队数 13强召回全部部队
+  bytes payload   = 3;  // 具体指令 JSON 或 Protobuf 载荷
+}
+message SlgWorldDispatchCmdAnswer {
+  bool  ok         = 1;  // 是否成功
+  int32 error_code = 2;  // 错误码
+  bytes payload    = 3;  // 响应载荷
+}
+
+message SlgWorldMacroTickAsk {
+  int64 now_ms = 1;  // 当前逻辑时间
+}
+message SlgWorldMacroTickAnswer {
+  bool ok = 1;  // 是否完成
+}
+
+message SlgWorldShutdownAsk {
+}
+message SlgWorldShutdownAnswer {
+  bool ok = 1;  // 是否完成
+}
+
+// Region Actor 内部消息（36 并行分块）
+message SlgRegionInitAsk {
+  int32 rx = 1;  // Region X (0..5)
+  int32 ry = 2;  // Region Y (0..5)
+}
+message SlgRegionInitAnswer {
+  bool ok = 1;  // 是否完成
+}
+
+message SlgRegionOpAsk {
+  int32 op_type = 1;  // 操作类型（建城/摘城/查询/行军/Handover/线穿格/视口/战毕回写/脏盘）
+  bytes payload = 2;  // JSON 载荷
+}
+message SlgRegionOpAnswer {
+  bool  ok         = 1;  // 是否成功
+  int32 error_code = 2;  // 错误码
+  bytes payload    = 3;  // 响应载荷
+}
+
+message SlgRegionTickAsk {
+  int64 now_ms     = 1;  // 当前逻辑时间戳
+  bool  flush_db   = 2;  // 是否执行30秒脏盘写库
+}
+message SlgRegionTickAnswer {
+  bool ok = 1;  // 是否完成
+}
+
+message SlgRegionShutdownAsk {
+}
+message SlgRegionShutdownAnswer {
+  bool ok = 1;  // 是否完成
+}
+
+// Rally Actor 内部消息
+message SlgRallyOpAsk {
+  int32 op_type = 1;  // 1创建 2加入 3成员抵达 4踢人/解散 5定时Tick 6查询
+  bytes payload = 2;  // JSON 载荷
+}
+message SlgRallyOpAnswer {
+  bool  ok         = 1;  // 是否成功
+  int32 error_code = 2;  // 错误码
+  bytes payload    = 3;  // 响应载荷
+}
+
+message SlgRallyShutdownAsk {
+}
+message SlgRallyShutdownAnswer {
+  bool ok = 1;  // 是否完成
+}
+
+// Battle Actor 内部消息（2Hz 空间追击 + 1Hz 技能结算）
+message SlgBattleOpAsk {
+  int32 op_type = 1;  // 1开战创建 2增援入团 3撤军 4换目标/拉扯走位 5双频Tick 6停服脱战
+  bytes payload = 2;  // JSON 载荷
+}
+message SlgBattleOpAnswer {
+  bool  ok         = 1;  // 是否成功
+  int32 error_code = 2;  // 错误码
+  bytes payload    = 3;  // 响应载荷
+}
+
+message SlgBattleShutdownAsk {
+}
+message SlgBattleShutdownAnswer {
+  bool ok = 1;  // 是否完成
+}
+
+// ==================== 本服 Rank & Chat Actor 内部消息 ====================
+
+message ServerRankOpAsk {
+  int32 op_type = 1;  // 1更新分值 2删除实体 3查询TopN 4定时刷盘
+  bytes payload = 2;  // JSON 载荷
+}
+message ServerRankOpAnswer {
+  bool  ok      = 1;  // 是否成功
+  bytes payload = 2;  // 响应载荷
+}
+
+message ServerRankShutdownAsk {
+}
+message ServerRankShutdownAnswer {
+  bool ok = 1;  // 是否完成
+}
+
+message ServerChatOpAsk {
+  int32 op_type = 1;  // 1发送消息 2查询历史
+  bytes payload = 2;  // JSON 载荷
+}
+message ServerChatOpAnswer {
+  bool  ok      = 1;  // 是否成功
+  bytes payload = 2;  // 响应载荷
+}
+
+message ServerChatShutdownAsk {
+}
+message ServerChatShutdownAnswer {
+  bool ok = 1;  // 是否完成
+}
+
+// ==================== Alliance 节点 Actor 内部消息 ====================
+
+message AllianceMgrOpAsk {
+  int32 op_type = 1;  // 1列表 2建盟 3反查玩家联盟 4更新成员归属索引 5释放联盟名
+  bytes payload = 2;  // JSON 载荷
+}
+message AllianceMgrOpAnswer {
+  bool  ok         = 1;  // 是否成功
+  int32 error_code = 2;  // 错误码
+  bytes payload    = 3;  // 响应载荷
+}
+
+message AllianceMgrShutdownAsk {
+}
+message AllianceMgrShutdownAnswer {
+  bool ok = 1;  // 是否完成
+}
+
+message AllianceActorOpAsk {
+  int32 op_type = 1;  // 单联盟串行操作类型
+  bytes payload = 2;  // JSON 载荷
+}
+message AllianceActorOpAnswer {
+  bool  ok         = 1;  // 是否成功
+  int32 error_code = 2;  // 错误码
+  bytes payload    = 3;  // 响应载荷
+}
+
+message AllianceActorShutdownAsk {
+}
+message AllianceActorShutdownAnswer {
+  bool ok = 1;  // 是否完成
+}
+
+// ==================== Center 节点 Actor 内部消息 ====================
+
+message CenterKvkOpAsk {
+  int32 op_type = 1;  // 1查询信息 2上报积分 3推进阶段 4定时Tick
+  bytes payload = 2;  // JSON 载荷
+}
+message CenterKvkOpAnswer {
+  bool  ok      = 1;  // 是否成功
+  bytes payload = 2;  // 响应载荷
+}
+
+message CenterKvkShutdownAsk {
+}
+message CenterKvkShutdownAnswer {
+  bool ok = 1;  // 是否完成
+}
+
+message CenterMailOpAsk {
+  int32 op_type = 1;  // 1发邮件 2列表 3已读 4领奖 5删除
+  bytes payload = 2;  // JSON 载荷
+}
+message CenterMailOpAnswer {
+  bool  ok         = 1;  // 是否成功
+  int32 error_code = 2;  // 错误码
+  bytes payload    = 3;  // 响应载荷
+}
+
+message CenterMailShutdownAsk {
+}
+message CenterMailShutdownAnswer {
+  bool ok = 1;  // 是否完成
+}
+
+message CenterCrossChatOpAsk {
+  int32 op_type = 1;  // 1发送 2历史
+  bytes payload = 2;  // JSON 载荷
+}
+message CenterCrossChatOpAnswer {
+  bool  ok         = 1;  // 是否成功
+  int32 error_code = 2;  // 错误码
+  bytes payload    = 3;  // 响应载荷
+}
+
+message CenterCrossChatShutdownAsk {
+}
+message CenterCrossChatShutdownAnswer {
+  bool ok = 1;  // 是否完成
+}
+
+message CenterCrossRankOpAsk {
+  int32 op_type = 1;  // 1更新积分 2查询TopN 3重置赛季
+  bytes payload = 2;  // JSON 载荷
+}
+message CenterCrossRankOpAnswer {
+  bool  ok      = 1;  // 是否成功
+  bytes payload = 2;  // 响应载荷
+}
+
+message CenterCrossRankShutdownAsk {
+}
+message CenterCrossRankShutdownAnswer {
+  bool ok = 1;  // 是否完成
 }

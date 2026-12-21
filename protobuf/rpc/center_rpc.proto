@@ -4,58 +4,185 @@ package simplegoactor.rpc;
 
 option go_package = "simplegoactor/server/common/proto/rpcpb;rpcpb";
 
-import "client/common.proto";
-import "client/error.proto";
-
-// Center 中心服对外提供的 gRPC 服务
+// Center 跨服协调服对外 gRPC 服务（KvK赛程/全局邮件战报/跨服聊天/KvK三榜/逻辑时钟）
 service CenterRpcService {
-  // 加入五子棋全局匹配队列
-  rpc GomokuMatchStart (CenterGomokuMatchStartAsk) returns (CenterGomokuMatchStartAnswer);
-  // 取消五子棋匹配队列（返回 removed 决定 Game 是否退豆）
-  rpc GomokuMatchCancel (CenterGomokuMatchCancelAsk) returns (CenterGomokuMatchCancelAnswer);
-  // 查询玩家当前活跃房间路由（用于断线重连与防重校验）
-  rpc GomokuQueryRoute (CenterGomokuQueryRouteAsk) returns (CenterGomokuQueryRouteAnswer);
-  // 销毁已终局的房间路由映射
-  rpc GomokuRemoveRoute (CenterGomokuRemoveRouteAsk) returns (CenterGomokuRemoveRouteAnswer);
+  // 查询当前 KvK 赛季阶段与阵营积分
+  rpc KvkGetInfo(CenterKvkGetInfoAsk) returns (CenterKvkGetInfoAnswer);
+  // 上报 KvK 个人/联盟/区服积分与击杀
+  rpc KvkReportScore(CenterKvkReportScoreAsk) returns (CenterKvkReportScoreAnswer);
+  // GM 一键推进 KvK 阶段（或指定阶段）
+  rpc KvkAdminAdvancePhase(CenterKvkAdminAdvanceAsk) returns (CenterKvkAdminAdvanceAnswer);
+  // 发送战报/侦查/采集/系统奖励邮件
+  rpc SendMail(CenterSendMailAsk) returns (CenterSendMailAnswer);
+  // 查询玩家邮箱列表
+  rpc ListMail(CenterListMailAsk) returns (CenterListMailAnswer);
+  // 标记邮件已读
+  rpc ReadMail(CenterReadMailAsk) returns (CenterReadMailAnswer);
+  // 校验并幂等标记领取邮件附件（返回待发放道具交由本服 PlayerActor 入包）
+  rpc ClaimMail(CenterClaimMailAsk) returns (CenterClaimMailAnswer);
+  // 删除邮件
+  rpc DeleteMail(CenterDeleteMailAsk) returns (CenterDeleteMailAnswer);
+  // 发送跨服战区聊天或跨服联盟聊天
+  rpc CrossChatSend(CenterCrossChatSendAsk) returns (CenterCrossChatSendAnswer);
+  // 查询跨服聊天历史
+  rpc CrossChatHistory(CenterCrossChatHistoryAsk) returns (CenterCrossChatHistoryAnswer);
+  // 查询 KvK 跨服三榜（个人/联盟/区服跳表）
+  rpc CrossRankQuery(CenterCrossRankQueryAsk) returns (CenterCrossRankQueryAnswer);
+  // GM 快进全集群分布式逻辑时钟并广播至所有在线节点
+  rpc SyncClockAdvance(CenterSyncClockAdvanceAsk) returns (CenterSyncClockAdvanceAnswer);
+  // 获取当前集群全局逻辑时钟偏移（节点启服拉取）
+  rpc GetClockOffset(CenterGetClockOffsetAsk) returns (CenterGetClockOffsetAnswer);
+  // 通知 Center 玩家完成永久迁服（更新上下文日志）
+  rpc NotifyPlayerMigrated(CenterNotifyMigratedAsk) returns (CenterNotifyMigratedAnswer);
 }
 
-// 加入五子棋匹配队列请求
-message CenterGomokuMatchStartAsk {
-  int64                           player_id    = 1;  // 玩家ID
-  int32                           game_node_id = 2;  // 玩家当前所在 Game 节点ID
-  simplegoactor.client.PlayerBrief brief       = 3;  // 玩家简要展示信息
+message CenterKvkGetInfoAsk {
+  int64 player_id = 1;  // 查询玩家ID
 }
-// 加入五子棋匹配队列响应
-message CenterGomokuMatchStartAnswer {
-  simplegoactor.client.ErrorCode code = 1;  // 错误码
+message CenterKvkGetInfoAnswer {
+  int32  season_id         = 1;  // 赛季ID
+  string season_name       = 2;  // 赛季名
+  int32  phase             = 3;  // 当前阶段（0..4）
+  int64  phase_end_time_ms = 4;  // 阶段截止时间戳
+  int32  kvk_server_id     = 5;  // KvK 战场服ID（1001）
+  int64  my_kvk_score      = 6;  // 查询玩家个人积分
+  bytes  sector_scores_raw = 7;  // 序列化 SlgKvkInfoResp 阵营积分部分或整包
 }
 
-// 取消五子棋匹配请求
-message CenterGomokuMatchCancelAsk {
+message CenterKvkReportScoreAsk {
+  int64  player_id     = 1;  // 玩家ID
+  string player_name   = 2;  // 玩家名
+  int64  alliance_id   = 3;  // 联盟ID
+  string alliance_name = 4;  // 联盟名
+  string alliance_tag  = 5;  // 联盟简称
+  int32  home_sector   = 6;  // 归属本服ID（1或2）
+  int64  score_delta   = 7;  // 积分增量
+  int64  kills_delta   = 8;  // 击杀增量
+}
+message CenterKvkReportScoreAnswer {
+  bool  ok          = 1;  // 是否成功
+  int64 total_score = 2;  // 累加后的个人总积分
+}
+
+message CenterKvkAdminAdvanceAsk {
+  int32 target_phase = 1;  // -1=顺序推进至下一阶段，0..4=直接切换至目标阶段
+}
+message CenterKvkAdminAdvanceAnswer {
+  bool   ok                = 1;  // 是否成功
+  int32  phase             = 2;  // 切换后最新阶段
+  int64  phase_end_time_ms = 3;  // 阶段截止时间
+  string message           = 4;  // 反馈说明
+}
+
+message CenterMailAttachment {
+  int32 item_id = 1;  // 道具ID
+  int64 count   = 2;  // 道具数量
+}
+
+message CenterSendMailAsk {
+  int64                         receiver_id       = 1;  // 收件玩家ID
+  int32                         receiver_server   = 2;  // 收件人当前所在游戏服ID（0表示离线不推）
+  int32                         category          = 3;  // MailCategory 枚举值
+  string                        title             = 4;  // 标题
+  string                        content           = 5;  // 正文
+  string                        report_json       = 6;  // 结构化战报/侦查/采集 JSON
+  repeated CenterMailAttachment attachments       = 7;  // 附件列表
+}
+message CenterSendMailAnswer {
+  bool  ok      = 1;  // 是否发送成功
+  int64 mail_id = 2;  // 新邮件ID
+}
+
+message CenterListMailAsk {
   int64 player_id = 1;  // 玩家ID
+  int32 category  = 2;  // 邮件分类（0全部）
 }
-// 取消五子棋匹配响应
-message CenterGomokuMatchCancelAnswer {
-  simplegoactor.client.ErrorCode code    = 1;  // 错误码
-  bool                           removed = 2;  // 是否真正从匹配队列移出（仅 true 才允许退豆）
+message CenterListMailAnswer {
+  int32 error_code  = 1;  // 错误码
+  bytes payload_raw = 2;  // 序列化 clientpb.MailListResp 字节
 }
 
-// 查询玩家活跃房间路由请求
-message CenterGomokuQueryRouteAsk {
+message CenterReadMailAsk {
   int64 player_id = 1;  // 玩家ID
+  int64 mail_id   = 2;  // 邮件ID（0全部已读）
 }
-// 查询玩家活跃房间路由响应
-message CenterGomokuQueryRouteAnswer {
-  bool  in_room      = 1;  // 是否在未结束对局中
-  int64 room_id      = 2;  // 房间ID
-  int32 room_node_id = 3;  // 房间所在 Room 节点ID
+message CenterReadMailAnswer {
+  int32 error_code = 1;  // 错误码
 }
 
-// 销毁房间路由请求
-message CenterGomokuRemoveRouteAsk {
-  int64 room_id = 1;  // 已结束的房间ID
+message CenterClaimMailAsk {
+  int64 player_id = 1;  // 玩家ID
+  int64 mail_id   = 2;  // 邮件ID（0一键全领）
 }
-// 销毁房间路由响应
-message CenterGomokuRemoveRouteAnswer {
-  bool removed = 1;  // 是否移除成功
+message CenterClaimMailAnswer {
+  int32                         error_code    = 1;  // 错误码
+  repeated CenterMailAttachment claimed_items = 2;  // 本次已核销的待发放道具
+}
+
+message CenterDeleteMailAsk {
+  int64 player_id = 1;  // 玩家ID
+  int64 mail_id   = 2;  // 邮件ID（0批量清理）
+}
+message CenterDeleteMailAnswer {
+  int32 error_code = 1;  // 错误码
+}
+
+message CenterCrossChatSendAsk {
+  int32          channel          = 1;  // 2=联盟跨服 3=跨服战区
+  int64          alliance_id      = 2;  // 联盟频道时的联盟ID
+  int64          sender_id        = 3;  // 发送者ID
+  string         sender_name      = 4;  // 发送者昵称
+  int32          sender_sector    = 5;  // 发送者归属区服ID
+  string         alliance_tag     = 6;  // 联盟简称
+  string         content          = 7;  // 消息内容
+  repeated int64 target_member_ids = 8; // 联盟频道定向推送成员列表
+}
+message CenterCrossChatSendAnswer {
+  int32 error_code  = 1;  // 错误码
+  bytes payload_raw = 2;  // 序列化 clientpb.ChatMessage 字节
+}
+
+message CenterCrossChatHistoryAsk {
+  int32 channel     = 1;  // 频道（2联盟 / 3跨服）
+  int64 alliance_id = 2;  // 联盟ID
+}
+message CenterCrossChatHistoryAnswer {
+  int32 error_code  = 1;  // 错误码
+  bytes payload_raw = 2;  // 序列化 clientpb.ChatHistoryResp 字节
+}
+
+message CenterCrossRankQueryAsk {
+  int32 rank_type   = 1;  // RankType（4/5/6）
+  int32 top_n       = 2;  // Top N
+  int64 entity_id   = 3;  // 自身查询实体ID（playerId / allianceId / sectorId）
+}
+message CenterCrossRankQueryAnswer {
+  int32 error_code  = 1;  // 错误码
+  bytes payload_raw = 2;  // 序列化 clientpb.RankListResp 字节
+}
+
+message CenterSyncClockAdvanceAsk {
+  int64 delta_ms    = 1;  // 快进毫秒数（正数向前快进）
+  bool  reset_zero  = 2;  // true=重置时钟偏移为0
+}
+message CenterSyncClockAdvanceAnswer {
+  bool  ok             = 1;  // 是否成功
+  int64 offset_ms      = 2;  // 最新偏移量（毫秒）
+  int64 server_time_ms = 3;  // 最新逻辑时间戳（毫秒）
+}
+
+message CenterGetClockOffsetAsk {
+}
+message CenterGetClockOffsetAnswer {
+  int64 offset_ms      = 1;  // 当前偏移量（毫秒）
+  int64 server_time_ms = 2;  // 当前逻辑时间戳（毫秒）
+}
+
+message CenterNotifyMigratedAsk {
+  int64 player_id   = 1;  // 玩家ID
+  int32 from_sector = 2;  // 原服ID
+  int32 to_sector   = 3;  // 新服ID
+}
+message CenterNotifyMigratedAnswer {
+  bool ok = 1;  // 是否成功
 }

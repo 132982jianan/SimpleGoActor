@@ -1,0 +1,207 @@
+syntax = "proto3";
+
+package simplegoactor.client;
+
+option go_package = "simplegoactor/server/common/proto/clientpb;clientpb";
+
+import "client/error.proto";
+import "client/slg_map.proto";
+
+// 查询本服联盟列表请求
+message AllianceListReq {
+  string keyword = 1;  // 可选搜索关键字（名称或简称）
+}
+// 查询本服联盟列表响应
+message AllianceListResp {
+  ErrorCode              code      = 1;  // 错误码
+  repeated AllianceBrief alliances = 2;  // 本服联盟列表
+}
+
+// 查询我的联盟详情请求
+message AllianceInfoReq {
+}
+// 查询我的联盟详情响应
+message AllianceInfoResp {
+  ErrorCode      code     = 1;  // 错误码
+  AllianceDetail alliance = 2;  // 联盟完整详情（未入盟为空）
+}
+
+// 创建联盟请求
+message AllianceCreateReq {
+  string name   = 1;  // 联盟名称
+  string tag    = 2;  // 联盟简称（2~4字符）
+  string notice = 3;  // 联盟公告
+}
+// 创建联盟响应
+message AllianceCreateResp {
+  ErrorCode      code     = 1;  // 错误码
+  AllianceDetail alliance = 2;  // 新建联盟详情
+}
+
+// 申请加入联盟请求
+message AllianceApplyReq {
+  int64  alliance_id = 1;  // 目标联盟ID
+  string message     = 2;  // 申请附言
+}
+// 申请加入联盟响应
+message AllianceApplyResp {
+  ErrorCode code          = 1;  // 错误码
+  bool      joined_direct = 2;  // 是否已直接入盟
+}
+
+// 审批入盟申请请求（R4/R5权限）
+message AllianceApproveReq {
+  int64 applicant_player_id = 1;  // 申请人玩家ID
+  bool  approve             = 2;  // true=同意 false=拒绝
+}
+// 审批入盟申请响应
+message AllianceApproveResp {
+  ErrorCode      code     = 1;  // 错误码
+  AllianceDetail alliance = 2;  // 最新联盟详情
+}
+
+// 退出联盟或踢出成员请求
+message AllianceLeaveOrKickReq {
+  int64 target_player_id = 1;  // 0或自己ID=主动退盟，其他成员ID=踢出（需R4/R5）
+}
+// 退出联盟或踢出成员响应
+message AllianceLeaveOrKickResp {
+  ErrorCode code = 1;  // 错误码
+}
+
+// 设置成员职级(R1~R5)或官职请求
+message AllianceSetRankReq {
+  int64 target_player_id = 1;  // 目标成员玩家ID
+  int32 rank             = 2;  // 新职级（1~5，5=转让盟主）
+  int32 official_type    = 3;  // 独立官职类型（0=无 1=战神 2=外交官 3=建设官）
+}
+// 设置成员职级或官职响应
+message AllianceSetRankResp {
+  ErrorCode      code     = 1;  // 错误码
+  AllianceDetail alliance = 2;  // 最新联盟详情
+}
+
+// 查询盟友待帮助队列列表请求
+message AllianceHelpListReq {
+}
+// 查询盟友待帮助队列列表响应
+message AllianceHelpListResp {
+  ErrorCode                 code  = 1;  // 错误码
+  repeated AllianceHelpItem items = 2;  // 盟友待帮助队列列表
+}
+
+// 发起己方队列联盟求助请求
+message AllianceHelpRequestReq {
+  string queue_id = 1;  // 己方进行中的队列ID
+}
+// 发起己方队列联盟求助响应
+message AllianceHelpRequestResp {
+  ErrorCode code = 1;  // 错误码
+}
+
+// 一键帮助全部盟友请求
+message AllianceHelpClickReq {
+}
+// 一键帮助全部盟友响应
+message AllianceHelpClickResp {
+  ErrorCode code         = 1;  // 错误码
+  int32     helped_count = 2;  // 本次成功帮助盟友的次数
+}
+
+// 联盟科技捐献请求
+message AllianceTechDonateReq {
+  int32 tech_id  = 1;  // 联盟科技ID（301~303）
+  int32 res_type = 2;  // 捐献资源道具ID（1001~1004）
+}
+// 联盟科技捐献响应
+message AllianceTechDonateResp {
+  ErrorCode         code        = 1;  // 错误码
+  map<int32, int32> tech_levels = 2;  // 最新联盟科技等级
+  map<int32, int64> tech_exp    = 3;  // 最新联盟科技经验
+}
+
+// 放置联盟领地旗帜或要塞请求
+message AllianceFlagBuildReq {
+  SlgMapObjType obj_type = 1;  // 联盟领地旗帜或联盟要塞
+  int32         x        = 2;  // 放置 X 坐标
+  int32         y        = 3;  // 放置 Y 坐标
+}
+// 放置联盟领地旗帜或要塞响应
+message AllianceFlagBuildResp {
+  ErrorCode code   = 1;  // 错误码
+  int64     obj_id = 2;  // 新创建的旗帜/要塞实体ID
+}
+
+// 联盟状态变更主动通知推送
+message AllianceUpdatePush {
+  int32          event_type = 1;  // 1=入盟通过 2=被踢出 3=职级变更 4=收到帮助减时 5=科技升级 6=新入盟申请
+  string         notice     = 2;  // 提示说明
+  AllianceDetail alliance   = 3;  // 最新联盟详情（被踢出时为空）
+}
+
+//////////下面是一些结构//////////
+
+// 联盟列表简要信息
+message AllianceBrief {
+  int64  alliance_id  = 1;  // 联盟ID
+  int32  sector_id    = 2;  // 所属区服ID
+  string name         = 3;  // 联盟名称
+  string tag          = 4;  // 联盟简称
+  string notice       = 5;  // 联盟公告
+  int64  leader_id    = 6;  // 盟主玩家ID
+  string leader_name  = 7;  // 盟主昵称
+  int32  member_count = 8;  // 当前成员数
+  int32  max_members  = 9;  // 成员人数上限
+  int64  power        = 10; // 联盟总战力
+}
+
+// 联盟成员条目
+message AllianceMemberInfo {
+  int64  player_id         = 1;  // 成员玩家ID
+  string nickname          = 2;  // 成员昵称
+  int32  rank              = 3;  // 成员职级（1~5）
+  int32  official_type     = 4;  // 官职类型
+  int64  power             = 5;  // 成员战力
+  int64  donate_points     = 6;  // 累计捐献积分
+  int32  current_server_id = 7;  // 当前所在服ID（本服或1001 KvK）
+  bool   online            = 8;  // 是否在线
+}
+
+// 入盟申请条目
+message AllianceApplyInfo {
+  int64  player_id  = 1;  // 申请人玩家ID
+  string nickname   = 2;  // 申请人昵称
+  int64  power      = 3;  // 申请人战力
+  string message    = 4;  // 申请附言
+  int64  applied_at = 5;  // 申请时间戳
+}
+
+// 联盟待帮助队列条目
+message AllianceHelpItem {
+  string help_id        = 1;  // 求助条目ID
+  int64  player_id      = 2;  // 求助盟友玩家ID
+  string nickname       = 3;  // 求助盟友昵称
+  string queue_id       = 4;  // 队列ID
+  int32  queue_type     = 5;  // 队列类型（1建筑 2科技 4治疗）
+  int32  help_count     = 6;  // 已获帮助次数
+  int32  max_help_count = 7;  // 上限次数
+}
+
+// 联盟日志条目
+message AllianceLogItem {
+  int64  created_at = 1;  // 日志时间戳
+  string content    = 2;  // 日志内容
+}
+
+// 联盟完整详情
+message AllianceDetail {
+  AllianceBrief               brief           = 1;  // 基础摘要
+  int32                       level           = 2;  // 联盟等级
+  int32                       territory_count = 3;  // 已建旗帜与要塞数量
+  int32                       territory_limit = 4;  // 领地旗帜上限
+  map<int32, int32>           tech_levels     = 5;  // 联盟科技等级
+  map<int32, int64>           tech_exp        = 6;  // 联盟科技经验
+  repeated AllianceMemberInfo members         = 7;  // 全部成员列表
+  repeated AllianceApplyInfo  applies         = 8;  // 待审批入盟申请列表
+  repeated AllianceLogItem    logs            = 9;  // 最近联盟日志
+}

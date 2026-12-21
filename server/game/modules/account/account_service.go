@@ -1,7 +1,6 @@
 package account
 
 import (
-	"errors"
 	"strings"
 
 	"simplegoactor/server/common/actor"
@@ -10,207 +9,137 @@ import (
 	"simplegoactor/server/common/proto/rpcpb"
 	accountactor "simplegoactor/server/game/modules/account/actor"
 	"simplegoactor/server/game/modules/account/manager"
+	"simplegoactor/server/game/modules/player"
 	"simplegoactor/server/game/modules/session"
 	sessionactor "simplegoactor/server/game/modules/session/actor"
 )
 
-// AccountService 账号领域对外唯一服务入口（同时实现 session/manager.SessionEventListener）
+/*
+账号认证与跨服互踢领域对外唯一服务入口 同时实现 sessionmgr.SessionEventListener 接口，由 common/di 自动注入 SessionManager！
+*/
 type AccountService struct {
-	sessionService *session.SessionService `inject:""`
-	accountManager *manager.AccountManager `inject:""`
+	actorManager   *actor.ActorManager     `inject:""` //用于按 ActorID 调度、投递或注册各类业务 Actor 消息
+	accountManager *manager.AccountManager `inject:""` //执行账号凭证校验、跨服 Token 核验与踢号逻辑
+	playerService  *player.PlayerService   `inject:""` //调度 PlayerActor 回发客户端消息、更新数据与持久化主档
+	sessionService *session.SessionService `inject:""` //向在线客户端 Session 下发加密协议帧或执行强制断线
 }
 
-// Name 返回服务名称
-func (accountService *AccountService) Name() string {
-	return "AccountService"
-}
+/*
+功能: Name 返回当前生命周期服务名称用于日志与停服追踪
+*/
+func (accountService *AccountService) Name() string { return "AccountService" }
 
-// Order 返回账号服务启动优先级（在 Player 之后启动、在 Session 之后停服释放占位）
-func (accountService *AccountService) Order() int {
-	return di.OrderAccount
-}
+/*
+功能: Order 返回当前服务在 Lifecycle 中的启动优先级顺序
+*/
+func (accountService *AccountService) Order() int { return di.OrderAccount }
 
-// Init 无阻塞初始化
-func (accountService *AccountService) Init() error {
-	return nil
-}
+/*
+功能: Init 初始化当前服务的运行期内部数据结构与前置状态
+*/
+func (accountService *AccountService) Init() error { return nil }
 
-// Start 账号服务就绪
-func (accountService *AccountService) Start() error {
-	return nil
-}
+/*
+功能: Start 启动当前服务的后台协程、监听端口或定时任务
+*/
+func (accountService *AccountService) Start() error { return nil }
 
-// Stop 优雅关闭全部在线账号（先保存玩家数据再释放 MongoDB 占位）
+/*
+功能: Stop 优雅停止当前服务并释放网络连接、定时任务与 Actor 资源
+*/
 func (accountService *AccountService) Stop() error {
-	return actor.FinalizeProto[accountactor.AccountActorID](
-		&rpcpb.AccountShutdownAsk{},
-	)
+	return actor.FinalizeProtoWith[accountactor.AccountActorID](accountService.actorManager, &rpcpb.AccountShutdownAsk{})
 }
 
-// 功能：在 SessionActor 邮箱内同步调用 AccountActor 完成账号登录占位（零野生协程，严格遵循 Call/Post 模型）
-func (accountService *AccountService) HandleAccountLoginRequest(
-	sessionActor *sessionactor.SessionActor,
-	accountLoginReq *clientpb.AccountLoginReq,
-) {
-	sessionID := sessionActor.State.SessionID
-	accountName := strings.TrimSpace(accountLoginReq.GetAccount())
-	if accountName == "" || len(accountName) > 64 {
-		accountService.sendLoginFail(sessionID, clientpb.ErrorCode_LOGIN_INVALID_ACCOUNT, "账号名称不能为空且不超过 64 字符")
-		return
-	}
-	if sessionActor.State.Account != "" {
-		accountService.sendLoginFail(sessionID, clientpb.ErrorCode_LOGIN_ALREADY_LOGIN, "当前连接已登录账号")
-		return
-	}
+// ==================== 实现 sessionmgr.SessionEventListener ====================
 
-	accountLoginAnswer, err := actor.CallProto[*rpcpb.AccountLoginAnswer](
-		accountactor.AccountActorID{Account: accountName},
-		&rpcpb.AccountLoginAsk{
-			Account:   accountName,
+/*
+功能: NotifySessionClosed 通知账号与玩家领域指定 WebSocket 会话已断开连接
+*/
+func (accountService *AccountService) NotifySessionClosed(sessionID int64, account string, playerID int64) {
+	if account != "" {
+		_ = accountService.actorManager.PostProto(accountactor.AccountActorID{Account: account}, &rpcpb.AccountSessionClosedAsk{
 			SessionId: sessionID,
-		},
-	)
-	if err != nil {
-		accountService.sendLoginFail(sessionID, clientpb.ErrorCode_ERROR_CODE_SERVICE_UNAVAILABLE, "账号服务繁忙，请稍后重试")
+		})
 		return
 	}
-	if accountLoginAnswer.GetCode() != clientpb.ErrorCode_ERROR_CODE_OK {
-		failMessage := "账号登录失败，请稍后重试"
-		if accountLoginAnswer.GetCode() == clientpb.ErrorCode_LOGIN_ALREADY_LOGIN {
-			failMessage = "账号已在其他设备登录，已触发踢出，请重新登录"
-		}
-		accountService.sendLoginFail(sessionID, accountLoginAnswer.GetCode(), failMessage)
+	if playerID > 0 {
+		accountService.playerService.RequestPlayerOffline(playerID, sessionID, "session_closed")
+	}
+}
+
+/*
+功能: NotifyPlayerClientMsg 将已认证会话收到的业务上行消息转发至对应 PlayerActor 邮箱
+*/
+func (accountService *AccountService) NotifyPlayerClientMsg(playerID int64, sessionID int64, msgID int32, seq int32, body []byte) {
+	accountService.playerService.PostPlayerClientMsg(playerID, sessionID, msgID, seq, body)
+}
+
+// ==================== 客户端登录与跨服互踢 ====================
+
+/*
+功能: HandlePlayerLoginRequest 处理客户端直连登录请求（常规/创角/切服一次性 transferToken 登录）
+*/
+func (accountService *AccountService) HandlePlayerLoginRequest(sessionActor *sessionactor.SessionActor, req *clientpb.PlayerLoginReq) {
+	accountName := strings.TrimSpace(req.GetAccount())
+	if accountName == "" && strings.TrimSpace(req.GetTransferToken()) == "" {
+		accountService.sessionService.NotifySendProto(sessionActor.State.SessionID, clientpb.MsgId_PLAYER_LOGIN_RESP, &clientpb.PlayerLoginResp{
+			Code: clientpb.ErrorCode_LOGIN_INVALID_ACCOUNT,
+		})
 		return
 	}
-
-	// 在当前 SessionActor 邮箱内直接绑定账号，确保后续上行消息无竞态窗口
-	sessionActor.State.Account = accountName
-	accountService.sessionService.NotifySendProto(
-		sessionID,
-		clientpb.MsgId_ACCOUNT_LOGIN_RESP,
-		&clientpb.AccountLoginResp{
-			Code:    clientpb.ErrorCode_ERROR_CODE_OK,
-			Account: accountName,
-		},
-	)
-}
-
-func (accountService *AccountService) sendLoginFail(sessionID int64, code clientpb.ErrorCode, message string) {
-	accountService.sessionService.NotifySendProto(
-		sessionID,
-		clientpb.MsgId_ACCOUNT_FAIL_PUSH,
-		&clientpb.AccountFailPush{
-			Code:    code,
-			Message: message,
-		},
-	)
-	accountService.sessionService.NotifySendProto(
-		sessionID,
-		clientpb.MsgId_ACCOUNT_LOGIN_RESP,
-		&clientpb.AccountLoginResp{Code: code},
-	)
-}
-
-// 功能：将客户端上行消息异步投递至对应 AccountActor 邮箱
-func (accountService *AccountService) NotifyAccountClientMsg(
-	accountName string,
-	sessionID int64,
-	msgID int32,
-	seq int32,
-	body []byte,
-) {
-	if accountName == "" {
-		return
+	actorKey := accountName
+	if actorKey == "" {
+		actorKey = "tok:" + req.GetTransferToken()
 	}
-	_ = actor.PostProto(
-		accountactor.AccountActorID{Account: accountName},
-		&rpcpb.AccountClientMsgAsk{
-			SessionId: sessionID,
-			MsgId:     msgID,
-			Seq:       seq,
-			Body:      body,
-		},
-	)
+	_ = accountService.actorManager.PostProto(accountactor.AccountActorID{Account: actorKey}, &rpcpb.AccountLoginInternalAsk{
+		SessionId:     sessionActor.State.SessionID,
+		Account:       accountName,
+		HomeSectorId:  req.GetHomeSectorId(),
+		TransferToken: req.GetTransferToken(),
+		Nickname:      req.GetNickname(),
+	})
 }
 
-// 功能：在 AccountActor 邮箱内路由分发客户端上行请求（本层匹配则执行，否则转发至 PlayerActor）
-func (accountService *AccountService) HandleAccountClientMsg(
-	accountActor *accountactor.AccountActor,
-	accountClientMsgAsk *rpcpb.AccountClientMsgAsk,
-) (*rpcpb.AccountClientMsgAnswer, error) {
-	return accountService.accountManager.HandleAccountClientMsg(accountActor, accountClientMsgAsk)
-}
-
-// 功能：在 AccountActor 邮箱内处理区服列表查询
-func (accountService *AccountService) HandleSectorList(accountActor *accountactor.AccountActor) {
-	accountService.accountManager.HandleSectorList(accountActor)
-}
-
-// 功能：在 AccountActor 邮箱内处理 1 服角色登录
-func (accountService *AccountService) HandlePlayerLogin(
-	accountActor *accountactor.AccountActor,
-	playerLoginReq *clientpb.PlayerLoginReq,
-) {
-	accountService.accountManager.HandlePlayerLogin(accountActor, playerLoginReq)
-}
-
-// 功能：通知 AccountActor 对应会话已断开
-func (accountService *AccountService) NotifySessionClosed(sessionID int64, accountName string) {
-	if accountName == "" {
-		return
+/*
+功能: RequestKickAccount 跨服互踢入口（GameRpc.KickAccount 调用）
+*/
+func (accountService *AccountService) RequestKickAccount(account string, reason string) bool {
+	if strings.TrimSpace(account) == "" {
+		return true
 	}
-	_ = actor.PostProto(
-		accountactor.AccountActorID{Account: accountName},
-		&rpcpb.AccountSessionClosedAsk{SessionId: sessionID},
-	)
+	ans, err := actor.CallProtoWith[*rpcpb.AccountKickInternalAnswer](accountService.actorManager, accountactor.AccountActorID{Account: account}, &rpcpb.AccountKickInternalAsk{
+		Reason: reason,
+	})
+	return err == nil && ans != nil && ans.GetOk()
 }
 
-// 功能：同步执行同服或跨服账号互踢
-func (accountService *AccountService) RequestKickAccount(
-	gameKickAccountAsk *rpcpb.GameKickAccountAsk,
-) (*rpcpb.GameKickAccountAnswer, error) {
-	kickAnswer, err := actor.CallProto[*rpcpb.AccountKickAnswer](
-		accountactor.AccountActorID{Account: gameKickAccountAsk.GetAccount()},
-		&rpcpb.AccountKickAsk{
-			Reason:  gameKickAccountAsk.GetReason(),
-			Message: gameKickAccountAsk.GetMessage(),
-		},
-	)
-	if errors.Is(err, actor.ErrActorNotFound) {
-		return &rpcpb.GameKickAccountAnswer{Kicked: false}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &rpcpb.GameKickAccountAnswer{Kicked: kickAnswer.GetKicked()}, nil
+// ==================== ActorHandler 路由回调 ====================
+
+/*
+功能: HandleAccountLogin 在 AccountActor 邮箱内串行校验登录凭证、跨服 Token 并加载玩家入服
+*/
+func (accountService *AccountService) HandleAccountLogin(a *accountactor.AccountActor, ask *rpcpb.AccountLoginInternalAsk) (*rpcpb.AccountLoginInternalAnswer, error) {
+	return accountService.accountManager.HandleAccountLogin(a, ask)
 }
 
-// 功能：Actor 邮箱内同步处理账号登录占位（支持同服重入自动互踢）
-func (accountService *AccountService) HandleAccountLogin(
-	accountActor *accountactor.AccountActor,
-	accountLoginAsk *rpcpb.AccountLoginAsk,
-	spawning bool,
-) (*rpcpb.AccountLoginAnswer, error) {
-	return accountService.accountManager.HandleAccountLogin(accountActor, accountLoginAsk, spawning)
+/*
+功能: HandleAccountKick 处理账号顶号或跨服踢下线指令并通知当前玩家下线
+*/
+func (accountService *AccountService) HandleAccountKick(a *accountactor.AccountActor, ask *rpcpb.AccountKickInternalAsk) (*rpcpb.AccountKickInternalAnswer, error) {
+	return accountService.accountManager.HandleAccountKick(a, ask)
 }
 
-// 功能：Actor 邮箱内同步处理账号互踢
-func (accountService *AccountService) HandleAccountKick(
-	accountActor *accountactor.AccountActor,
-	accountKickAsk *rpcpb.AccountKickAsk,
-) (*rpcpb.AccountKickAnswer, error) {
-	return accountService.accountManager.HandleAccountKick(accountActor, accountKickAsk)
+/*
+功能: HandleSessionClosed 处理 WebSocket 连接断开通知并触发账号与玩家离线流程
+*/
+func (accountService *AccountService) HandleSessionClosed(a *accountactor.AccountActor, ask *rpcpb.AccountSessionClosedAsk) (*rpcpb.AccountSessionClosedAnswer, error) {
+	return accountService.accountManager.HandleSessionClosed(a, ask)
 }
 
-// 功能：Actor 邮箱内同步处理会话断开
-func (accountService *AccountService) HandleAccountSessionClosed(
-	accountActor *accountactor.AccountActor,
-	accountSessionClosedAsk *rpcpb.AccountSessionClosedAsk,
-) (*rpcpb.AccountSessionClosedAnswer, error) {
-	return accountService.accountManager.HandleAccountSessionClosed(accountActor, accountSessionClosedAsk)
-}
-
-// 功能：Actor 邮箱内同步处理停服关闭
-func (accountService *AccountService) HandleAccountShutdown(accountActor *accountactor.AccountActor) (*rpcpb.AccountShutdownAnswer, error) {
-	return accountService.accountManager.HandleAccountShutdown(accountActor)
+/*
+功能: HandleAccountShutdown 优雅停服时释放账号在线声明并关闭 AccountActor
+*/
+func (accountService *AccountService) HandleAccountShutdown(a *accountactor.AccountActor) (*rpcpb.AccountShutdownAnswer, error) {
+	return accountService.accountManager.HandleAccountShutdown(a)
 }

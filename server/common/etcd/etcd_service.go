@@ -16,35 +16,46 @@ import (
 	"simplegoactor/server/common/di"
 )
 
-// EtcdService 封装 etcd v3 节点级临时租约注册（Lease + KeepAlive）与 Prefix Watch 服务发现
+/*
+封装 etcd v3 节点级临时租约注册（Lease + KeepAlive）与 Prefix Watch 服务发现
+*/
 type EtcdService struct {
-	appConfig *config.AppConfig `inject:""`
+	appConfig *config.AppConfig `inject:""` //读取当前节点配置、业务服号、监听端口与运行模式
 
-	etcdConfig config.EtcdConfig
-	selfInfo   NodeInfo
-	etcdClient *clientv3.Client
+	etcdConfig config.EtcdConfig //etcd 连接配置副本
+	selfInfo   NodeInfo          //当前进程注册至 etcd 的自身节点元数据
+	etcdClient *clientv3.Client  //官方 etcd v3 客户端连接实例
 
-	mu           sync.Mutex
-	leaseID      clientv3.LeaseID
-	cancelKeep   context.CancelFunc
-	watchCancels []context.CancelFunc
+	mu           sync.Mutex           //保护内部并发结构读写的互斥锁或读写锁
+	leaseID      clientv3.LeaseID     //当前节点在 etcd 上持有的租约 ID
+	cancelKeep   context.CancelFunc   //取消 etcd 租约自动续约协程的回调句柄
+	watchCancels []context.CancelFunc //各节点类型 etcd Watch 协程的取消函数映射
 }
 
-// Name 返回服务名称
+/*
+功能: Name 返回服务名称
+*/
 func (etcdService *EtcdService) Name() string {
 	return "EtcdService"
 }
 
-// Order 返回服务发现启动优先级
+/*
+功能: Order 返回服务发现启动优先级
+*/
 func (etcdService *EtcdService) Order() int {
 	return di.OrderEtcd
 }
 
-// SelfInfo 返回本节点的注册信息
+/*
+功能: SelfInfo 返回本节点的注册信息
+*/
 func (etcdService *EtcdService) SelfInfo() NodeInfo {
 	return etcdService.selfInfo
 }
 
+/*
+功能: keyPrefix 返回当前 etcd 注册前缀路径
+*/
 func (etcdService *EtcdService) keyPrefix() string {
 	prefix := strings.TrimRight(strings.TrimSpace(etcdService.etcdConfig.KeyPrefix), "/")
 	if prefix == "" {
@@ -53,15 +64,23 @@ func (etcdService *EtcdService) keyPrefix() string {
 	return prefix
 }
 
+/*
+功能: kindPrefix 返回指定节点类型在 etcd 中的服务发现目录前缀
+*/
 func (etcdService *EtcdService) kindPrefix(nodeKind NodeKind) string {
 	return fmt.Sprintf("%s/nodes/%s/", etcdService.keyPrefix(), nodeKind)
 }
 
+/*
+功能: selfKey 生成当前节点在 etcd 中的完整服务注册路径键
+*/
 func (etcdService *EtcdService) selfKey() string {
-	return fmt.Sprintf("%s%d", etcdService.kindPrefix(etcdService.selfInfo.Kind), etcdService.selfInfo.NodeID)
+	return fmt.Sprintf("%s%d", etcdService.kindPrefix(etcdService.selfInfo.Kind), etcdService.selfInfo.RoutingID())
 }
 
-// Init 初始化本节点注册元数据并连接 etcd v3 客户端
+/*
+功能: Init 初始化本节点注册元数据并连接 etcd v3 客户端
+*/
 func (etcdService *EtcdService) Init() error {
 	appConfig := etcdService.appConfig
 	nodeKind, err := ParseNodeKind(appConfig.Node.Kind)
@@ -69,9 +88,12 @@ func (etcdService *EtcdService) Init() error {
 		return err
 	}
 	etcdService.etcdConfig = appConfig.Etcd
+	serverID := appConfig.Node.EffectiveServerID()
 	etcdService.selfInfo = NodeInfo{
 		Kind:           nodeKind,
 		NodeID:         appConfig.Node.ID,
+		ServerID:       serverID,
+		ServerMode:     appConfig.Node.ServerMode,
 		PrivateIP:      appConfig.Node.PrivateIP,
 		PrivateRPCPort: appConfig.Node.ListenRPCPort(),
 		PublicIP:       appConfig.Node.PublicIP,
@@ -79,7 +101,7 @@ func (etcdService *EtcdService) Init() error {
 		PublicHTTPPort: appConfig.Node.PublicHTTPPort(),
 		PortOffset:     appConfig.Node.PortOffset,
 		StartInstant:   time.Now().UnixMilli(),
-		ProcessName:    fmt.Sprintf("%s-%d", nodeKind, appConfig.Node.ID),
+		ProcessName:    fmt.Sprintf("%s-%d", nodeKind, serverID),
 	}
 
 	dialTimeout := etcdService.etcdConfig.DialTimeoutSec
@@ -114,11 +136,16 @@ func (etcdService *EtcdService) Init() error {
 	return fmt.Errorf("connect etcd failed after retries: %w", lastErr)
 }
 
-// Start 通过 Lease + KeepAlive 向 etcd 注册本节点，并启动断线自动续租协程
+/*
+功能: Start 通过 Lease + KeepAlive 向 etcd 注册本节点，并启动断线自动续租协程
+*/
 func (etcdService *EtcdService) Start() error {
 	return etcdService.registerWithLease()
 }
 
+/*
+功能: registerWithLease 向 etcd 申请 TTL 租约并写入当前节点健康注册元数据
+*/
 func (etcdService *EtcdService) registerWithLease() error {
 	leaseTTL := etcdService.etcdConfig.LeaseTTLSec
 	if leaseTTL <= 0 {
@@ -171,6 +198,9 @@ func (etcdService *EtcdService) registerWithLease() error {
 	return nil
 }
 
+/*
+功能: maintainLeaseLoop 后台续约 etcd 节点健康租约，租约失效时自动重新注册
+*/
 func (etcdService *EtcdService) maintainLeaseLoop(keepCtx context.Context, keepAliveCh <-chan *clientv3.LeaseKeepAliveResponse) {
 	for {
 		select {
@@ -199,7 +229,9 @@ func (etcdService *EtcdService) maintainLeaseLoop(keepCtx context.Context, keepA
 	}
 }
 
-// Stop 撤销租约立即下线本节点，停止全部 Watch 并关闭 etcd 客户端
+/*
+功能: Stop 撤销租约立即下线本节点，停止全部 Watch 并关闭 etcd 客户端
+*/
 func (etcdService *EtcdService) Stop() error {
 	etcdService.mu.Lock()
 	cancelKeep := etcdService.cancelKeep
@@ -229,7 +261,9 @@ func (etcdService *EtcdService) Stop() error {
 	return etcdService.etcdClient.Close()
 }
 
-// SelectHealthyNodes 查询指定 NodeKind 当前在 etcd 中存活的全部节点（按 NodeID 升序）
+/*
+功能: SelectHealthyNodes 查询指定 NodeKind 当前在 etcd 中存活的全部节点（按 NodeID 升序）
+*/
 func (etcdService *EtcdService) SelectHealthyNodes(nodeKind NodeKind) ([]NodeInfo, error) {
 	if etcdService.etcdClient == nil {
 		return nil, fmt.Errorf("etcd client is not initialized")
@@ -254,12 +288,14 @@ func (etcdService *EtcdService) SelectHealthyNodes(nodeKind NodeKind) ([]NodeInf
 		}
 	}
 	sort.Slice(nodes, func(leftIndex, rightIndex int) bool {
-		return nodes[leftIndex].NodeID < nodes[rightIndex].NodeID
+		return nodes[leftIndex].RoutingID() < nodes[rightIndex].RoutingID()
 	})
 	return nodes, nil
 }
 
-// WatchKind 监听指定 NodeKind 前缀下的节点上下线事件，并在每次变更时回调最新全量节点列表
+/*
+功能: WatchKind 监听指定 NodeKind 前缀下的节点上下线事件，并在每次变更时回调最新全量节点列表
+*/
 func (etcdService *EtcdService) WatchKind(nodeKind NodeKind, onChange func([]NodeInfo)) error {
 	if etcdService.etcdClient == nil {
 		return fmt.Errorf("etcd client is not initialized")

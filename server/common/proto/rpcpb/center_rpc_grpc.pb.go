@@ -19,26 +19,56 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	CenterRpcService_GomokuMatchStart_FullMethodName  = "/simplegoactor.rpc.CenterRpcService/GomokuMatchStart"
-	CenterRpcService_GomokuMatchCancel_FullMethodName = "/simplegoactor.rpc.CenterRpcService/GomokuMatchCancel"
-	CenterRpcService_GomokuQueryRoute_FullMethodName  = "/simplegoactor.rpc.CenterRpcService/GomokuQueryRoute"
-	CenterRpcService_GomokuRemoveRoute_FullMethodName = "/simplegoactor.rpc.CenterRpcService/GomokuRemoveRoute"
+	CenterRpcService_KvkGetInfo_FullMethodName           = "/simplegoactor.rpc.CenterRpcService/KvkGetInfo"
+	CenterRpcService_KvkReportScore_FullMethodName       = "/simplegoactor.rpc.CenterRpcService/KvkReportScore"
+	CenterRpcService_KvkAdminAdvancePhase_FullMethodName = "/simplegoactor.rpc.CenterRpcService/KvkAdminAdvancePhase"
+	CenterRpcService_SendMail_FullMethodName             = "/simplegoactor.rpc.CenterRpcService/SendMail"
+	CenterRpcService_ListMail_FullMethodName             = "/simplegoactor.rpc.CenterRpcService/ListMail"
+	CenterRpcService_ReadMail_FullMethodName             = "/simplegoactor.rpc.CenterRpcService/ReadMail"
+	CenterRpcService_ClaimMail_FullMethodName            = "/simplegoactor.rpc.CenterRpcService/ClaimMail"
+	CenterRpcService_DeleteMail_FullMethodName           = "/simplegoactor.rpc.CenterRpcService/DeleteMail"
+	CenterRpcService_CrossChatSend_FullMethodName        = "/simplegoactor.rpc.CenterRpcService/CrossChatSend"
+	CenterRpcService_CrossChatHistory_FullMethodName     = "/simplegoactor.rpc.CenterRpcService/CrossChatHistory"
+	CenterRpcService_CrossRankQuery_FullMethodName       = "/simplegoactor.rpc.CenterRpcService/CrossRankQuery"
+	CenterRpcService_SyncClockAdvance_FullMethodName     = "/simplegoactor.rpc.CenterRpcService/SyncClockAdvance"
+	CenterRpcService_GetClockOffset_FullMethodName       = "/simplegoactor.rpc.CenterRpcService/GetClockOffset"
+	CenterRpcService_NotifyPlayerMigrated_FullMethodName = "/simplegoactor.rpc.CenterRpcService/NotifyPlayerMigrated"
 )
 
 // CenterRpcServiceClient is the client API for CenterRpcService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// Center 中心服对外提供的 gRPC 服务
+// Center 跨服协调服对外 gRPC 服务（KvK赛程/全局邮件战报/跨服聊天/KvK三榜/逻辑时钟）
 type CenterRpcServiceClient interface {
-	// 加入五子棋全局匹配队列
-	GomokuMatchStart(ctx context.Context, in *CenterGomokuMatchStartAsk, opts ...grpc.CallOption) (*CenterGomokuMatchStartAnswer, error)
-	// 取消五子棋匹配队列（返回 removed 决定 Game 是否退豆）
-	GomokuMatchCancel(ctx context.Context, in *CenterGomokuMatchCancelAsk, opts ...grpc.CallOption) (*CenterGomokuMatchCancelAnswer, error)
-	// 查询玩家当前活跃房间路由（用于断线重连与防重校验）
-	GomokuQueryRoute(ctx context.Context, in *CenterGomokuQueryRouteAsk, opts ...grpc.CallOption) (*CenterGomokuQueryRouteAnswer, error)
-	// 销毁已终局的房间路由映射
-	GomokuRemoveRoute(ctx context.Context, in *CenterGomokuRemoveRouteAsk, opts ...grpc.CallOption) (*CenterGomokuRemoveRouteAnswer, error)
+	// 查询当前 KvK 赛季阶段与阵营积分
+	KvkGetInfo(ctx context.Context, in *CenterKvkGetInfoAsk, opts ...grpc.CallOption) (*CenterKvkGetInfoAnswer, error)
+	// 上报 KvK 个人/联盟/区服积分与击杀
+	KvkReportScore(ctx context.Context, in *CenterKvkReportScoreAsk, opts ...grpc.CallOption) (*CenterKvkReportScoreAnswer, error)
+	// GM 一键推进 KvK 阶段（或指定阶段）
+	KvkAdminAdvancePhase(ctx context.Context, in *CenterKvkAdminAdvanceAsk, opts ...grpc.CallOption) (*CenterKvkAdminAdvanceAnswer, error)
+	// 发送战报/侦查/采集/系统奖励邮件
+	SendMail(ctx context.Context, in *CenterSendMailAsk, opts ...grpc.CallOption) (*CenterSendMailAnswer, error)
+	// 查询玩家邮箱列表
+	ListMail(ctx context.Context, in *CenterListMailAsk, opts ...grpc.CallOption) (*CenterListMailAnswer, error)
+	// 标记邮件已读
+	ReadMail(ctx context.Context, in *CenterReadMailAsk, opts ...grpc.CallOption) (*CenterReadMailAnswer, error)
+	// 校验并幂等标记领取邮件附件（返回待发放道具交由本服 PlayerActor 入包）
+	ClaimMail(ctx context.Context, in *CenterClaimMailAsk, opts ...grpc.CallOption) (*CenterClaimMailAnswer, error)
+	// 删除邮件
+	DeleteMail(ctx context.Context, in *CenterDeleteMailAsk, opts ...grpc.CallOption) (*CenterDeleteMailAnswer, error)
+	// 发送跨服战区聊天或跨服联盟聊天
+	CrossChatSend(ctx context.Context, in *CenterCrossChatSendAsk, opts ...grpc.CallOption) (*CenterCrossChatSendAnswer, error)
+	// 查询跨服聊天历史
+	CrossChatHistory(ctx context.Context, in *CenterCrossChatHistoryAsk, opts ...grpc.CallOption) (*CenterCrossChatHistoryAnswer, error)
+	// 查询 KvK 跨服三榜（个人/联盟/区服跳表）
+	CrossRankQuery(ctx context.Context, in *CenterCrossRankQueryAsk, opts ...grpc.CallOption) (*CenterCrossRankQueryAnswer, error)
+	// GM 快进全集群分布式逻辑时钟并广播至所有在线节点
+	SyncClockAdvance(ctx context.Context, in *CenterSyncClockAdvanceAsk, opts ...grpc.CallOption) (*CenterSyncClockAdvanceAnswer, error)
+	// 获取当前集群全局逻辑时钟偏移（节点启服拉取）
+	GetClockOffset(ctx context.Context, in *CenterGetClockOffsetAsk, opts ...grpc.CallOption) (*CenterGetClockOffsetAnswer, error)
+	// 通知 Center 玩家完成永久迁服（更新上下文日志）
+	NotifyPlayerMigrated(ctx context.Context, in *CenterNotifyMigratedAsk, opts ...grpc.CallOption) (*CenterNotifyMigratedAnswer, error)
 }
 
 type centerRpcServiceClient struct {
@@ -49,40 +79,140 @@ func NewCenterRpcServiceClient(cc grpc.ClientConnInterface) CenterRpcServiceClie
 	return &centerRpcServiceClient{cc}
 }
 
-func (c *centerRpcServiceClient) GomokuMatchStart(ctx context.Context, in *CenterGomokuMatchStartAsk, opts ...grpc.CallOption) (*CenterGomokuMatchStartAnswer, error) {
+func (c *centerRpcServiceClient) KvkGetInfo(ctx context.Context, in *CenterKvkGetInfoAsk, opts ...grpc.CallOption) (*CenterKvkGetInfoAnswer, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(CenterGomokuMatchStartAnswer)
-	err := c.cc.Invoke(ctx, CenterRpcService_GomokuMatchStart_FullMethodName, in, out, cOpts...)
+	out := new(CenterKvkGetInfoAnswer)
+	err := c.cc.Invoke(ctx, CenterRpcService_KvkGetInfo_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *centerRpcServiceClient) GomokuMatchCancel(ctx context.Context, in *CenterGomokuMatchCancelAsk, opts ...grpc.CallOption) (*CenterGomokuMatchCancelAnswer, error) {
+func (c *centerRpcServiceClient) KvkReportScore(ctx context.Context, in *CenterKvkReportScoreAsk, opts ...grpc.CallOption) (*CenterKvkReportScoreAnswer, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(CenterGomokuMatchCancelAnswer)
-	err := c.cc.Invoke(ctx, CenterRpcService_GomokuMatchCancel_FullMethodName, in, out, cOpts...)
+	out := new(CenterKvkReportScoreAnswer)
+	err := c.cc.Invoke(ctx, CenterRpcService_KvkReportScore_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *centerRpcServiceClient) GomokuQueryRoute(ctx context.Context, in *CenterGomokuQueryRouteAsk, opts ...grpc.CallOption) (*CenterGomokuQueryRouteAnswer, error) {
+func (c *centerRpcServiceClient) KvkAdminAdvancePhase(ctx context.Context, in *CenterKvkAdminAdvanceAsk, opts ...grpc.CallOption) (*CenterKvkAdminAdvanceAnswer, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(CenterGomokuQueryRouteAnswer)
-	err := c.cc.Invoke(ctx, CenterRpcService_GomokuQueryRoute_FullMethodName, in, out, cOpts...)
+	out := new(CenterKvkAdminAdvanceAnswer)
+	err := c.cc.Invoke(ctx, CenterRpcService_KvkAdminAdvancePhase_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *centerRpcServiceClient) GomokuRemoveRoute(ctx context.Context, in *CenterGomokuRemoveRouteAsk, opts ...grpc.CallOption) (*CenterGomokuRemoveRouteAnswer, error) {
+func (c *centerRpcServiceClient) SendMail(ctx context.Context, in *CenterSendMailAsk, opts ...grpc.CallOption) (*CenterSendMailAnswer, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(CenterGomokuRemoveRouteAnswer)
-	err := c.cc.Invoke(ctx, CenterRpcService_GomokuRemoveRoute_FullMethodName, in, out, cOpts...)
+	out := new(CenterSendMailAnswer)
+	err := c.cc.Invoke(ctx, CenterRpcService_SendMail_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *centerRpcServiceClient) ListMail(ctx context.Context, in *CenterListMailAsk, opts ...grpc.CallOption) (*CenterListMailAnswer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CenterListMailAnswer)
+	err := c.cc.Invoke(ctx, CenterRpcService_ListMail_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *centerRpcServiceClient) ReadMail(ctx context.Context, in *CenterReadMailAsk, opts ...grpc.CallOption) (*CenterReadMailAnswer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CenterReadMailAnswer)
+	err := c.cc.Invoke(ctx, CenterRpcService_ReadMail_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *centerRpcServiceClient) ClaimMail(ctx context.Context, in *CenterClaimMailAsk, opts ...grpc.CallOption) (*CenterClaimMailAnswer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CenterClaimMailAnswer)
+	err := c.cc.Invoke(ctx, CenterRpcService_ClaimMail_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *centerRpcServiceClient) DeleteMail(ctx context.Context, in *CenterDeleteMailAsk, opts ...grpc.CallOption) (*CenterDeleteMailAnswer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CenterDeleteMailAnswer)
+	err := c.cc.Invoke(ctx, CenterRpcService_DeleteMail_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *centerRpcServiceClient) CrossChatSend(ctx context.Context, in *CenterCrossChatSendAsk, opts ...grpc.CallOption) (*CenterCrossChatSendAnswer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CenterCrossChatSendAnswer)
+	err := c.cc.Invoke(ctx, CenterRpcService_CrossChatSend_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *centerRpcServiceClient) CrossChatHistory(ctx context.Context, in *CenterCrossChatHistoryAsk, opts ...grpc.CallOption) (*CenterCrossChatHistoryAnswer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CenterCrossChatHistoryAnswer)
+	err := c.cc.Invoke(ctx, CenterRpcService_CrossChatHistory_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *centerRpcServiceClient) CrossRankQuery(ctx context.Context, in *CenterCrossRankQueryAsk, opts ...grpc.CallOption) (*CenterCrossRankQueryAnswer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CenterCrossRankQueryAnswer)
+	err := c.cc.Invoke(ctx, CenterRpcService_CrossRankQuery_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *centerRpcServiceClient) SyncClockAdvance(ctx context.Context, in *CenterSyncClockAdvanceAsk, opts ...grpc.CallOption) (*CenterSyncClockAdvanceAnswer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CenterSyncClockAdvanceAnswer)
+	err := c.cc.Invoke(ctx, CenterRpcService_SyncClockAdvance_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *centerRpcServiceClient) GetClockOffset(ctx context.Context, in *CenterGetClockOffsetAsk, opts ...grpc.CallOption) (*CenterGetClockOffsetAnswer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CenterGetClockOffsetAnswer)
+	err := c.cc.Invoke(ctx, CenterRpcService_GetClockOffset_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *centerRpcServiceClient) NotifyPlayerMigrated(ctx context.Context, in *CenterNotifyMigratedAsk, opts ...grpc.CallOption) (*CenterNotifyMigratedAnswer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CenterNotifyMigratedAnswer)
+	err := c.cc.Invoke(ctx, CenterRpcService_NotifyPlayerMigrated_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -93,16 +223,36 @@ func (c *centerRpcServiceClient) GomokuRemoveRoute(ctx context.Context, in *Cent
 // All implementations must embed UnimplementedCenterRpcServiceServer
 // for forward compatibility.
 //
-// Center 中心服对外提供的 gRPC 服务
+// Center 跨服协调服对外 gRPC 服务（KvK赛程/全局邮件战报/跨服聊天/KvK三榜/逻辑时钟）
 type CenterRpcServiceServer interface {
-	// 加入五子棋全局匹配队列
-	GomokuMatchStart(context.Context, *CenterGomokuMatchStartAsk) (*CenterGomokuMatchStartAnswer, error)
-	// 取消五子棋匹配队列（返回 removed 决定 Game 是否退豆）
-	GomokuMatchCancel(context.Context, *CenterGomokuMatchCancelAsk) (*CenterGomokuMatchCancelAnswer, error)
-	// 查询玩家当前活跃房间路由（用于断线重连与防重校验）
-	GomokuQueryRoute(context.Context, *CenterGomokuQueryRouteAsk) (*CenterGomokuQueryRouteAnswer, error)
-	// 销毁已终局的房间路由映射
-	GomokuRemoveRoute(context.Context, *CenterGomokuRemoveRouteAsk) (*CenterGomokuRemoveRouteAnswer, error)
+	// 查询当前 KvK 赛季阶段与阵营积分
+	KvkGetInfo(context.Context, *CenterKvkGetInfoAsk) (*CenterKvkGetInfoAnswer, error)
+	// 上报 KvK 个人/联盟/区服积分与击杀
+	KvkReportScore(context.Context, *CenterKvkReportScoreAsk) (*CenterKvkReportScoreAnswer, error)
+	// GM 一键推进 KvK 阶段（或指定阶段）
+	KvkAdminAdvancePhase(context.Context, *CenterKvkAdminAdvanceAsk) (*CenterKvkAdminAdvanceAnswer, error)
+	// 发送战报/侦查/采集/系统奖励邮件
+	SendMail(context.Context, *CenterSendMailAsk) (*CenterSendMailAnswer, error)
+	// 查询玩家邮箱列表
+	ListMail(context.Context, *CenterListMailAsk) (*CenterListMailAnswer, error)
+	// 标记邮件已读
+	ReadMail(context.Context, *CenterReadMailAsk) (*CenterReadMailAnswer, error)
+	// 校验并幂等标记领取邮件附件（返回待发放道具交由本服 PlayerActor 入包）
+	ClaimMail(context.Context, *CenterClaimMailAsk) (*CenterClaimMailAnswer, error)
+	// 删除邮件
+	DeleteMail(context.Context, *CenterDeleteMailAsk) (*CenterDeleteMailAnswer, error)
+	// 发送跨服战区聊天或跨服联盟聊天
+	CrossChatSend(context.Context, *CenterCrossChatSendAsk) (*CenterCrossChatSendAnswer, error)
+	// 查询跨服聊天历史
+	CrossChatHistory(context.Context, *CenterCrossChatHistoryAsk) (*CenterCrossChatHistoryAnswer, error)
+	// 查询 KvK 跨服三榜（个人/联盟/区服跳表）
+	CrossRankQuery(context.Context, *CenterCrossRankQueryAsk) (*CenterCrossRankQueryAnswer, error)
+	// GM 快进全集群分布式逻辑时钟并广播至所有在线节点
+	SyncClockAdvance(context.Context, *CenterSyncClockAdvanceAsk) (*CenterSyncClockAdvanceAnswer, error)
+	// 获取当前集群全局逻辑时钟偏移（节点启服拉取）
+	GetClockOffset(context.Context, *CenterGetClockOffsetAsk) (*CenterGetClockOffsetAnswer, error)
+	// 通知 Center 玩家完成永久迁服（更新上下文日志）
+	NotifyPlayerMigrated(context.Context, *CenterNotifyMigratedAsk) (*CenterNotifyMigratedAnswer, error)
 	mustEmbedUnimplementedCenterRpcServiceServer()
 }
 
@@ -113,17 +263,47 @@ type CenterRpcServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedCenterRpcServiceServer struct{}
 
-func (UnimplementedCenterRpcServiceServer) GomokuMatchStart(context.Context, *CenterGomokuMatchStartAsk) (*CenterGomokuMatchStartAnswer, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GomokuMatchStart not implemented")
+func (UnimplementedCenterRpcServiceServer) KvkGetInfo(context.Context, *CenterKvkGetInfoAsk) (*CenterKvkGetInfoAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method KvkGetInfo not implemented")
 }
-func (UnimplementedCenterRpcServiceServer) GomokuMatchCancel(context.Context, *CenterGomokuMatchCancelAsk) (*CenterGomokuMatchCancelAnswer, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GomokuMatchCancel not implemented")
+func (UnimplementedCenterRpcServiceServer) KvkReportScore(context.Context, *CenterKvkReportScoreAsk) (*CenterKvkReportScoreAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method KvkReportScore not implemented")
 }
-func (UnimplementedCenterRpcServiceServer) GomokuQueryRoute(context.Context, *CenterGomokuQueryRouteAsk) (*CenterGomokuQueryRouteAnswer, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GomokuQueryRoute not implemented")
+func (UnimplementedCenterRpcServiceServer) KvkAdminAdvancePhase(context.Context, *CenterKvkAdminAdvanceAsk) (*CenterKvkAdminAdvanceAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method KvkAdminAdvancePhase not implemented")
 }
-func (UnimplementedCenterRpcServiceServer) GomokuRemoveRoute(context.Context, *CenterGomokuRemoveRouteAsk) (*CenterGomokuRemoveRouteAnswer, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GomokuRemoveRoute not implemented")
+func (UnimplementedCenterRpcServiceServer) SendMail(context.Context, *CenterSendMailAsk) (*CenterSendMailAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SendMail not implemented")
+}
+func (UnimplementedCenterRpcServiceServer) ListMail(context.Context, *CenterListMailAsk) (*CenterListMailAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListMail not implemented")
+}
+func (UnimplementedCenterRpcServiceServer) ReadMail(context.Context, *CenterReadMailAsk) (*CenterReadMailAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReadMail not implemented")
+}
+func (UnimplementedCenterRpcServiceServer) ClaimMail(context.Context, *CenterClaimMailAsk) (*CenterClaimMailAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ClaimMail not implemented")
+}
+func (UnimplementedCenterRpcServiceServer) DeleteMail(context.Context, *CenterDeleteMailAsk) (*CenterDeleteMailAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteMail not implemented")
+}
+func (UnimplementedCenterRpcServiceServer) CrossChatSend(context.Context, *CenterCrossChatSendAsk) (*CenterCrossChatSendAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CrossChatSend not implemented")
+}
+func (UnimplementedCenterRpcServiceServer) CrossChatHistory(context.Context, *CenterCrossChatHistoryAsk) (*CenterCrossChatHistoryAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CrossChatHistory not implemented")
+}
+func (UnimplementedCenterRpcServiceServer) CrossRankQuery(context.Context, *CenterCrossRankQueryAsk) (*CenterCrossRankQueryAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CrossRankQuery not implemented")
+}
+func (UnimplementedCenterRpcServiceServer) SyncClockAdvance(context.Context, *CenterSyncClockAdvanceAsk) (*CenterSyncClockAdvanceAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SyncClockAdvance not implemented")
+}
+func (UnimplementedCenterRpcServiceServer) GetClockOffset(context.Context, *CenterGetClockOffsetAsk) (*CenterGetClockOffsetAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetClockOffset not implemented")
+}
+func (UnimplementedCenterRpcServiceServer) NotifyPlayerMigrated(context.Context, *CenterNotifyMigratedAsk) (*CenterNotifyMigratedAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method NotifyPlayerMigrated not implemented")
 }
 func (UnimplementedCenterRpcServiceServer) mustEmbedUnimplementedCenterRpcServiceServer() {}
 func (UnimplementedCenterRpcServiceServer) testEmbeddedByValue()                          {}
@@ -146,74 +326,254 @@ func RegisterCenterRpcServiceServer(s grpc.ServiceRegistrar, srv CenterRpcServic
 	s.RegisterService(&CenterRpcService_ServiceDesc, srv)
 }
 
-func _CenterRpcService_GomokuMatchStart_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(CenterGomokuMatchStartAsk)
+func _CenterRpcService_KvkGetInfo_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CenterKvkGetInfoAsk)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(CenterRpcServiceServer).GomokuMatchStart(ctx, in)
+		return srv.(CenterRpcServiceServer).KvkGetInfo(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: CenterRpcService_GomokuMatchStart_FullMethodName,
+		FullMethod: CenterRpcService_KvkGetInfo_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(CenterRpcServiceServer).GomokuMatchStart(ctx, req.(*CenterGomokuMatchStartAsk))
+		return srv.(CenterRpcServiceServer).KvkGetInfo(ctx, req.(*CenterKvkGetInfoAsk))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _CenterRpcService_GomokuMatchCancel_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(CenterGomokuMatchCancelAsk)
+func _CenterRpcService_KvkReportScore_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CenterKvkReportScoreAsk)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(CenterRpcServiceServer).GomokuMatchCancel(ctx, in)
+		return srv.(CenterRpcServiceServer).KvkReportScore(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: CenterRpcService_GomokuMatchCancel_FullMethodName,
+		FullMethod: CenterRpcService_KvkReportScore_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(CenterRpcServiceServer).GomokuMatchCancel(ctx, req.(*CenterGomokuMatchCancelAsk))
+		return srv.(CenterRpcServiceServer).KvkReportScore(ctx, req.(*CenterKvkReportScoreAsk))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _CenterRpcService_GomokuQueryRoute_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(CenterGomokuQueryRouteAsk)
+func _CenterRpcService_KvkAdminAdvancePhase_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CenterKvkAdminAdvanceAsk)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(CenterRpcServiceServer).GomokuQueryRoute(ctx, in)
+		return srv.(CenterRpcServiceServer).KvkAdminAdvancePhase(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: CenterRpcService_GomokuQueryRoute_FullMethodName,
+		FullMethod: CenterRpcService_KvkAdminAdvancePhase_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(CenterRpcServiceServer).GomokuQueryRoute(ctx, req.(*CenterGomokuQueryRouteAsk))
+		return srv.(CenterRpcServiceServer).KvkAdminAdvancePhase(ctx, req.(*CenterKvkAdminAdvanceAsk))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _CenterRpcService_GomokuRemoveRoute_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(CenterGomokuRemoveRouteAsk)
+func _CenterRpcService_SendMail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CenterSendMailAsk)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(CenterRpcServiceServer).GomokuRemoveRoute(ctx, in)
+		return srv.(CenterRpcServiceServer).SendMail(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: CenterRpcService_GomokuRemoveRoute_FullMethodName,
+		FullMethod: CenterRpcService_SendMail_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(CenterRpcServiceServer).GomokuRemoveRoute(ctx, req.(*CenterGomokuRemoveRouteAsk))
+		return srv.(CenterRpcServiceServer).SendMail(ctx, req.(*CenterSendMailAsk))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CenterRpcService_ListMail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CenterListMailAsk)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CenterRpcServiceServer).ListMail(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CenterRpcService_ListMail_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CenterRpcServiceServer).ListMail(ctx, req.(*CenterListMailAsk))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CenterRpcService_ReadMail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CenterReadMailAsk)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CenterRpcServiceServer).ReadMail(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CenterRpcService_ReadMail_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CenterRpcServiceServer).ReadMail(ctx, req.(*CenterReadMailAsk))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CenterRpcService_ClaimMail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CenterClaimMailAsk)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CenterRpcServiceServer).ClaimMail(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CenterRpcService_ClaimMail_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CenterRpcServiceServer).ClaimMail(ctx, req.(*CenterClaimMailAsk))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CenterRpcService_DeleteMail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CenterDeleteMailAsk)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CenterRpcServiceServer).DeleteMail(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CenterRpcService_DeleteMail_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CenterRpcServiceServer).DeleteMail(ctx, req.(*CenterDeleteMailAsk))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CenterRpcService_CrossChatSend_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CenterCrossChatSendAsk)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CenterRpcServiceServer).CrossChatSend(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CenterRpcService_CrossChatSend_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CenterRpcServiceServer).CrossChatSend(ctx, req.(*CenterCrossChatSendAsk))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CenterRpcService_CrossChatHistory_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CenterCrossChatHistoryAsk)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CenterRpcServiceServer).CrossChatHistory(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CenterRpcService_CrossChatHistory_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CenterRpcServiceServer).CrossChatHistory(ctx, req.(*CenterCrossChatHistoryAsk))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CenterRpcService_CrossRankQuery_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CenterCrossRankQueryAsk)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CenterRpcServiceServer).CrossRankQuery(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CenterRpcService_CrossRankQuery_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CenterRpcServiceServer).CrossRankQuery(ctx, req.(*CenterCrossRankQueryAsk))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CenterRpcService_SyncClockAdvance_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CenterSyncClockAdvanceAsk)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CenterRpcServiceServer).SyncClockAdvance(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CenterRpcService_SyncClockAdvance_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CenterRpcServiceServer).SyncClockAdvance(ctx, req.(*CenterSyncClockAdvanceAsk))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CenterRpcService_GetClockOffset_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CenterGetClockOffsetAsk)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CenterRpcServiceServer).GetClockOffset(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CenterRpcService_GetClockOffset_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CenterRpcServiceServer).GetClockOffset(ctx, req.(*CenterGetClockOffsetAsk))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CenterRpcService_NotifyPlayerMigrated_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CenterNotifyMigratedAsk)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CenterRpcServiceServer).NotifyPlayerMigrated(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CenterRpcService_NotifyPlayerMigrated_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CenterRpcServiceServer).NotifyPlayerMigrated(ctx, req.(*CenterNotifyMigratedAsk))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -226,20 +586,60 @@ var CenterRpcService_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*CenterRpcServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
-			MethodName: "GomokuMatchStart",
-			Handler:    _CenterRpcService_GomokuMatchStart_Handler,
+			MethodName: "KvkGetInfo",
+			Handler:    _CenterRpcService_KvkGetInfo_Handler,
 		},
 		{
-			MethodName: "GomokuMatchCancel",
-			Handler:    _CenterRpcService_GomokuMatchCancel_Handler,
+			MethodName: "KvkReportScore",
+			Handler:    _CenterRpcService_KvkReportScore_Handler,
 		},
 		{
-			MethodName: "GomokuQueryRoute",
-			Handler:    _CenterRpcService_GomokuQueryRoute_Handler,
+			MethodName: "KvkAdminAdvancePhase",
+			Handler:    _CenterRpcService_KvkAdminAdvancePhase_Handler,
 		},
 		{
-			MethodName: "GomokuRemoveRoute",
-			Handler:    _CenterRpcService_GomokuRemoveRoute_Handler,
+			MethodName: "SendMail",
+			Handler:    _CenterRpcService_SendMail_Handler,
+		},
+		{
+			MethodName: "ListMail",
+			Handler:    _CenterRpcService_ListMail_Handler,
+		},
+		{
+			MethodName: "ReadMail",
+			Handler:    _CenterRpcService_ReadMail_Handler,
+		},
+		{
+			MethodName: "ClaimMail",
+			Handler:    _CenterRpcService_ClaimMail_Handler,
+		},
+		{
+			MethodName: "DeleteMail",
+			Handler:    _CenterRpcService_DeleteMail_Handler,
+		},
+		{
+			MethodName: "CrossChatSend",
+			Handler:    _CenterRpcService_CrossChatSend_Handler,
+		},
+		{
+			MethodName: "CrossChatHistory",
+			Handler:    _CenterRpcService_CrossChatHistory_Handler,
+		},
+		{
+			MethodName: "CrossRankQuery",
+			Handler:    _CenterRpcService_CrossRankQuery_Handler,
+		},
+		{
+			MethodName: "SyncClockAdvance",
+			Handler:    _CenterRpcService_SyncClockAdvance_Handler,
+		},
+		{
+			MethodName: "GetClockOffset",
+			Handler:    _CenterRpcService_GetClockOffset_Handler,
+		},
+		{
+			MethodName: "NotifyPlayerMigrated",
+			Handler:    _CenterRpcService_NotifyPlayerMigrated_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

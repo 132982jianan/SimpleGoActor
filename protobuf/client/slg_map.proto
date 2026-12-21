@@ -1,0 +1,522 @@
+syntax = "proto3";
+
+package simplegoactor.client;
+
+option go_package = "simplegoactor/server/common/proto/clientpb;clientpb";
+
+import "client/common.proto";
+import "client/error.proto";
+
+// 订阅或更新大地图视口与无极缩放LOD层级请求
+message SlgViewportSubscribeReq {
+  int32 min_x    = 1;  // 视口最小 X 坐标
+  int32 min_y    = 2;  // 视口最小 Y 坐标
+  int32 max_x    = 3;  // 视口最大 X 坐标
+  int32 max_y    = 4;  // 视口最大 Y 坐标
+  int32 zoom_lod = 5;  // 缩放层级（0=近景战术 1=中景穿云 2=远景战略沙盘）
+}
+// 订阅或更新大地图视口与无极缩放LOD层级响应
+message SlgViewportSubscribeResp {
+  ErrorCode code      = 1;  // 错误码
+  int32     server_id = 2;  // 当前大地图所属游戏服ID
+}
+
+// 按需拉取单个大地图实体详细信息请求
+message SlgObjDetailReq {
+  int64 obj_id = 1;  // 目标实体ID
+}
+// 按需拉取单个大地图实体详细信息响应
+message SlgObjDetailResp {
+  ErrorCode       code   = 1;  // 错误码
+  SlgMapObjDetail detail = 2;  // 实体详细信息
+}
+
+// 雷达搜索周边指定类型与等级的野怪/资源田/Boss/奇遇请求
+message SlgMapSearchReq {
+  SlgMapObjType obj_type = 1;  // 目标实体类型
+  int32         level    = 2;  // 目标等级（0表示任意等级）
+}
+// 雷达搜索周边指定类型与等级的野怪/资源田/Boss/奇遇响应
+message SlgMapSearchResp {
+  ErrorCode      code   = 1;  // 错误码
+  bool           found  = 2;  // 是否找到匹配目标
+  SlgMapObjBrief target = 3;  // 找到的最近目标摘要
+}
+
+// 英雄带兵编队出征（全套14种SLG行军指令统一入口）请求
+message SlgMarchCreateReq {
+  SlgMarchType      march_type          = 1;  // 行军类型（1~15）
+  int32             target_x            = 2;  // 目标 X 坐标
+  int32             target_y            = 3;  // 目标 Y 坐标
+  int64             target_obj_id       = 4;  // 目标静态实体ID（可为0）
+  int64             target_troop_id     = 5;  // 目标敌方/友方部队ID（野外追击/反集结拦截）
+  int64             rally_id            = 6;  // 关联集结ID（加入集结时使用）
+  repeated int32    hero_ids            = 7;  // 出征英雄列表（第1位为主将）
+  map<int32, int32> unit_id_2_count_map = 8;  // 携带兵种 -> 兵力数量
+  map<int32, int64> trade_res_map       = 9;  // 联盟商队运输资源（itemId -> 数量）
+}
+// 英雄带兵编队出征响应
+message SlgMarchCreateResp {
+  ErrorCode     code  = 1;  // 错误码
+  SlgTroopBrief troop = 2;  // 新创建的在外部队摘要
+}
+
+// 自由行军中途改目标、战中拉扯走位、切换集火目标或野外扎营请求
+message SlgMarchRedirectReq {
+  int64 troop_id        = 1;  // 己方在外部队ID
+  int32 target_x        = 2;  // 新目标 X 坐标
+  int32 target_y        = 3;  // 新目标 Y 坐标
+  int64 target_obj_id   = 4;  // 新目标静态实体ID（可为0）
+  int64 target_troop_id = 5;  // 新锁定敌方部队ID（战中切换集火或野外追击）
+  bool  camp_on_arrive  = 6;  // 到达空地后是否原地扎营待命
+}
+// 自由行军中途改目标响应
+message SlgMarchRedirectResp {
+  ErrorCode     code  = 1;  // 错误码
+  SlgTroopBrief troop = 2;  // 更新后的部队摘要
+}
+
+// 行军加速请求
+message SlgMarchSpeedupReq {
+  int64 troop_id = 1;  // 目标行军部队ID
+  int32 item_id  = 2;  // 加速道具ID（50011行军加速卷轴）
+}
+// 行军加速响应
+message SlgMarchSpeedupResp {
+  ErrorCode     code  = 1;  // 错误码
+  SlgTroopBrief troop = 2;  // 加速后的部队摘要
+}
+
+// 撤军回城或战中主动脱战撤离请求
+message SlgMarchRecallReq {
+  int64 troop_id = 1;  // 己方在外部队ID
+}
+// 撤军回城或战中主动脱战撤离响应
+message SlgMarchRecallResp {
+  ErrorCode     code  = 1;  // 错误码
+  SlgTroopBrief troop = 2;  // 返程中的部队摘要
+}
+
+// 派出高速斥候侦查敌城/矿点/关隘/王座请求
+message SlgScoutReq {
+  int64 target_obj_id = 1;  // 目标实体ID
+  int32 target_x      = 2;  // 目标 X 坐标
+  int32 target_y      = 3;  // 目标 Y 坐标
+}
+// 派出高速斥候侦查响应
+message SlgScoutResp {
+  ErrorCode     code  = 1;  // 错误码
+  SlgTroopBrief troop = 2;  // 派出的高速斥候行军摘要
+}
+
+// 主城随机/定点/新手迁城请求
+message SlgCityRelocateReq {
+  int32 relocate_mode = 1;  // 1=随机迁城(50201) 2=定点迁城(50202) 3=新手免费迁城(50203)
+  int32 target_x      = 2;  // 定点迁城目标 X 坐标
+  int32 target_y      = 3;  // 定点迁城目标 Y 坐标
+}
+// 主城迁城响应
+message SlgCityRelocateResp {
+  ErrorCode code  = 1;  // 错误码
+  int32     new_x = 2;  // 迁城后新 X 坐标
+  int32     new_y = 3;  // 迁城后新 Y 坐标
+}
+
+// 开启主城和平护盾请求
+message SlgPeaceShieldReq {
+  int32 item_id = 1;  // 护盾道具ID（50101=8h / 50102=24h）
+}
+// 开启主城和平护盾响应
+message SlgPeaceShieldResp {
+  ErrorCode code          = 1;  // 错误码
+  int64     shield_end_ms = 2;  // 最新护盾截止时间戳
+}
+
+// 坐标书签增删查操作请求
+message SlgBookmarkOpReq {
+  int32  op        = 1;  // 0=查询列表 1=新增书签 2=删除书签
+  string id        = 2;  // 删除时传书签ID
+  string label     = 3;  // 新增时传标签名
+  int32  server_id = 4;  // 所属大地图服ID
+  int32  x         = 5;  // X 坐标
+  int32  y         = 6;  // Y 坐标
+  int32  tag       = 7;  // 分类（1=收藏 2=盟友 3=敌对）
+}
+// 坐标书签增删查操作响应
+message SlgBookmarkOpResp {
+  ErrorCode            code      = 1;  // 错误码
+  repeated SlgBookmark bookmarks = 2;  // 最新书签列表
+}
+
+// 查询本联盟活跃集结列表请求
+message SlgRallyListReq {
+}
+// 查询本联盟活跃集结列表响应
+message SlgRallyListResp {
+  ErrorCode             code    = 1;  // 错误码
+  repeated SlgRallyInfo rallies = 2;  // 活跃集结列表
+}
+
+// 发起联盟集结请求
+message SlgRallyCreateReq {
+  int64             target_obj_id       = 1;  // 目标静态实体ID
+  int64             target_troop_id     = 2;  // 反集结拦截目标部队ID（可为0）
+  int32             target_x            = 3;  // 目标 X 坐标
+  int32             target_y            = 4;  // 目标 Y 坐标
+  int32             prepare_sec         = 5;  // 集结倒计时（60/180/300秒）
+  repeated int32    hero_ids            = 6;  // 队长出征英雄列表
+  map<int32, int32> unit_id_2_count_map = 7;  // 队长出征兵种兵力
+}
+// 发起联盟集结响应
+message SlgRallyCreateResp {
+  ErrorCode    code  = 1;  // 错误码
+  SlgRallyInfo rally = 2;  // 新建集结详情
+}
+
+// 派兵加入指定联盟集结请求
+message SlgRallyJoinReq {
+  int64             rally_id            = 1;  // 目标集结ID
+  repeated int32    hero_ids            = 2;  // 成员出征英雄列表
+  map<int32, int32> unit_id_2_count_map = 3;  // 成员出征兵种兵力
+}
+// 派兵加入指定联盟集结响应
+message SlgRallyJoinResp {
+  ErrorCode    code  = 1;  // 错误码
+  SlgRallyInfo rally = 2;  // 更新后的集结详情
+}
+
+// 集结踢人或解散集结请求
+message SlgRallyKickOrCancelReq {
+  int64 rally_id         = 1;  // 集结ID
+  bool  cancel_all       = 2;  // true=队长解散整个集结 false=踢出指定成员
+  int64 target_player_id = 3;  // 被踢出成员玩家ID
+}
+// 集结踢人或解散集结响应
+message SlgRallyKickOrCancelResp {
+  ErrorCode    code  = 1;  // 错误码
+  SlgRallyInfo rally = 2;  // 更新后的集结详情
+}
+
+// 查询本服或KvK王座与关隘圣坛归属请求
+message SlgWonderInfoReq {
+}
+// 查询王座与关隘圣坛归属响应
+message SlgWonderInfoResp {
+  ErrorCode                 code                = 1;  // 错误码
+  int32                     server_id           = 2;  // 当前大地图服ID
+  int64                     king_player_id      = 3;  // 现任国王/霸主玩家ID
+  string                    king_nickname       = 4;  // 现任国王昵称
+  int64                     king_alliance_id    = 5;  // 占领王座联盟ID
+  string                    king_alliance_name  = 6;  // 占领王座联盟名
+  int64                     occupy_start_ms     = 7;  // 持续占领起始时间戳
+  repeated SlgStrategicNode nodes               = 8;  // 关隘与圣坛归属列表
+}
+
+// 触发兽潮攻城反向行军事件请求
+message SlgMonsterSiegeStartReq {
+  int32 wave_level = 1;  // 兽潮波次强度（1~5）
+}
+// 触发兽潮攻城反向行军事件响应
+message SlgMonsterSiegeStartResp {
+  ErrorCode     code        = 1;  // 错误码
+  SlgTroopBrief siege_troop = 2;  // 来袭兽潮部队摘要
+}
+
+// 视口全量视野快照推送
+message SlgViewportSnapshotPush {
+  int32                   server_id      = 1;  // 大地图所属游戏服ID
+  int32                   map_size       = 2;  // 地图边长（600）
+  repeated SlgMapObjBrief objs           = 3;  // 视口内静态实体列表
+  repeated SlgTroopBrief  troops         = 4;  // 视口内活跃部队列表
+  repeated SlgMarchLine   lines          = 5;  // 视口内穿格行军光轨列表
+  int64                   server_time_ms = 6;  // 当前逻辑时间戳
+}
+
+// 2Hz 大地图 AOI 实体与行军线差量增量推送
+message SlgMapDeltaPush {
+  int32                   server_id       = 1;  // 大地图所属游戏服ID
+  repeated SlgMapObjBrief enter_objs      = 2;  // 进入视野或状态更新的实体
+  repeated int64          leave_obj_ids   = 3;  // 离开视野或销毁的实体ID
+  repeated SlgTroopBrief  enter_troops    = 4;  // 进入视野或位移更新的部队
+  repeated int64          leave_troop_ids = 5;  // 离开视野或回城的部队ID
+  repeated SlgMarchLine   enter_lines     = 6;  // 进入视野或路径变更的穿格行军线
+  repeated int64          leave_line_ids  = 7;  // 离开视野或结束的行军线ID
+  int64                   server_time_ms  = 8;  // 当前逻辑时间戳
+}
+
+// 1Hz 《万龙觉醒》风格大地图实时战斗战拍帧推送
+message SlgBattleFramePush {
+  int32                        server_id = 1;  // 大地图所属游戏服ID
+  int64                        battle_id = 2;  // 战斗唯一ID
+  int32                        round     = 3;  // 当前战斗拍号（1Hz递增）
+  bool                         finished  = 4;  // 本场战斗是否于本拍正式结束
+  int32                        center_x  = 5;  // 战场中心 X 坐标
+  int32                        center_y  = 6;  // 战场中心 Y 坐标
+  repeated SlgBattleUnitFrame  units     = 7;  // 全部参战单位实时血条/怒气/位置/Buff
+  repeated SlgBattleEventFrame events    = 8;  // 本拍发生的普攻/弹道/技能AoE/治疗/飘字事件
+}
+
+// 敌袭攻城、抢矿或兽潮红光告警推送
+message SlgAttackWarnPush {
+  int32  server_id         = 1;  // 大地图所属游戏服ID
+  int64  attacker_troop_id = 2;  // 来袭敌军部队ID
+  string attacker_name     = 3;  // 来袭敌方领主或兽潮名
+  int32  march_type        = 4;  // 行军类型
+  int32  target_x          = 5;  // 受袭目标 X 坐标
+  int32  target_y          = 6;  // 受袭目标 Y 坐标
+  int64  arrive_time_ms    = 7;  // 预计抵达时间戳（毫秒）
+  bool   active            = 8;  // true=告警激活 false=威胁解除
+}
+
+// 远景穿云战略沙盘宏观摘要推送（zoom < 0.38 低频3s同步）
+message SlgMacroMapPush {
+  int32                       server_id      = 1;  // 大地图所属游戏服ID
+  repeated SlgMacroTerritory  territories    = 2;  // 各联盟疆域色块摘要
+  repeated SlgMacroHotspot    hotspots       = 3;  // 王座/关隘/圣坛与战事红点脉冲
+  int64                       server_time_ms = 4;  // 当前逻辑时间戳
+}
+
+//////////下面是一些结构//////////
+
+// SLG 大地图实体类型枚举（与策划配置表 ESlgMapObjType 数值一致）
+enum SlgMapObjType {
+  SLG_MAP_OBJ_UNKNOWN       = 0;   // 未知实体
+  SLG_MAP_OBJ_CITY          = 1;   // 玩家主城（2x2）
+  SLG_MAP_OBJ_FARM_NODE     = 2;   // 粮食采集点（1x1）
+  SLG_MAP_OBJ_WOOD_NODE     = 3;   // 木材采集点（1x1）
+  SLG_MAP_OBJ_STONE_NODE    = 4;   // 石料采集点（1x1）
+  SLG_MAP_OBJ_GOLD_NODE     = 5;   // 金币采集点（1x1）
+  SLG_MAP_OBJ_MONSTER       = 6;   // 荒野蛮族野怪（1x1）
+  SLG_MAP_OBJ_ELITE_BOSS    = 7;   // 暗焰巨龙 Boss（2x2）
+  SLG_MAP_OBJ_ALLIANCE_FLAG = 8;   // 联盟领地旗帜（1x1）
+  SLG_MAP_OBJ_ALLIANCE_FORT = 9;   // 联盟中心要塞（2x2）
+  SLG_MAP_OBJ_PASS_GATE     = 10;  // 跨河咽喉关隘（2x2）
+  SLG_MAP_OBJ_ALTAR         = 11;  // 增益圣坛（2x2）
+  SLG_MAP_OBJ_WONDER        = 12;  // 中心帝国王座（4x4）
+  SLG_MAP_OBJ_DISCOVERY     = 13;  // 远古遗迹探索点（1x1）
+}
+
+// SLG 14 种特色行军指令枚举
+enum SlgMarchType {
+  SLG_MARCH_UNKNOWN            = 0;   // 未知行军
+  SLG_MARCH_MOVE_AND_CAMP      = 1;   // 自由移动/野外扎营
+  SLG_MARCH_ATTACK_MONSTER     = 2;   // 野外打怪
+  SLG_MARCH_ATTACK_TROOP       = 3;   // 野外追击/截击 PvP
+  SLG_MARCH_GATHER_RESOURCE    = 4;   // 资源采集与抢矿
+  SLG_MARCH_ATTACK_CITY        = 5;   // 单队攻城掠夺
+  SLG_MARCH_SCOUT              = 6;   // 高速斥候侦查
+  SLG_MARCH_RALLY_START        = 7;   // 发起联盟集结（主队）
+  SLG_MARCH_RALLY_JOIN         = 8;   // 加入联盟集结汇合
+  SLG_MARCH_RALLY_INTERCEPT    = 9;   // 半路伏击反集结拦截
+  SLG_MARCH_ATTACK_BUILDING    = 10;  // 攻占关隘/桥梁/圣坛/旗帜/王座
+  SLG_MARCH_REINFORCE_GARRISON = 11;  // 盟友增援/据点驻防
+  SLG_MARCH_BUILD_TERRITORY    = 12;  // 工兵建造/修复联盟旗帜与要塞
+  SLG_MARCH_ALLIANCE_TRADE     = 13;  // 联盟商队资源运输
+  SLG_MARCH_EXPLORE_DISCOVERY  = 14;  // 远古遗迹/雷达奇遇探索
+  SLG_MARCH_MONSTER_SIEGE      = 15;  // 兽潮攻城（反向行军波次）
+}
+
+// 部队运行状态枚举
+enum SlgTroopState {
+  SLG_TROOP_IDLE       = 0;  // 空闲
+  SLG_TROOP_MARCHING   = 1;  // 行军中
+  SLG_TROOP_CAMPING    = 2;  // 野外扎营待命
+  SLG_TROOP_GATHERING  = 3;  // 资源采集中
+  SLG_TROOP_FIGHTING   = 4;  // 大地图 1Hz 实时交战中
+  SLG_TROOP_GARRISONED = 5;  // 驻防城池/据点或集结待发中
+  SLG_TROOP_RETURNING  = 6;  // 返城中
+}
+
+// 大地图静态实体轻量摘要
+message SlgMapObjBrief {
+  int64         obj_id            = 1;   // 实体唯一ID
+  SlgMapObjType obj_type          = 2;   // 实体类型
+  int32         config_id         = 3;   // 配置ID
+  int32         x                 = 4;   // 锚点 X 坐标
+  int32         y                 = 5;   // 锚点 Y 坐标
+  int32         footprint         = 6;   // 占格尺寸（1/2/4）
+  int32         level             = 7;   // 等级（主城/矿点/野怪）
+  string        name              = 8;   // 显示名称
+  int64         owner_player_id   = 9;   // 归属玩家ID（无主为0）
+  string        owner_name        = 10;  // 归属玩家名
+  int64         alliance_id       = 11;  // 归属联盟ID（无联盟为0）
+  string        alliance_tag      = 12;  // 归属联盟简称
+  int32         home_sector_id    = 13;  // 归属本服阵营（KvK分色）
+  int64         shield_end_ms     = 14;  // 和平护盾截止时间戳
+  bool          burning           = 15;  // 城墙是否着火燃烧中
+  bool          cross_shadow      = 16;  // 是否为跨服战场保护虚影状态
+  int32         hp_ratio_permille = 17;  // 剩余血量/资源储量千分比（0~1000）
+  int64         battle_id         = 18;  // 正在进行的战斗ID（未交战为0）
+}
+
+// 实体详情（按需查询）
+message SlgMapObjDetail {
+  SlgMapObjBrief brief                   = 1;   // 基础摘要
+  int64          remain_resource         = 2;   // 剩余资源量
+  int64          total_resource          = 3;   // 初始总资源量
+  int32          garrison_troop_count    = 4;   // 当前驻防/守军总兵力
+  int32          build_progress_permille = 5;   // 旗帜/要塞建造进度千分比
+  string         occupy_alliance_name    = 6;   // 当前占领联盟名称
+  int64          power                   = 7;   // 领主战力
+  int32          resource_item_id        = 8;   // 矿点产出资源道具ID（1001~1004）
+  int32          base_gather_rate_pm     = 9;   // 矿点基础采集速率（单位/分钟）
+  int64          gathering_troop_id      = 10;  // 当前正在采集的部队ID
+  int64          gathering_player_id     = 11;  // 当前正在采集的玩家ID
+  string         gathering_player_name   = 12;  // 当前正在采集的领主名称
+  int32          gathering_troop_count   = 13;  // 当前采集部队兵力
+  int64          gathered_amount         = 14;  // 当前采集部队已采集资源量
+  int64          gather_load_cap         = 15;  // 当前采集部队最大负重上限
+  int32          gather_speed_pm         = 16;  // 当前采集部队实际采集速率（单位/分钟）
+  int32          gather_remain_sec       = 17;  // 预计采集完成剩余秒数
+  int32          wall_hp                 = 18;  // 主城当前城墙耐久
+  int32          max_wall_hp             = 19;  // 主城最大城墙耐久
+  int64          burn_end_ms             = 20;  // 主城燃烧截止时间戳
+}
+
+// 大地图活跃部队轻量摘要
+message SlgTroopBrief {
+  int64            troop_id                 = 1;   // 部队唯一ID
+  int64            owner_player_id          = 2;   // 所属玩家ID
+  string           owner_name               = 3;   // 所属玩家昵称
+  int64            alliance_id              = 4;   // 所属联盟ID
+  int32            home_sector_id           = 5;   // 所属本服ID
+  SlgMarchType     march_type               = 6;   // 行军类型
+  SlgTroopState    state                    = 7;   // 当前状态
+  int32            primary_unit_class       = 8;   // 主导兵种类别（1步 2骑 3弓 4法）
+  int32            lead_hero_id             = 9;   // 主将英雄ID
+  repeated int32   hero_ids                 = 10;  // 参战英雄列表
+  int32            cur_x                    = 11;  // 当前逻辑 X 坐标（x100精度）
+  int32            cur_y                    = 12;  // 当前逻辑 Y 坐标（x100精度）
+  int32            target_x                 = 13;  // 目标 X 坐标
+  int32            target_y                 = 14;  // 目标 Y 坐标
+  int32            current_troops           = 15;  // 当前存活兵力
+  int32            max_troops               = 16;  // 出征初始兵力
+  int32            attack_range_x100        = 17;  // 有效攻击射程（x100格）
+  int64            battle_id                = 18;  // 当前所在战斗ID
+  int64            rally_id                 = 19;  // 关联集结ID
+  int64            depart_time_ms           = 20;  // 出发时间戳
+  int64            arrive_time_ms           = 21;  // 预计到达时间戳
+  repeated TilePos waypoints                = 22;  // 寻路拐点序列
+  int32            carried_resource_item_id = 23;  // 当前采集或携带资源道具ID
+  int64            carried_amount           = 24;  // 当前已采集或携带资源总量
+  int64            load_cap                 = 25;  // 部队最大负重上限
+  int32            gather_rate_pm           = 26;  // 采集中时的实际每分钟采集速率
+  int64            target_obj_id            = 27;  // 当前目标实体ID
+}
+
+// 穿格行军光轨摘要（维度二 AOI）
+message SlgMarchLine {
+  int64            troop_id       = 1;  // 对应部队ID
+  int64            owner_player_id = 2; // 所属玩家ID
+  int64            alliance_id    = 3;  // 所属联盟ID
+  SlgMarchType     march_type     = 4;  // 行军类型
+  int32            line_style     = 5;  // 1=翠绿己方 2=天蓝盟友 3=琥珀金集结 4=暖金商队 5=青白斥候 6=绯红敌袭
+  int64            depart_time_ms = 6;  // 起始时间
+  int64            arrive_time_ms = 7;  // 预计到达时间
+  repeated TilePos waypoints      = 8;  // 完整折线拐点
+}
+
+// 实时战斗单个参战单位帧数据
+message SlgBattleUnitFrame {
+  int64                      unit_entity_id  = 1;   // 部队或野怪/城池实体ID
+  int32                      side            = 2;   // 阵营（1=攻方 2=守方）
+  int64                      owner_player_id = 3;   // 所属玩家ID（野怪为0）
+  string                     name            = 4;   // 显示名称
+  int32                      lead_hero_id    = 5;   // 主将ID
+  int32                      unit_class      = 6;   // 兵种类别（1步 2骑 3弓 4法）
+  int32                      x100            = 7;   // 实时位置 X（x100）
+  int32                      y100            = 8;   // 实时位置 Y（x100）
+  int32                      current_troops  = 9;   // 当前兵力
+  int32                      max_troops      = 10;  // 初始兵力
+  int32                      shield_pool     = 11;  // 当前护盾吸收池
+  int32                      rage            = 12;  // 当前怒气值（0~1000）
+  int64                      lock_target_id  = 13;  // 当前锁定目标ID
+  repeated SlgActiveBuffView buffs           = 14;  // 当前生效Buff图标列表
+}
+
+// 实时战斗 Buff 展示摘要
+message SlgActiveBuffView {
+  int32 buff_id       = 1;  // Buff配置ID
+  int32 stacks        = 2;  // 当前叠层数
+  int32 remain_rounds = 3;  // 剩余持续拍数
+  bool  is_debuff     = 4;  // 是否为减益
+}
+
+// 实时战斗单拍动作与飘字特效帧
+message SlgBattleEventFrame {
+  int32  event_type      = 1;  // 1=普攻 2=反击 3=远程弹道 4=技能释放AoE 5=治疗 6=护盾 7=DOT 8=脱战拉脱
+  int64  source_id       = 2;  // 发起单位ID
+  int64  target_id       = 3;  // 受击/受益单位ID
+  int32  skill_id        = 4;  // 触发的技能ID（普攻为0）
+  int32  value           = 5;  // 伤害/治疗/护盾数值
+  bool   crit            = 6;  // 是否暴击
+  int32  aoe_radius_x100 = 7;  // AoE视觉半径（x100格）
+  string label           = 8;  // 特效飘字标签
+}
+
+// 坐标书签
+message SlgBookmark {
+  string id        = 1;  // 书签ID
+  string label     = 2;  // 书签名称
+  int32  server_id = 3;  // 所属大地图服ID
+  int32  x         = 4;  // X 坐标
+  int32  y         = 5;  // Y 坐标
+  int32  tag       = 6;  // 标签分类
+}
+
+// 联盟集结成员
+message SlgRallyMemberInfo {
+  int64  player_id    = 1;  // 成员玩家ID
+  string nickname     = 2;  // 成员昵称
+  int32  lead_hero_id = 3;  // 主将ID
+  int32  troops       = 4;  // 贡献兵力
+  bool   arrived      = 5;  // 是否已汇合抵达队长城池
+}
+
+// 联盟集结详情
+message SlgRallyInfo {
+  int64                       rally_id         = 1;   // 集结唯一ID
+  int32                       server_id        = 2;   // 所属大地图服ID
+  int64                       alliance_id      = 3;   // 发起联盟ID
+  int64                       leader_player_id = 4;   // 队长玩家ID
+  string                      leader_name      = 5;   // 队长昵称
+  int64                       target_obj_id    = 6;   // 目标实体ID
+  string                      target_name      = 7;   // 目标名称
+  int32                       target_x         = 8;   // 目标 X 坐标
+  int32                       target_y         = 9;   // 目标 Y 坐标
+  int32                       state            = 10;  // 1=集结等待 2=行军中 3=交战中 4=已结束
+  int64                       launch_time_ms   = 11;  // 预计发车时间戳
+  int32                       total_troops     = 12;  // 当前汇聚总兵力
+  int32                       max_troops       = 13;  // 集结容量上限
+  repeated SlgRallyMemberInfo members          = 14;  // 参战成员列表
+}
+
+// 关隘与圣坛战略据点摘要
+message SlgStrategicNode {
+  int64         obj_id              = 1;  // 实体ID
+  SlgMapObjType obj_type            = 2;  // 战略据点类型（关隘/圣坛/王座）
+  string        name                = 3;  // 名称
+  int32         x                   = 4;  // X 坐标
+  int32         y                   = 5;  // Y 坐标
+  int64         owner_alliance_id   = 6;  // 占领联盟ID
+  string        owner_alliance_name = 7;  // 占领联盟名
+}
+
+// 远景战略沙盘联盟领地色块
+message SlgMacroTerritory {
+  int64  alliance_id    = 1;  // 联盟ID
+  string alliance_name  = 2;  // 联盟名
+  int32  center_x       = 3;  // 疆域中心 X
+  int32  center_y       = 4;  // 疆域中心 Y
+  int32  radius         = 5;  // 疆域覆盖半径
+  int32  home_sector_id = 6;  // 所属区服（着色）
+}
+
+// 远景战略沙盘热点（王座/关隘/战事脉冲）
+message SlgMacroHotspot {
+  int32  hotspot_type      = 1;  // 1=帝国王座 2=关隘 3=圣坛 4=激烈交火 5=己方主城
+  int32  x                 = 2;  // X 坐标
+  int32  y                 = 3;  // Y 坐标
+  string label             = 4;  // 名称说明
+  int64  owner_alliance_id = 5;  // 归属联盟ID
+}

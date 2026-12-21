@@ -3,15 +3,19 @@ package handler
 import (
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/game/modules/account"
-	accountactor "simplegoactor/server/game/modules/account/actor"
+	sessionactor "simplegoactor/server/game/modules/session/actor"
 )
 
-// MsgPlayerLoginHandler 1 服角色登录请求处理器
+/*
+角色直连与切服登录处理器
+*/
 type MsgPlayerLoginHandler struct {
-	accountService *account.AccountService `inject:""`
+	accountService *account.AccountService `inject:""` //执行直连角色登录、创角与一次性切服票据校验
 }
 
-// 功能：（Client -> AccountActor）处理 1 服角色登录请求
-func (msgPlayerLoginHandler *MsgPlayerLoginHandler) Handle(accountActor *accountactor.AccountActor, playerLoginReq *clientpb.PlayerLoginReq) {
-	msgPlayerLoginHandler.accountService.HandlePlayerLogin(accountActor, playerLoginReq)
+/*
+功能: Handle 处理一服一进程直连角色登录、创角或切服票据登录请求
+*/
+func (msgPlayerLoginHandler *MsgPlayerLoginHandler) Handle(sessionActor *sessionactor.SessionActor, request *clientpb.PlayerLoginReq) {
+	msgPlayerLoginHandler.accountService.HandlePlayerLoginRequest(sessionActor, request)
 }

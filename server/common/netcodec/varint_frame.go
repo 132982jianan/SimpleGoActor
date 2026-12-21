@@ -20,7 +20,9 @@ var (
 	ErrFrameTooLarge = errors.New("frame payload exceeds max limit")
 )
 
-// EncodeVarint32Frame 在负载前附加 Protobuf 兼容的无符号 varint32 长度前缀
+/*
+功能: EncodeVarint32Frame 在负载前附加 Protobuf 兼容的无符号 varint32 长度前缀
+*/
 func EncodeVarint32Frame(payload []byte) []byte {
 	var lenBuf [binary.MaxVarintLen32]byte
 	headerSize := binary.PutUvarint(lenBuf[:], uint64(len(payload)))
@@ -30,7 +32,9 @@ func EncodeVarint32Frame(payload []byte) []byte {
 	return frame
 }
 
-// DecodeVarint32Frame 从完整的单个 Binary WebSocket Frame 中解析出一条或多条 varint32 分帧负载
+/*
+功能: DecodeVarint32Frame 从完整的单个 Binary WebSocket Frame 中解析出一条或多条 varint32 分帧负载
+*/
 func DecodeVarint32Frame(frame []byte) ([][]byte, error) {
 	if len(frame) == 0 {
 		return nil, ErrInvalidVarintFrame

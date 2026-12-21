@@ -13,22 +13,36 @@ message ClientMsg {
   bytes body   = 3;  // 具体消息体 Protobuf 序列化字节
 }
 
-// 登录方式
-enum LoginType {
-  LOGIN_TYPE_NONE  = 0;  // 未指定
-  LOGIN_TYPE_DEBUG = 1;  // 调试账号登录
+// 道具堆叠条目
+message ItemStack {
+  int32 item_id = 1;  // 道具配置ID
+  int64 count   = 2;  // 道具数量
 }
 
-// 玩家简要展示信息
+// 玩家简要档案信息
 message PlayerBrief {
-  int64  player_id = 1;  // 玩家唯一ID
-  string nickname  = 2;  // 玩家昵称
-  int32  score     = 3;  // 当前积分
+  int64  player_id         = 1;  // 玩家全局唯一ID
+  string account           = 2;  // 所属账号
+  string nickname          = 3;  // 领主昵称
+  int32  home_sector_id    = 4;  // 归属本服区服ID（1服/2服）
+  int32  current_server_id = 5;  // 当前真实所在游戏服ID（本服或1001 KvK）
+  int64  alliance_id       = 6;  // 归属联盟ID（0表示无联盟）
+  string alliance_tag      = 7;  // 归属联盟简称
+  int32  castle_level      = 8;  // 主城大厅等级
+  int64  power             = 9;  // 综合战力
 }
 
-// 区服信息
+// 区服基础信息
 message SectorInfo {
-  int32  sector_id = 1;  // 区服ID（固定 1 服）
-  string name      = 2;  // 区服名称
-  int32  status    = 3;  // 区服状态（1=流畅）
+  int32  sector_id        = 1;  // 区服ID（1/2）
+  string name             = 2;  // 区服名称
+  int32  status           = 3;  // 状态（1=流畅 2=繁忙 3=维护）
+  bool   allow_migrate_in = 4;  // 是否允许迁入
+  int32  registered_count = 5;  // 已注册领主数量
+}
+
+// 地图坐标点
+message TilePos {
+  int32 x = 1;  // X 坐标
+  int32 y = 2;  // Y 坐标
 }

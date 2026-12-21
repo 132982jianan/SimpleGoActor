@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+package simplegoactor.client;
+
+option go_package = "simplegoactor/server/common/proto/clientpb;clientpb";
+
+import "client/common.proto";
+import "client/error.proto";
+
+// 查询背包全量道具请求
+message BagInfoReq {
+}
+// 查询背包全量道具响应
+message BagInfoResp {
+  ErrorCode          code  = 1;  // 错误码
+  repeated ItemStack items = 2;  // 当前持有的全部道具与资源
+}
+
+// 使用背包道具请求（资源箱/体力药/护盾等）
+message ItemUseReq {
+  int32 item_id = 1;  // 道具配置ID
+  int32 count   = 2;  // 使用数量（默认1）
+}
+// 使用背包道具响应
+message ItemUseResp {
+  ErrorCode          code          = 1;  // 错误码
+  repeated ItemStack changed_items = 2;  // 变动后的道具最新余额
+  int32              stamina       = 3;  // 使用后的最新体力值
+  int64              shield_end_ms = 4;  // 使用后的最新护盾截止时间戳
+}
+
+// 背包道具增量变动推送
+message BagUpdatePush {
+  repeated ItemStack changed_items = 1;  // 变动后的道具最新余额列表
+}

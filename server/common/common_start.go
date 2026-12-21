@@ -13,7 +13,9 @@ import (
 	"simplegoactor/server/common/rpc"
 )
 
-// RegisterCommon 统一注册公共模块全部基础设施单例到 DI 容器（一屏看清公共基础设施）
+/*
+功能: RegisterCommon 统一注册公共模块全部基础设施单例到 DI 容器（一屏看清公共基础设施）
+*/
 func RegisterCommon(container *di.Container, appConfig *config.AppConfig) (etcd.NodeKind, error) {
 	nodeKind, err := etcd.ParseNodeKind(appConfig.Node.Kind)
 	if err != nil {

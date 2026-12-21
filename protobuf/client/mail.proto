@@ -1,0 +1,78 @@
+syntax = "proto3";
+
+package simplegoactor.client;
+
+option go_package = "simplegoactor/server/common/proto/clientpb;clientpb";
+
+import "client/common.proto";
+import "client/error.proto";
+
+// 查询邮箱邮件列表请求
+message MailListReq {
+  int32 category = 1;  // 0=全部 1=系统 2=战报 3=侦查 4=采集
+}
+// 查询邮箱邮件列表响应
+message MailListResp {
+  ErrorCode         code         = 1;  // 错误码
+  repeated MailItem mails        = 2;  // 邮件列表（按时间倒序）
+  int32             unread_count = 3;  // 未读邮件数
+}
+
+// 标记邮件已读请求
+message MailReadReq {
+  int64 mail_id = 1;  // 邮件ID（0表示一键全部已读）
+}
+// 标记邮件已读响应
+message MailReadResp {
+  ErrorCode code = 1;  // 错误码
+}
+
+// 领取邮件附件奖励请求
+message MailClaimReq {
+  int64 mail_id = 1;  // 邮件ID（0表示一键领取全部可领附件）
+}
+// 领取邮件附件奖励响应
+message MailClaimResp {
+  ErrorCode          code          = 1;  // 错误码
+  repeated ItemStack claimed_items = 2;  // 本次领取的道具列表
+}
+
+// 删除邮件请求
+message MailDeleteReq {
+  int64 mail_id = 1;  // 邮件ID（0表示清理全部已读且无未领附件邮件）
+}
+// 删除邮件响应
+message MailDeleteResp {
+  ErrorCode code = 1;  // 错误码
+}
+
+// 新邮件到达实时推送
+message MailNewPush {
+  MailItem mail         = 1;  // 新到达邮件
+  int32    unread_count = 2;  // 最新未读总数
+}
+
+//////////下面是一些结构//////////
+
+// 邮件分类枚举
+enum MailCategory {
+  MAIL_CATEGORY_ALL    = 0;  // 全部邮件
+  MAIL_CATEGORY_SYSTEM = 1;  // 系统奖励与公告邮件
+  MAIL_CATEGORY_BATTLE = 2;  // SLG 战斗战报邮件
+  MAIL_CATEGORY_SCOUT  = 3;  // SLG 斥候侦查情报邮件
+  MAIL_CATEGORY_GATHER = 4;  // SLG 野外采集/奇遇报告邮件
+}
+
+// 邮件条目
+message MailItem {
+  int64              mail_id      = 1;   // 邮件全局唯一ID
+  MailCategory       category     = 2;   // 邮件分类
+  string             title        = 3;   // 标题
+  string             content      = 4;   // 文本正文
+  string             report_json  = 5;   // 结构化战报/侦查/采集 JSON 载荷
+  repeated ItemStack attachments  = 6;   // 附件道具列表
+  bool               read         = 7;   // 是否已读
+  bool               claimed      = 8;   // 附件是否已领取
+  int64              created_at   = 9;   // 发送逻辑时间戳（毫秒）
+  int64              expire_at    = 10;  // 过期时间戳（毫秒）
+}

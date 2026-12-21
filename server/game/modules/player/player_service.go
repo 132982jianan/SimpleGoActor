@@ -1,184 +1,311 @@
 package player
 
 import (
-	"errors"
-	"log/slog"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	"simplegoactor/server/common/actor"
+	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/di"
+	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 	playeractor "simplegoactor/server/game/modules/player/actor"
 	"simplegoactor/server/game/modules/player/manager"
+	"simplegoactor/server/game/modules/session"
 )
 
-// PlayerService 玩家领域对外唯一服务入口（含 5 分钟后台定时存盘触发器）
+/*
+玩家领域对外唯一服务入口（负责在线玩家路由、5分钟定时刷盘、1秒队列到期检查与广播）
+*/
 type PlayerService struct {
-	playerManager *manager.PlayerManager `inject:""`
+	actorManager   *actor.ActorManager     `inject:""` //用于按 ActorID 调度、投递或注册各类业务 Actor 消息
+	playerManager  *manager.PlayerManager  `inject:""` //执行玩家上线初始化、离线队列结算、存盘与属性重算逻辑
+	sessionService *session.SessionService `inject:""` //向在线客户端 Session 下发加密协议帧或执行强制断线
 
-	saveIntervalSec int
-	stopTickerCh    chan struct{}
+	stopCh chan struct{} //通知后台常驻协程优雅退出的关闭信号通道
 }
 
-// Name 返回服务名称
-func (playerService *PlayerService) Name() string {
-	return "PlayerService"
-}
+/*
+功能: Name 返回当前生命周期服务名称用于日志与停服追踪
+*/
+func (playerService *PlayerService) Name() string { return "PlayerService" }
 
-// Order 返回玩家服务启动优先级（先于 Account/Session 启动，停服时在 Account 释放占位之后最终兜底刷盘）
-func (playerService *PlayerService) Order() int {
-	return di.OrderPlayer
-}
+/*
+功能: Order 返回当前服务在 Lifecycle 中的启动优先级顺序
+*/
+func (playerService *PlayerService) Order() int { return di.OrderPlayer }
 
-// Init 读取 Luban 定时存盘间隔并初始化停止信号通道
+/*
+功能: Init 初始化当前服务的运行期内部数据结构与前置状态
+*/
 func (playerService *PlayerService) Init() error {
+	playerService.stopCh = make(chan struct{})
+	return nil
+}
+
+/*
+功能: Start 启动 5 分钟脏数据定时刷盘与 1 秒内城队列完工驱动定时器（绝不直接读写状态，严格通过 BroadcastProto 投递邮箱）
+*/
+func (playerService *PlayerService) Start() error {
 	saveIntervalSec := int(config.Global().PlayerSaveIntervalSec)
 	if saveIntervalSec <= 0 {
 		saveIntervalSec = 300
 	}
-	playerService.saveIntervalSec = saveIntervalSec
-	playerService.stopTickerCh = make(chan struct{})
-	return nil
-}
-
-// Start 启动每 5 分钟向所有存活 PlayerActor 广播 PlayerSaveTickAsk 的定时协程
-func (playerService *PlayerService) Start() error {
-	go playerService.saveTickLoop()
-	return nil
-}
-
-// Stop 先停止定时存盘触发器，再优雅刷盘并关闭全部 PlayerActor
-func (playerService *PlayerService) Stop() error {
-	select {
-	case <-playerService.stopTickerCh:
-	default:
-		close(playerService.stopTickerCh)
-	}
-	return actor.FinalizeProto[playeractor.PlayerActorID](
-		&rpcpb.PlayerShutdownAsk{},
-	)
-}
-
-func (playerService *PlayerService) saveTickLoop() {
-	saveTicker := time.NewTicker(time.Duration(playerService.saveIntervalSec) * time.Second)
-	defer saveTicker.Stop()
-
-	for {
-		select {
-		case <-playerService.stopTickerCh:
-			return
-		case <-saveTicker.C:
-			if err := actor.BroadcastProto[playeractor.PlayerActorID](&rpcpb.PlayerSaveTickAsk{}); err != nil {
-				slog.Warn("broadcast PlayerSaveTickAsk failed", "error", err)
+	go func() {
+		saveTicker := time.NewTicker(time.Duration(saveIntervalSec) * time.Second)
+		queueTicker := time.NewTicker(1 * time.Second)
+		defer saveTicker.Stop()
+		defer queueTicker.Stop()
+		for {
+			select {
+			case <-playerService.stopCh:
+				return
+			case <-saveTicker.C:
+				actor.BroadcastProtoWith[playeractor.PlayerActorID](playerService.actorManager, &rpcpb.PlayerSaveTickAsk{})
+			case <-queueTicker.C:
+				actor.BroadcastProtoWith[playeractor.PlayerActorID](playerService.actorManager, &rpcpb.PlayerQueueTickAsk{
+					NowMs: clock.NowMillis(),
+				})
 			}
 		}
+	}()
+	return nil
+}
+
+/*
+功能: Stop 优雅停止当前服务并释放网络连接、定时任务与 Actor 资源
+*/
+func (playerService *PlayerService) Stop() error {
+	if playerService.stopCh != nil {
+		select {
+		case <-playerService.stopCh:
+		default:
+			close(playerService.stopCh)
+		}
 	}
+	return actor.FinalizeProtoWith[playeractor.PlayerActorID](playerService.actorManager, &rpcpb.PlayerShutdownAsk{})
 }
 
-// 功能：向目标 PlayerActor 投递角色登录并创建 Actor 请求
-func (playerService *PlayerService) RequestPlayerLogin(
-	playerID int64,
-	account string,
-	sessionID int64,
-	sectorID int32,
-) (*rpcpb.PlayerLoginAnswer, error) {
-	return actor.CallProto[*rpcpb.PlayerLoginAnswer](
-		playeractor.PlayerActorID{PlayerID: playerID},
-		&rpcpb.PlayerLoginAsk{
-			PlayerId:  playerID,
-			Account:   account,
-			SessionId: sessionID,
-			SectorId:  sectorID,
-		},
-	)
+/*
+功能: RequestPlayerOnline 触发玩家上线初始化（跨服互踢/登录/切服票据接管调用）
+*/
+func (playerService *PlayerService) RequestPlayerOnline(playerID int64, ask *rpcpb.PlayerOnlineAsk) (*rpcpb.PlayerOnlineAnswer, error) {
+	return actor.CallProtoWith[*rpcpb.PlayerOnlineAnswer](playerService.actorManager, playeractor.PlayerActorID{PlayerID: playerID}, ask)
 }
 
-// 功能：向目标 PlayerActor 同步投递玩家下线请求（确保先刷盘再返回，供 AccountActor 释放占位）
-func (playerService *PlayerService) RequestPlayerLogout(playerID int64, reason string) error {
-	_, err := actor.CallProto[*rpcpb.PlayerLogoutAnswer](
-		playeractor.PlayerActorID{PlayerID: playerID},
-		&rpcpb.PlayerLogoutAsk{Reason: reason},
-	)
-	if errors.Is(err, actor.ErrActorNotFound) {
-		return nil
-	}
-	return err
+/*
+功能: PostPlayerClientMsg 将客户端上行业务请求投递至 PlayerActor 邮箱
+*/
+func (playerService *PlayerService) PostPlayerClientMsg(playerID int64, sessionID int64, msgID int32, seq int32, body []byte) {
+	_ = playerService.actorManager.PostProto(playeractor.PlayerActorID{PlayerID: playerID}, &rpcpb.PlayerClientMsgAsk{
+		SessionId: sessionID,
+		MsgId:     msgID,
+		Seq:       seq,
+		Body:      body,
+	})
 }
 
-// 功能：将客户端上行消息异步投递至目标 PlayerActor 邮箱
-func (playerService *PlayerService) NotifyPlayerClientMsg(
-	playerID int64,
-	sessionID int64,
-	msgID int32,
-	seq int32,
-	body []byte,
-) {
-	if playerID <= 0 {
+/*
+功能: RequestPlayerOffline 通知玩家会话断开保存并释放 PlayerActor
+*/
+func (playerService *PlayerService) RequestPlayerOffline(playerID int64, sessionID int64, reason string) {
+	_, _ = actor.CallProtoWith[*rpcpb.PlayerOfflineAnswer](playerService.actorManager, playeractor.PlayerActorID{PlayerID: playerID}, &rpcpb.PlayerOfflineAsk{
+		SessionId: sessionID,
+		Reason:    reason,
+	})
+}
+
+/*
+功能: PushProtoToPlayer 向指定在线玩家推送客户端 Protobuf 消息（若在线直推 Session，零多余开销）
+*/
+func (playerService *PlayerService) PushProtoToPlayer(playerID int64, msgID clientpb.MsgId, msg proto.Message) {
+	sessionID := playerService.playerManager.GetOnlineSessionID(playerID)
+	if sessionID <= 0 {
 		return
 	}
-	_ = actor.PostProto(
-		playeractor.PlayerActorID{PlayerID: playerID},
-		&rpcpb.PlayerClientMsgAsk{
-			SessionId: sessionID,
-			MsgId:     msgID,
-			Seq:       seq,
-			Body:      body,
-		},
-	)
+	playerService.sessionService.NotifySendProto(sessionID, msgID, msg)
 }
 
-// 功能：在 PlayerActor 邮箱内路由分发客户端上行请求（DailyClaim / Gomoku*）
-func (playerService *PlayerService) HandlePlayerClientMsg(playerActor *playeractor.PlayerActor, playerClientMsgAsk *rpcpb.PlayerClientMsgAsk) (*rpcpb.PlayerClientMsgAnswer, error) {
-	return playerService.playerManager.HandlePlayerClientMsg(playerActor, playerClientMsgAsk)
-}
-
-// 功能：向在线玩家转发下行推送消息
-func (playerService *PlayerService) RequestPushClientMsg(
-	gamePushClientMsgAsk *rpcpb.GamePushClientMsgAsk,
-) (*rpcpb.GamePushClientMsgAnswer, error) {
-	pushAnswer, err := actor.CallProto[*rpcpb.PlayerPushClientMsgAnswer](
-		playeractor.PlayerActorID{PlayerID: gamePushClientMsgAsk.GetPlayerId()},
-		&rpcpb.PlayerPushClientMsgAsk{
-			MsgId: gamePushClientMsgAsk.GetMsgId(),
-			Body:  gamePushClientMsgAsk.GetBody(),
-		},
-	)
-	if errors.Is(err, actor.ErrActorNotFound) {
-		return &rpcpb.GamePushClientMsgAnswer{Delivered: false}, nil
+/*
+功能: PushRawToPlayer 向指定在线玩家推送已序列化消息字节
+*/
+func (playerService *PlayerService) PushRawToPlayer(playerID int64, msgID int32, body []byte) bool {
+	sessionID := playerService.playerManager.GetOnlineSessionID(playerID)
+	if sessionID <= 0 {
+		return false
 	}
-	if err != nil {
-		return nil, err
+	playerService.sessionService.NotifySendRaw(sessionID, msgID, body)
+	return true
+}
+
+/*
+功能: BroadcastRawToOnlinePlayers 实现 OnlineBroadcaster 接口，向本服全部在线玩家广播消息
+*/
+func (playerService *PlayerService) BroadcastRawToOnlinePlayers(msgID int32, body []byte) int32 {
+	sessions := playerService.playerManager.AllOnlineSessions()
+	for _, sid := range sessions {
+		playerService.sessionService.NotifySendRaw(sid, msgID, body)
 	}
-	return &rpcpb.GamePushClientMsgAnswer{Delivered: pushAnswer.GetDelivered()}, nil
+	return int32(len(sessions))
 }
 
-// 功能：Actor 邮箱内同步处理角色登录
-func (playerService *PlayerService) HandlePlayerLogin(playerActor *playeractor.PlayerActor, playerLoginAsk *rpcpb.PlayerLoginAsk) (*rpcpb.PlayerLoginAnswer, error) {
-	return playerService.playerManager.HandlePlayerLogin(playerActor, playerLoginAsk)
+/*
+功能: SendToActor 向当前 PlayerActor 绑定会话发包（供同节点业务 Handler 在 PlayerActor 邮箱内直接回复）
+*/
+func (playerService *PlayerService) SendToActor(playerActor *playeractor.PlayerActor, msgID clientpb.MsgId, msg proto.Message) {
+	playerService.playerManager.SendProtoToActor(playerActor, msgID, msg)
 }
 
-// 功能：Actor 邮箱内同步处理每日领豆
-func (playerService *PlayerService) HandleDailyClaim(playerActor *playeractor.PlayerActor) {
-	playerService.playerManager.HandleDailyClaim(playerActor)
+/*
+功能: PersistActor 在 PlayerActor 邮箱内立即持久化主档
+*/
+func (playerService *PlayerService) PersistActor(playerActor *playeractor.PlayerActor) {
+	playerService.playerManager.PersistPlayer(playerActor)
 }
 
-// 功能：Actor 邮箱内同步处理定时脏数据存盘
-func (playerService *PlayerService) HandlePlayerSaveTick(playerActor *playeractor.PlayerActor) (*rpcpb.PlayerSaveTickAnswer, error) {
-	return playerService.playerManager.HandlePlayerSaveTick(playerActor)
+/*
+功能: SyncPowerAndCityMeta 在 PlayerActor 邮箱内同步战力、本服跳表、大地图主城与联盟战力
+*/
+func (playerService *PlayerService) SyncPowerAndCityMeta(playerActor *playeractor.PlayerActor) {
+	playerService.playerManager.SyncPowerAndCityMeta(playerActor)
 }
 
-// 功能：Actor 邮箱内同步转发下行客户端推送
-func (playerService *PlayerService) HandlePlayerPushClientMsg(playerActor *playeractor.PlayerActor, playerPushClientMsgAsk *rpcpb.PlayerPushClientMsgAsk) (*rpcpb.PlayerPushClientMsgAnswer, error) {
-	return playerService.playerManager.HandlePlayerPushClientMsg(playerActor, playerPushClientMsgAsk)
+/*
+功能: SettleFinishedQueues 在 PlayerActor 邮箱内主动结算到期队列
+*/
+func (playerService *PlayerService) SettleFinishedQueues(playerActor *playeractor.PlayerActor, nowMs int64, pushClient bool) int {
+	return playerService.playerManager.SettleFinishedQueues(playerActor, nowMs, pushClient)
 }
 
-// 功能：Actor 邮箱内同步处理玩家下线
-func (playerService *PlayerService) HandlePlayerLogout(playerActor *playeractor.PlayerActor, playerLogoutAsk *rpcpb.PlayerLogoutAsk) (*rpcpb.PlayerLogoutAnswer, error) {
-	return playerService.playerManager.HandlePlayerLogout(playerActor, playerLogoutAsk)
+/*
+功能: OnlineCount 返回本服当前在线玩家数
+*/
+func (playerService *PlayerService) OnlineCount() int32 {
+	return playerService.playerManager.OnlinePlayerCount()
 }
 
-// 功能：Actor 邮箱内同步处理停服关闭
-func (playerService *PlayerService) HandlePlayerShutdown(playerActor *playeractor.PlayerActor) (*rpcpb.PlayerShutdownAnswer, error) {
-	return playerService.playerManager.HandlePlayerShutdown(playerActor)
+/*
+功能: PostAllianceNotify 将独立联盟服主动推送通知投递至对应 PlayerActor 邮箱
+*/
+func (playerService *PlayerService) PostAllianceNotify(playerID int64, ask *rpcpb.PlayerAllianceNotifyInternalAsk) {
+	_ = playerService.actorManager.PostProto(playeractor.PlayerActorID{PlayerID: playerID}, ask)
+}
+
+/*
+功能: PostMarchReturn 异步投递大地图部队归城入账（严禁在 Region/Battle 中 CallProto Player）
+*/
+func (playerService *PlayerService) PostMarchReturn(playerID int64, ask *rpcpb.PlayerMarchReturnAsk) {
+	_ = playerService.actorManager.PostProto(playeractor.PlayerActorID{PlayerID: playerID}, ask)
+}
+
+/*
+功能: RequestCityAttacked 同步/异步结算主城遭攻城掠夺
+*/
+func (playerService *PlayerService) RequestCityAttacked(playerID int64, ask *rpcpb.PlayerCityAttackedAsk) (*rpcpb.PlayerCityAttackedAnswer, error) {
+	return actor.CallProtoWith[*rpcpb.PlayerCityAttackedAnswer](playerService.actorManager, playeractor.PlayerActorID{PlayerID: playerID}, ask)
+}
+
+/*
+功能: RequestGmGrant 向玩家邮箱投递 GM 发奖
+*/
+func (playerService *PlayerService) RequestGmGrant(playerID int64, ask *rpcpb.PlayerGmGrantInternalAsk) (*rpcpb.PlayerGmGrantInternalAnswer, error) {
+	return actor.CallProtoWith[*rpcpb.PlayerGmGrantInternalAnswer](playerService.actorManager, playeractor.PlayerActorID{PlayerID: playerID}, ask)
+}
+
+/*
+功能: RequestForceReturnKvk 向 KvK 战场在线玩家下发强制返乡指令
+*/
+func (playerService *PlayerService) RequestForceReturnKvk(playerID int64, onlineRedirect bool) bool {
+	ans, err := actor.CallProtoWith[*rpcpb.PlayerForceReturnKvkAnswer](playerService.actorManager, playeractor.PlayerActorID{PlayerID: playerID}, &rpcpb.PlayerForceReturnKvkAsk{
+		OnlineRedirect: onlineRedirect,
+	})
+	return err == nil && ans != nil && ans.GetOk()
+}
+
+// ==================== ActorHandler 路由回调 ====================
+
+/*
+功能: HandlePlayerOnline 处理玩家登录绑定 Session、补算离线队列与推送初始全量快照
+*/
+func (playerService *PlayerService) HandlePlayerOnline(a *playeractor.PlayerActor, ask *rpcpb.PlayerOnlineAsk) (*rpcpb.PlayerOnlineAnswer, error) {
+	return playerService.playerManager.HandlePlayerOnline(a, ask)
+}
+
+/*
+功能: HandlePlayerClientMsg 在 PlayerActor 邮箱内按 MsgId 分发玩家业务上行协议
+*/
+func (playerService *PlayerService) HandlePlayerClientMsg(a *playeractor.PlayerActor, ask *rpcpb.PlayerClientMsgAsk) (*rpcpb.PlayerClientMsgAnswer, error) {
+	return playerService.playerManager.HandlePlayerClientMsg(a, ask)
+}
+
+/*
+功能: HandlePlayerOffline 处理玩家离线状态清理、最后存盘并通知联盟服在线状态变更
+*/
+func (playerService *PlayerService) HandlePlayerOffline(a *playeractor.PlayerActor, ask *rpcpb.PlayerOfflineAsk) (*rpcpb.PlayerOfflineAnswer, error) {
+	return playerService.playerManager.HandlePlayerOffline(a, ask)
+}
+
+/*
+功能: HandlePlayerSaveTick 定时将脏标记的玩家主档持久化写回 MongoDB
+*/
+func (playerService *PlayerService) HandlePlayerSaveTick(a *playeractor.PlayerActor) (*rpcpb.PlayerSaveTickAnswer, error) {
+	return playerService.playerManager.HandlePlayerSaveTick(a)
+}
+
+/*
+功能: HandlePlayerQueueTick 定时巡检并结算已完成的内城建筑、科技、练兵与治疗队列
+*/
+func (playerService *PlayerService) HandlePlayerQueueTick(a *playeractor.PlayerActor, ask *rpcpb.PlayerQueueTickAsk) (*rpcpb.PlayerQueueTickAnswer, error) {
+	return playerService.playerManager.HandlePlayerQueueTick(a, ask)
+}
+
+/*
+功能: HandlePlayerPushRaw 向玩家当前绑定的在线 Session 转发已编码下行推送消息
+*/
+func (playerService *PlayerService) HandlePlayerPushRaw(a *playeractor.PlayerActor, ask *rpcpb.PlayerPushRawAsk) (*rpcpb.PlayerPushRawAnswer, error) {
+	return playerService.playerManager.HandlePlayerPushRaw(a, ask)
+}
+
+/*
+功能: HandlePlayerAllianceNotify 在 PlayerActor 内接收独立联盟服主动推送的帮助减时、科技升级或入退盟事件
+*/
+func (playerService *PlayerService) HandlePlayerAllianceNotify(a *playeractor.PlayerActor, ask *rpcpb.PlayerAllianceNotifyInternalAsk) (*rpcpb.PlayerAllianceNotifyInternalAnswer, error) {
+	return playerService.playerManager.HandlePlayerAllianceNotify(a, ask)
+}
+
+/*
+功能: HandlePlayerMarchReturn 在 PlayerActor 内处理行军归城部队兵力、重伤兵、采集资源与英雄经验入账
+*/
+func (playerService *PlayerService) HandlePlayerMarchReturn(a *playeractor.PlayerActor, ask *rpcpb.PlayerMarchReturnAsk) (*rpcpb.PlayerMarchReturnAnswer, error) {
+	return playerService.playerManager.HandlePlayerMarchReturn(a, ask)
+}
+
+/*
+功能: HandlePlayerCityAttacked 在 PlayerActor 内处理主城遇袭回写、伤兵入医院与失火状态更新
+*/
+func (playerService *PlayerService) HandlePlayerCityAttacked(a *playeractor.PlayerActor, ask *rpcpb.PlayerCityAttackedAsk) (*rpcpb.PlayerCityAttackedAnswer, error) {
+	return playerService.playerManager.HandlePlayerCityAttacked(a, ask)
+}
+
+/*
+功能: HandlePlayerForceReturnKvk 在 PlayerActor 内执行 KvK 赛季结束强制召回并迁回原服
+*/
+func (playerService *PlayerService) HandlePlayerForceReturnKvk(a *playeractor.PlayerActor, ask *rpcpb.PlayerForceReturnKvkAsk) (*rpcpb.PlayerForceReturnKvkAnswer, error) {
+	return playerService.playerManager.HandlePlayerForceReturnKvk(a, ask)
+}
+
+/*
+功能: HandlePlayerGmGrant 处理 GM 调试指令发放资源、道具、加速或修改玩家数据
+*/
+func (playerService *PlayerService) HandlePlayerGmGrant(a *playeractor.PlayerActor, ask *rpcpb.PlayerGmGrantInternalAsk) (*rpcpb.PlayerGmGrantInternalAnswer, error) {
+	return playerService.playerManager.HandlePlayerGmGrant(a, ask)
+}
+
+/*
+功能: HandlePlayerShutdown 优雅停服时强制持久化玩家数据并关闭 PlayerActor
+*/
+func (playerService *PlayerService) HandlePlayerShutdown(a *playeractor.PlayerActor) (*rpcpb.PlayerShutdownAnswer, error) {
+	return playerService.playerManager.HandlePlayerShutdown(a)
 }

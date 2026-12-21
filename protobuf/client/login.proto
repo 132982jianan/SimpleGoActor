@@ -14,91 +14,70 @@ message HeartReq {
 // 心跳响应
 message HeartResp {
   ErrorCode code        = 1;  // 错误码
-  int64     server_time = 2;  // 服务端时间戳（毫秒）
+  int64     server_time = 2;  // 服务端逻辑时间戳（毫秒）
 }
 
-// 账号登录请求
-message AccountLoginReq {
-  LoginType login_type = 1;  // 登录方式
-  string    account    = 2;  // 账号标识
-}
-// 账号登录响应
-message AccountLoginResp {
-  ErrorCode code    = 1;  // 错误码
-  string    account = 2;  // 登录成功的账号标识
-}
-
-// 区服列表请求
-message SectorListReq {
-}
-// 区服列表响应
-message SectorListResp {
-  ErrorCode           code    = 1;  // 错误码
-  repeated SectorInfo sectors = 2;  // 区服列表（固定 1 服）
-}
-
-// 角色登录请求
+// 角色登录请求（一服一进程直连：支持常规选服登录/首次建角，以及切服一次性 transfer_token 无缝登录）
 message PlayerLoginReq {
-  int32 sector_id = 1;  // 目标区服ID（固定为 1）
+  string account        = 1;  // 调试账号标识
+  int32  home_sector_id = 2;  // 目标归属本服ID（1或2）
+  string transfer_token = 3;  // 切服一次性票据（常规登录留空）
+  string nickname       = 4;  // 首次创角可选领主昵称
 }
 // 角色登录响应
 message PlayerLoginResp {
-  ErrorCode code      = 1;  // 错误码
-  int64     player_id = 2;  // 角色唯一ID
+  ErrorCode   code              = 1;  // 错误码
+  PlayerBrief brief             = 2;  // 玩家简要档案
+  int32       current_server_id = 3;  // 当前所在游戏服ID
+  bool        is_kvk_server     = 4;  // 当前连接是否为 KvK 跨服战场服
+  int64       server_time_ms    = 5;  // 服务端当前逻辑时间戳
 }
 
-// 每日领豆请求
-message DailyClaimReq {
-}
-// 每日领豆响应
-message DailyClaimResp {
-  ErrorCode code        = 1;  // 错误码
-  int64     claim_beans = 2;  // 本次领取欢乐豆数量
-  int64     total_beans = 3;  // 领取后总欢乐豆数量
-  string    claim_day   = 4;  // 领取日期（上海时区 YYYY-MM-DD）
-}
-
-// 账号登出/被踢推送
-message AccountLogoutPush {
-  LogoutReason reason  = 1;  // 登出原因
-  string       message = 2;  // 提示说明
-}
-
-// 账号登录失败推送
-message AccountFailPush {
-  ErrorCode code    = 1;  // 失败错误码
-  string    message = 2;  // 失败提示说明
-}
-
-// 玩家档案信息推送
+// 玩家主档摘要推送
 message PlayerInfoPush {
-  int64  player_id      = 1;   // 玩家唯一ID
-  string account        = 2;   // 所属账号
-  string nickname       = 3;   // 玩家昵称
-  int64  beans          = 4;   // 当前欢乐豆余额
-  int32  score          = 5;   // 当前五子棋积分
-  int32  win_count      = 6;   // 累计胜场
-  int32  lose_count     = 7;   // 累计负场
-  int32  draw_count     = 8;   // 累计平场
-  string last_claim_day = 9;   // 上次每日领豆日期（YYYY-MM-DD）
-  bool   can_claim_today = 10; // 今日是否可领取每日欢乐豆
-  bool   matching       = 11;  // 当前是否处于匹配中
-  int64  room_id        = 12;  // 当前所在对局房间ID（0表示不在房间）
+  PlayerBrief brief          = 1;  // 玩家简要档案
+  int64       server_time_ms = 2;  // 当前逻辑时间戳
 }
 
-// 角色登录完成推送
-message PlayerLoginFinishPush {
-  int64 player_id       = 1;  // 玩家唯一ID
-  bool  has_active_room = 2;  // 是否存在待重连的未结束对局
-  int64 active_room_id  = 3;  // 待重连对局房间ID
+// 账号被顶号/停服踢下线推送
+message AccountKickedPush {
+  LogoutReason reason  = 1;  // 踢出原因
+  string       message = 2;  // 提示文案
+}
+
+// 同构切服/迁服/KvK 自动重连重定向推送
+message SlgServerRedirectPush {
+  RedirectReason reason           = 1;  // 切服原因（迁服/进KvK/离KvK）
+  int32          from_server_id   = 2;  // 源游戏服ID
+  int32          target_server_id = 3;  // 目标游戏服ID
+  string         target_ws_url    = 4;  // 目标游戏服直连 WS 地址
+  string         transfer_token   = 5;  // 30秒一次性免密切服票据
+  int32          new_x            = 6;  // 目标服新主城 X 坐标
+  int32          new_y            = 7;  // 目标服新主城 Y 坐标
+  string         notice           = 8;  // 过场提示文案
+}
+
+// 分布式逻辑时钟同步推送
+message ClockSyncPush {
+  int64 server_time_ms = 1;  // 最新服务端逻辑时间戳（毫秒）
+  int64 offset_ms      = 2;  // 当前逻辑时钟偏移量（毫秒）
 }
 
 //////////下面是一些结构//////////
 
 // 账号登出原因
 enum LogoutReason {
-  LOGOUT_REASON_NONE        = 0;  // 未指定
-  LOGOUT_OTHER_LOGIN        = 1;  // 账号在其他设备登录被顶号
-  LOGOUT_SERVER_SHUTDOWN    = 2;  // 服务器停服维护
-  LOGOUT_HEARTBEAT_TIMEOUT  = 3;  // 心跳超时断开
+  LOGOUT_REASON_NONE       = 0;  // 未指定
+  LOGOUT_OTHER_LOGIN       = 1;  // 账号在其他设备登录被顶号
+  LOGOUT_SERVER_SHUTDOWN   = 2;  // 服务器停服维护
+  LOGOUT_HEARTBEAT_TIMEOUT = 3;  // 心跳超时断开
+  LOGOUT_SERVER_TRANSFER   = 4;  // 切服搬迁完成释放旧连接
+}
+
+// 切服重定向原因
+enum RedirectReason {
+  REDIRECT_REASON_NONE = 0;  // 未指定
+  REDIRECT_MIGRATE     = 1;  // 永久迁服（1服<->2服）
+  REDIRECT_KVK_ENTER   = 2;  // 进入 KvK 跨服战场（1/2服 -> 1001）
+  REDIRECT_KVK_EXIT    = 3;  // 离开或赛终返乡（1001 -> 1/2服）
 }

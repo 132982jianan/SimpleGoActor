@@ -1,0 +1,109 @@
+syntax = "proto3";
+
+package simplegoactor.client;
+
+option go_package = "simplegoactor/server/common/proto/clientpb;clientpb";
+
+import "client/error.proto";
+
+// 永久迁服前置条件与可选目标服预检请求
+message SlgMigratePreviewReq {
+}
+// 永久迁服前置条件与可选目标服预检响应
+message SlgMigratePreviewResp {
+  ErrorCode                       code                = 1;  // 错误码
+  int32                           current_sector_id   = 2;  // 当前归属区服ID
+  int64                           migrate_item_count  = 3;  // 当前持有移民令数量
+  int64                           cooldown_remain_sec = 4;  // 迁服剩余冷却秒数（0表示已就绪）
+  bool                            no_alliance_ok      = 5;  // 前置校验：已退出联盟
+  bool                            no_march_ok         = 6;  // 前置校验：无在外部队与集结
+  bool                            not_in_kvk_ok       = 7;  // 前置校验：未身处跨服战场
+  bool                            item_enough_ok      = 8;  // 前置校验：移民令足够
+  repeated SlgMigrateTargetSector targets             = 9;  // 可迁入目标区服列表
+}
+
+// 执行永久迁服（1服 <-> 2服，触发同构切服重定向）请求
+message SlgMigrateServerReq {
+  int32 target_sector_id = 1;  // 目标区服ID（1或2）
+}
+// 执行永久迁服响应
+message SlgMigrateServerResp {
+  ErrorCode code             = 1;  // 错误码
+  int32     target_server_id = 2;  // 目标游戏服ID
+  string    target_ws_url    = 3;  // 目标服直连 WS 地址
+  string    transfer_token   = 4;  // 一次性切服票据
+  int32     new_x            = 5;  // 新服安全区落点 X
+  int32     new_y            = 6;  // 新服安全区落点 Y
+}
+
+// 查询跨服 KvK 赛程阶段与阵营积分请求
+message SlgKvkInfoReq {
+}
+// 查询跨服 KvK 赛程阶段与阵营积分响应
+message SlgKvkInfoResp {
+  ErrorCode                  code                = 1;   // 错误码
+  int32                      season_id           = 2;   // 当前赛季编号
+  string                     season_name         = 3;   // 赛季名称
+  int32                      phase               = 4;   // 当前阶段（0休战 1预告 2备战 3激战 4结算）
+  int64                      phase_end_time_ms   = 5;   // 当前阶段预计结束时间戳
+  int32                      kvk_server_id       = 6;   // 跨服战场服ID（1001）
+  bool                       in_kvk_server       = 7;   // 当前玩家是否身处跨服战场
+  int64                      teleport_item_count = 8;   // 持有跨服传送令数量
+  int64                      my_kvk_score        = 9;   // 我的个人KvK积分
+  repeated SlgKvkSectorScore sector_scores       = 10;  // 各参战区服（1服/2服）阵营积分排行
+}
+
+// 传送进入跨服 KvK 战场（触发同构切服至 game1001）请求
+message SlgKvkEnterReq {
+}
+// 传送进入跨服 KvK 战场响应
+message SlgKvkEnterResp {
+  ErrorCode code           = 1;  // 错误码
+  int32     kvk_server_id  = 2;  // 跨服战场服ID（1001）
+  string    target_ws_url  = 3;  // 跨服战场直连 WS 地址
+  string    transfer_token = 4;  // 一次性切服票据
+  int32     new_x          = 5;  // 跨服战场分阵营落点 X
+  int32     new_y          = 6;  // 跨服战场分阵营落点 Y
+}
+
+// 主动离开跨服战场返回本服（触发同构切服回 homeSectorId）请求
+message SlgKvkExitReq {
+}
+// 主动离开跨服战场返回本服响应
+message SlgKvkExitResp {
+  ErrorCode code           = 1;  // 错误码
+  int32     home_server_id = 2;  // 本服游戏服ID
+  string    target_ws_url  = 3;  // 本服直连 WS 地址
+  string    transfer_token = 4;  // 一次性切服票据
+  int32     home_x         = 5;  // 本服原主城 X 坐标
+  int32     home_y         = 6;  // 本服原主城 Y 坐标
+}
+
+// 跨服 KvK 阶段变更与实时战报推送
+message SlgKvkStatePush {
+  int32                      season_id         = 1;  // 赛季ID
+  int32                      phase             = 2;  // 最新阶段
+  int64                      phase_end_time_ms = 3;  // 阶段结束时间戳
+  string                     notice            = 4;  // 阶段广播公告
+  repeated SlgKvkSectorScore sector_scores     = 5;  // 最新阵营积分
+}
+
+//////////下面是一些结构//////////
+
+// 可迁入的目标区服条目
+message SlgMigrateTargetSector {
+  int32  sector_id        = 1;  // 目标区服ID
+  string sector_name      = 2;  // 目标区服名
+  int32  status           = 3;  // 状态（1=流畅 2=维护）
+  bool   allow_migrate_in = 4;  // 是否允许迁入
+  bool   has_role         = 5;  // 本账号在该服是否已有角色
+  int32  registered_count = 6;  // 区服人数
+}
+
+// KvK 参战区服阵营积分
+message SlgKvkSectorScore {
+  int32  sector_id   = 1;  // 区服ID
+  string sector_name = 2;  // 区服名
+  int64  score       = 3;  // 阵营总积分
+  int64  total_kills = 4;  // 阵营累计击杀
+}

@@ -10,7 +10,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	clientpb "simplegoactor/server/common/proto/clientpb"
 	sync "sync"
 	unsafe "unsafe"
 )
@@ -22,11 +21,10 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// WebSocket 加密握手完成创建 SessionActor
 type SessionConnectedAsk struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SessionId     int64                  `protobuf:"varint,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`   // 会话唯一ID
-	RemoteAddr    string                 `protobuf:"bytes,2,opt,name=remote_addr,json=remoteAddr,proto3" json:"remote_addr,omitempty"` // 客户端远端地址
+	RemoteAddr    string                 `protobuf:"bytes,2,opt,name=remote_addr,json=remoteAddr,proto3" json:"remote_addr,omitempty"` // 客户端地址
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -75,9 +73,9 @@ func (x *SessionConnectedAsk) GetRemoteAddr() string {
 	return ""
 }
 
-// WebSocket 加密握手完成响应
 type SessionConnectedAnswer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否成功
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -112,8 +110,14 @@ func (*SessionConnectedAnswer) Descriptor() ([]byte, []int) {
 	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{1}
 }
 
-// 会话收到客户端上行 ClientMsg
-type SessionClientMsgAsk struct {
+func (x *SessionConnectedAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type SessionRecvClientMsgAsk struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	MsgId         int32                  `protobuf:"varint,1,opt,name=msg_id,json=msgId,proto3" json:"msg_id,omitempty"` // 消息ID
 	Seq           int32                  `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`                  // 请求序号
@@ -122,20 +126,20 @@ type SessionClientMsgAsk struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SessionClientMsgAsk) Reset() {
-	*x = SessionClientMsgAsk{}
+func (x *SessionRecvClientMsgAsk) Reset() {
+	*x = SessionRecvClientMsgAsk{}
 	mi := &file_rpc_actor_internal_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SessionClientMsgAsk) String() string {
+func (x *SessionRecvClientMsgAsk) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SessionClientMsgAsk) ProtoMessage() {}
+func (*SessionRecvClientMsgAsk) ProtoMessage() {}
 
-func (x *SessionClientMsgAsk) ProtoReflect() protoreflect.Message {
+func (x *SessionRecvClientMsgAsk) ProtoReflect() protoreflect.Message {
 	mi := &file_rpc_actor_internal_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -147,53 +151,53 @@ func (x *SessionClientMsgAsk) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SessionClientMsgAsk.ProtoReflect.Descriptor instead.
-func (*SessionClientMsgAsk) Descriptor() ([]byte, []int) {
+// Deprecated: Use SessionRecvClientMsgAsk.ProtoReflect.Descriptor instead.
+func (*SessionRecvClientMsgAsk) Descriptor() ([]byte, []int) {
 	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *SessionClientMsgAsk) GetMsgId() int32 {
+func (x *SessionRecvClientMsgAsk) GetMsgId() int32 {
 	if x != nil {
 		return x.MsgId
 	}
 	return 0
 }
 
-func (x *SessionClientMsgAsk) GetSeq() int32 {
+func (x *SessionRecvClientMsgAsk) GetSeq() int32 {
 	if x != nil {
 		return x.Seq
 	}
 	return 0
 }
 
-func (x *SessionClientMsgAsk) GetBody() []byte {
+func (x *SessionRecvClientMsgAsk) GetBody() []byte {
 	if x != nil {
 		return x.Body
 	}
 	return nil
 }
 
-// 会话处理客户端上行 ClientMsg 响应
-type SessionClientMsgAnswer struct {
+type SessionRecvClientMsgAnswer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否受理
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SessionClientMsgAnswer) Reset() {
-	*x = SessionClientMsgAnswer{}
+func (x *SessionRecvClientMsgAnswer) Reset() {
+	*x = SessionRecvClientMsgAnswer{}
 	mi := &file_rpc_actor_internal_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SessionClientMsgAnswer) String() string {
+func (x *SessionRecvClientMsgAnswer) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SessionClientMsgAnswer) ProtoMessage() {}
+func (*SessionRecvClientMsgAnswer) ProtoMessage() {}
 
-func (x *SessionClientMsgAnswer) ProtoReflect() protoreflect.Message {
+func (x *SessionRecvClientMsgAnswer) ProtoReflect() protoreflect.Message {
 	mi := &file_rpc_actor_internal_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -205,17 +209,23 @@ func (x *SessionClientMsgAnswer) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SessionClientMsgAnswer.ProtoReflect.Descriptor instead.
-func (*SessionClientMsgAnswer) Descriptor() ([]byte, []int) {
+// Deprecated: Use SessionRecvClientMsgAnswer.ProtoReflect.Descriptor instead.
+func (*SessionRecvClientMsgAnswer) Descriptor() ([]byte, []int) {
 	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{3}
 }
 
-// 向客户端会话下行发送消息
+func (x *SessionRecvClientMsgAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
 type SessionSendMsgAsk struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	MsgId         int32                  `protobuf:"varint,1,opt,name=msg_id,json=msgId,proto3" json:"msg_id,omitempty"` // 消息ID
-	Seq           int32                  `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`                  // 响应序号（推送为 0）
-	Body          []byte                 `protobuf:"bytes,3,opt,name=body,proto3" json:"body,omitempty"`                 // 消息体字节
+	Seq           int32                  `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`                  // 序号（推送为0）
+	Body          []byte                 `protobuf:"bytes,3,opt,name=body,proto3" json:"body,omitempty"`                 // 序列化字节
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -271,9 +281,9 @@ func (x *SessionSendMsgAsk) GetBody() []byte {
 	return nil
 }
 
-// 向客户端会话下行发送消息响应
 type SessionSendMsgAnswer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否发送成功
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -308,29 +318,35 @@ func (*SessionSendMsgAnswer) Descriptor() ([]byte, []int) {
 	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{5}
 }
 
-// 会话绑定账号与角色信息
-type SessionBindAccountAsk struct {
+func (x *SessionSendMsgAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type SessionBindAuthAsk struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Account       string                 `protobuf:"bytes,1,opt,name=account,proto3" json:"account,omitempty"`                    // 绑定的账号标识
-	PlayerId      int64                  `protobuf:"varint,2,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"` // 绑定的角色ID（登录角色后更新）
+	Account       string                 `protobuf:"bytes,1,opt,name=account,proto3" json:"account,omitempty"`                    // 已认证账号
+	PlayerId      int64                  `protobuf:"varint,2,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"` // 已绑定角色ID
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SessionBindAccountAsk) Reset() {
-	*x = SessionBindAccountAsk{}
+func (x *SessionBindAuthAsk) Reset() {
+	*x = SessionBindAuthAsk{}
 	mi := &file_rpc_actor_internal_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SessionBindAccountAsk) String() string {
+func (x *SessionBindAuthAsk) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SessionBindAccountAsk) ProtoMessage() {}
+func (*SessionBindAuthAsk) ProtoMessage() {}
 
-func (x *SessionBindAccountAsk) ProtoReflect() protoreflect.Message {
+func (x *SessionBindAuthAsk) ProtoReflect() protoreflect.Message {
 	mi := &file_rpc_actor_internal_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -342,46 +358,46 @@ func (x *SessionBindAccountAsk) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SessionBindAccountAsk.ProtoReflect.Descriptor instead.
-func (*SessionBindAccountAsk) Descriptor() ([]byte, []int) {
+// Deprecated: Use SessionBindAuthAsk.ProtoReflect.Descriptor instead.
+func (*SessionBindAuthAsk) Descriptor() ([]byte, []int) {
 	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{6}
 }
 
-func (x *SessionBindAccountAsk) GetAccount() string {
+func (x *SessionBindAuthAsk) GetAccount() string {
 	if x != nil {
 		return x.Account
 	}
 	return ""
 }
 
-func (x *SessionBindAccountAsk) GetPlayerId() int64 {
+func (x *SessionBindAuthAsk) GetPlayerId() int64 {
 	if x != nil {
 		return x.PlayerId
 	}
 	return 0
 }
 
-// 会话绑定账号与角色信息响应
-type SessionBindAccountAnswer struct {
+type SessionBindAuthAnswer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否成功
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SessionBindAccountAnswer) Reset() {
-	*x = SessionBindAccountAnswer{}
+func (x *SessionBindAuthAnswer) Reset() {
+	*x = SessionBindAuthAnswer{}
 	mi := &file_rpc_actor_internal_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SessionBindAccountAnswer) String() string {
+func (x *SessionBindAuthAnswer) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SessionBindAccountAnswer) ProtoMessage() {}
+func (*SessionBindAuthAnswer) ProtoMessage() {}
 
-func (x *SessionBindAccountAnswer) ProtoReflect() protoreflect.Message {
+func (x *SessionBindAuthAnswer) ProtoReflect() protoreflect.Message {
 	mi := &file_rpc_actor_internal_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -393,102 +409,18 @@ func (x *SessionBindAccountAnswer) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SessionBindAccountAnswer.ProtoReflect.Descriptor instead.
-func (*SessionBindAccountAnswer) Descriptor() ([]byte, []int) {
+// Deprecated: Use SessionBindAuthAnswer.ProtoReflect.Descriptor instead.
+func (*SessionBindAuthAnswer) Descriptor() ([]byte, []int) {
 	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{7}
 }
 
-// 主动踢出并关闭会话
-type SessionKickCloseAsk struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Reason        clientpb.LogoutReason  `protobuf:"varint,1,opt,name=reason,proto3,enum=simplegoactor.client.LogoutReason" json:"reason,omitempty"` // 登出原因
-	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`                                       // 提示说明
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SessionKickCloseAsk) Reset() {
-	*x = SessionKickCloseAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[8]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SessionKickCloseAsk) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SessionKickCloseAsk) ProtoMessage() {}
-
-func (x *SessionKickCloseAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[8]
+func (x *SessionBindAuthAnswer) GetOk() bool {
 	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
+		return x.Ok
 	}
-	return mi.MessageOf(x)
+	return false
 }
 
-// Deprecated: Use SessionKickCloseAsk.ProtoReflect.Descriptor instead.
-func (*SessionKickCloseAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{8}
-}
-
-func (x *SessionKickCloseAsk) GetReason() clientpb.LogoutReason {
-	if x != nil {
-		return x.Reason
-	}
-	return clientpb.LogoutReason(0)
-}
-
-func (x *SessionKickCloseAsk) GetMessage() string {
-	if x != nil {
-		return x.Message
-	}
-	return ""
-}
-
-// 主动踢出并关闭会话响应
-type SessionKickCloseAnswer struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SessionKickCloseAnswer) Reset() {
-	*x = SessionKickCloseAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SessionKickCloseAnswer) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SessionKickCloseAnswer) ProtoMessage() {}
-
-func (x *SessionKickCloseAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SessionKickCloseAnswer.ProtoReflect.Descriptor instead.
-func (*SessionKickCloseAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{9}
-}
-
-// 底层网络连接断开通知
 type SessionDisconnectedAsk struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Reason        string                 `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"` // 断开原因
@@ -498,7 +430,7 @@ type SessionDisconnectedAsk struct {
 
 func (x *SessionDisconnectedAsk) Reset() {
 	*x = SessionDisconnectedAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[10]
+	mi := &file_rpc_actor_internal_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -510,7 +442,7 @@ func (x *SessionDisconnectedAsk) String() string {
 func (*SessionDisconnectedAsk) ProtoMessage() {}
 
 func (x *SessionDisconnectedAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[10]
+	mi := &file_rpc_actor_internal_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -523,7 +455,7 @@ func (x *SessionDisconnectedAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionDisconnectedAsk.ProtoReflect.Descriptor instead.
 func (*SessionDisconnectedAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{10}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *SessionDisconnectedAsk) GetReason() string {
@@ -533,16 +465,16 @@ func (x *SessionDisconnectedAsk) GetReason() string {
 	return ""
 }
 
-// 底层网络连接断开通知响应
 type SessionDisconnectedAnswer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否处理完成
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SessionDisconnectedAnswer) Reset() {
 	*x = SessionDisconnectedAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[11]
+	mi := &file_rpc_actor_internal_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -554,7 +486,7 @@ func (x *SessionDisconnectedAnswer) String() string {
 func (*SessionDisconnectedAnswer) ProtoMessage() {}
 
 func (x *SessionDisconnectedAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[11]
+	mi := &file_rpc_actor_internal_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -567,10 +499,112 @@ func (x *SessionDisconnectedAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionDisconnectedAnswer.ProtoReflect.Descriptor instead.
 func (*SessionDisconnectedAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *SessionDisconnectedAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type SessionForceCloseAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	LogoutReason  int32                  `protobuf:"varint,1,opt,name=logout_reason,json=logoutReason,proto3" json:"logout_reason,omitempty"` // clientpb.LogoutReason
+	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`                                // 提示说明
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SessionForceCloseAsk) Reset() {
+	*x = SessionForceCloseAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SessionForceCloseAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SessionForceCloseAsk) ProtoMessage() {}
+
+func (x *SessionForceCloseAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SessionForceCloseAsk.ProtoReflect.Descriptor instead.
+func (*SessionForceCloseAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *SessionForceCloseAsk) GetLogoutReason() int32 {
+	if x != nil {
+		return x.LogoutReason
+	}
+	return 0
+}
+
+func (x *SessionForceCloseAsk) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+type SessionForceCloseAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否成功
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SessionForceCloseAnswer) Reset() {
+	*x = SessionForceCloseAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SessionForceCloseAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SessionForceCloseAnswer) ProtoMessage() {}
+
+func (x *SessionForceCloseAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SessionForceCloseAnswer.ProtoReflect.Descriptor instead.
+func (*SessionForceCloseAnswer) Descriptor() ([]byte, []int) {
 	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{11}
 }
 
-// 停服关闭会话
+func (x *SessionForceCloseAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
 type SessionShutdownAsk struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -607,9 +641,9 @@ func (*SessionShutdownAsk) Descriptor() ([]byte, []int) {
 	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{12}
 }
 
-// 停服关闭会话响应
 type SessionShutdownAnswer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否成功
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -644,30 +678,39 @@ func (*SessionShutdownAnswer) Descriptor() ([]byte, []int) {
 	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{13}
 }
 
-// 账号占位登录创建 AccountActor
-type AccountLoginAsk struct {
+func (x *SessionShutdownAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type AccountLoginInternalAsk struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Account       string                 `protobuf:"bytes,1,opt,name=account,proto3" json:"account,omitempty"`                       // 账号标识
-	SessionId     int64                  `protobuf:"varint,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"` // 发起登录的会话ID
-	Seq           int32                  `protobuf:"varint,3,opt,name=seq,proto3" json:"seq,omitempty"`                              // 客户端请求序号
+	SessionId     int64                  `protobuf:"varint,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`            // 请求会话ID
+	Seq           int32                  `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`                                         // 请求序号
+	Account       string                 `protobuf:"bytes,3,opt,name=account,proto3" json:"account,omitempty"`                                  // 账号标识
+	HomeSectorId  int32                  `protobuf:"varint,4,opt,name=home_sector_id,json=homeSectorId,proto3" json:"home_sector_id,omitempty"` // 目标区服ID
+	TransferToken string                 `protobuf:"bytes,5,opt,name=transfer_token,json=transferToken,proto3" json:"transfer_token,omitempty"` // 一次性切服票据
+	Nickname      string                 `protobuf:"bytes,6,opt,name=nickname,proto3" json:"nickname,omitempty"`                                // 首次创角昵称
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *AccountLoginAsk) Reset() {
-	*x = AccountLoginAsk{}
+func (x *AccountLoginInternalAsk) Reset() {
+	*x = AccountLoginInternalAsk{}
 	mi := &file_rpc_actor_internal_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AccountLoginAsk) String() string {
+func (x *AccountLoginInternalAsk) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AccountLoginAsk) ProtoMessage() {}
+func (*AccountLoginInternalAsk) ProtoMessage() {}
 
-func (x *AccountLoginAsk) ProtoReflect() protoreflect.Message {
+func (x *AccountLoginInternalAsk) ProtoReflect() protoreflect.Message {
 	mi := &file_rpc_actor_internal_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -679,259 +722,77 @@ func (x *AccountLoginAsk) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AccountLoginAsk.ProtoReflect.Descriptor instead.
-func (*AccountLoginAsk) Descriptor() ([]byte, []int) {
+// Deprecated: Use AccountLoginInternalAsk.ProtoReflect.Descriptor instead.
+func (*AccountLoginInternalAsk) Descriptor() ([]byte, []int) {
 	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{14}
 }
 
-func (x *AccountLoginAsk) GetAccount() string {
+func (x *AccountLoginInternalAsk) GetSessionId() int64 {
+	if x != nil {
+		return x.SessionId
+	}
+	return 0
+}
+
+func (x *AccountLoginInternalAsk) GetSeq() int32 {
+	if x != nil {
+		return x.Seq
+	}
+	return 0
+}
+
+func (x *AccountLoginInternalAsk) GetAccount() string {
 	if x != nil {
 		return x.Account
 	}
 	return ""
 }
 
-func (x *AccountLoginAsk) GetSessionId() int64 {
+func (x *AccountLoginInternalAsk) GetHomeSectorId() int32 {
 	if x != nil {
-		return x.SessionId
+		return x.HomeSectorId
 	}
 	return 0
 }
 
-func (x *AccountLoginAsk) GetSeq() int32 {
+func (x *AccountLoginInternalAsk) GetTransferToken() string {
 	if x != nil {
-		return x.Seq
-	}
-	return 0
-}
-
-// 账号占位登录响应
-type AccountLoginAnswer struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Code          clientpb.ErrorCode     `protobuf:"varint,1,opt,name=code,proto3,enum=simplegoactor.client.ErrorCode" json:"code,omitempty"` // 错误码
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AccountLoginAnswer) Reset() {
-	*x = AccountLoginAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[15]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AccountLoginAnswer) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AccountLoginAnswer) ProtoMessage() {}
-
-func (x *AccountLoginAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[15]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AccountLoginAnswer.ProtoReflect.Descriptor instead.
-func (*AccountLoginAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{15}
-}
-
-func (x *AccountLoginAnswer) GetCode() clientpb.ErrorCode {
-	if x != nil {
-		return x.Code
-	}
-	return clientpb.ErrorCode(0)
-}
-
-// 账号收到客户端上行 ClientMsg（路由至 AccountActor 邮箱）
-type AccountClientMsgAsk struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionId     int64                  `protobuf:"varint,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"` // 会话ID
-	MsgId         int32                  `protobuf:"varint,2,opt,name=msg_id,json=msgId,proto3" json:"msg_id,omitempty"`             // 消息ID
-	Seq           int32                  `protobuf:"varint,3,opt,name=seq,proto3" json:"seq,omitempty"`                              // 客户端请求序号
-	Body          []byte                 `protobuf:"bytes,4,opt,name=body,proto3" json:"body,omitempty"`                             // 消息体字节
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AccountClientMsgAsk) Reset() {
-	*x = AccountClientMsgAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[16]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AccountClientMsgAsk) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AccountClientMsgAsk) ProtoMessage() {}
-
-func (x *AccountClientMsgAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[16]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AccountClientMsgAsk.ProtoReflect.Descriptor instead.
-func (*AccountClientMsgAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{16}
-}
-
-func (x *AccountClientMsgAsk) GetSessionId() int64 {
-	if x != nil {
-		return x.SessionId
-	}
-	return 0
-}
-
-func (x *AccountClientMsgAsk) GetMsgId() int32 {
-	if x != nil {
-		return x.MsgId
-	}
-	return 0
-}
-
-func (x *AccountClientMsgAsk) GetSeq() int32 {
-	if x != nil {
-		return x.Seq
-	}
-	return 0
-}
-
-func (x *AccountClientMsgAsk) GetBody() []byte {
-	if x != nil {
-		return x.Body
-	}
-	return nil
-}
-
-// 账号处理客户端上行 ClientMsg 响应
-type AccountClientMsgAnswer struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AccountClientMsgAnswer) Reset() {
-	*x = AccountClientMsgAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[17]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AccountClientMsgAnswer) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AccountClientMsgAnswer) ProtoMessage() {}
-
-func (x *AccountClientMsgAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[17]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AccountClientMsgAnswer.ProtoReflect.Descriptor instead.
-func (*AccountClientMsgAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{17}
-}
-
-// 账号被同服或跨服顶号踢出
-type AccountKickAsk struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Reason        clientpb.LogoutReason  `protobuf:"varint,1,opt,name=reason,proto3,enum=simplegoactor.client.LogoutReason" json:"reason,omitempty"` // 互踢原因
-	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`                                       // 提示文案
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AccountKickAsk) Reset() {
-	*x = AccountKickAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[18]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AccountKickAsk) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AccountKickAsk) ProtoMessage() {}
-
-func (x *AccountKickAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[18]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AccountKickAsk.ProtoReflect.Descriptor instead.
-func (*AccountKickAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{18}
-}
-
-func (x *AccountKickAsk) GetReason() clientpb.LogoutReason {
-	if x != nil {
-		return x.Reason
-	}
-	return clientpb.LogoutReason(0)
-}
-
-func (x *AccountKickAsk) GetMessage() string {
-	if x != nil {
-		return x.Message
+		return x.TransferToken
 	}
 	return ""
 }
 
-// 账号被踢响应
-type AccountKickAnswer struct {
+func (x *AccountLoginInternalAsk) GetNickname() string {
+	if x != nil {
+		return x.Nickname
+	}
+	return ""
+}
+
+type AccountLoginInternalAnswer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Kicked        bool                   `protobuf:"varint,1,opt,name=kicked,proto3" json:"kicked,omitempty"` // 是否成功执行踢出
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`                             // 是否成功
+	Code          int32                  `protobuf:"varint,2,opt,name=code,proto3" json:"code,omitempty"`                         // ErrorCode
+	PlayerId      int64                  `protobuf:"varint,3,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"` // 角色ID
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *AccountKickAnswer) Reset() {
-	*x = AccountKickAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[19]
+func (x *AccountLoginInternalAnswer) Reset() {
+	*x = AccountLoginInternalAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AccountKickAnswer) String() string {
+func (x *AccountLoginInternalAnswer) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AccountKickAnswer) ProtoMessage() {}
+func (*AccountLoginInternalAnswer) ProtoMessage() {}
 
-func (x *AccountKickAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[19]
+func (x *AccountLoginInternalAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -942,29 +803,130 @@ func (x *AccountKickAnswer) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AccountKickAnswer.ProtoReflect.Descriptor instead.
-func (*AccountKickAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{19}
+// Deprecated: Use AccountLoginInternalAnswer.ProtoReflect.Descriptor instead.
+func (*AccountLoginInternalAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{15}
 }
 
-func (x *AccountKickAnswer) GetKicked() bool {
+func (x *AccountLoginInternalAnswer) GetOk() bool {
 	if x != nil {
-		return x.Kicked
+		return x.Ok
 	}
 	return false
 }
 
-// 会话断开通知账号释放
+func (x *AccountLoginInternalAnswer) GetCode() int32 {
+	if x != nil {
+		return x.Code
+	}
+	return 0
+}
+
+func (x *AccountLoginInternalAnswer) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+type AccountKickInternalAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Reason        string                 `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"` // 互踢原因
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AccountKickInternalAsk) Reset() {
+	*x = AccountKickInternalAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AccountKickInternalAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AccountKickInternalAsk) ProtoMessage() {}
+
+func (x *AccountKickInternalAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AccountKickInternalAsk.ProtoReflect.Descriptor instead.
+func (*AccountKickInternalAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *AccountKickInternalAsk) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type AccountKickInternalAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AccountKickInternalAnswer) Reset() {
+	*x = AccountKickInternalAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AccountKickInternalAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AccountKickInternalAnswer) ProtoMessage() {}
+
+func (x *AccountKickInternalAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AccountKickInternalAnswer.ProtoReflect.Descriptor instead.
+func (*AccountKickInternalAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *AccountKickInternalAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
 type AccountSessionClosedAsk struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionId     int64                  `protobuf:"varint,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"` // 已断开的会话ID
+	SessionId     int64                  `protobuf:"varint,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"` // 关闭的会话ID
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AccountSessionClosedAsk) Reset() {
 	*x = AccountSessionClosedAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[20]
+	mi := &file_rpc_actor_internal_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -976,7 +938,7 @@ func (x *AccountSessionClosedAsk) String() string {
 func (*AccountSessionClosedAsk) ProtoMessage() {}
 
 func (x *AccountSessionClosedAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[20]
+	mi := &file_rpc_actor_internal_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -989,7 +951,7 @@ func (x *AccountSessionClosedAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccountSessionClosedAsk.ProtoReflect.Descriptor instead.
 func (*AccountSessionClosedAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{20}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *AccountSessionClosedAsk) GetSessionId() int64 {
@@ -999,16 +961,16 @@ func (x *AccountSessionClosedAsk) GetSessionId() int64 {
 	return 0
 }
 
-// 会话断开通知账号释放响应
 type AccountSessionClosedAnswer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否处理
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AccountSessionClosedAnswer) Reset() {
 	*x = AccountSessionClosedAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[21]
+	mi := &file_rpc_actor_internal_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1020,7 +982,7 @@ func (x *AccountSessionClosedAnswer) String() string {
 func (*AccountSessionClosedAnswer) ProtoMessage() {}
 
 func (x *AccountSessionClosedAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[21]
+	mi := &file_rpc_actor_internal_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1033,10 +995,16 @@ func (x *AccountSessionClosedAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccountSessionClosedAnswer.ProtoReflect.Descriptor instead.
 func (*AccountSessionClosedAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{21}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{19}
 }
 
-// 停服关闭账号
+func (x *AccountSessionClosedAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
 type AccountShutdownAsk struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1045,7 +1013,7 @@ type AccountShutdownAsk struct {
 
 func (x *AccountShutdownAsk) Reset() {
 	*x = AccountShutdownAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[22]
+	mi := &file_rpc_actor_internal_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1057,7 +1025,7 @@ func (x *AccountShutdownAsk) String() string {
 func (*AccountShutdownAsk) ProtoMessage() {}
 
 func (x *AccountShutdownAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[22]
+	mi := &file_rpc_actor_internal_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1070,19 +1038,19 @@ func (x *AccountShutdownAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccountShutdownAsk.ProtoReflect.Descriptor instead.
 func (*AccountShutdownAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{22}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{20}
 }
 
-// 停服关闭账号响应
 type AccountShutdownAnswer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AccountShutdownAnswer) Reset() {
 	*x = AccountShutdownAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[23]
+	mi := &file_rpc_actor_internal_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1094,7 +1062,7 @@ func (x *AccountShutdownAnswer) String() string {
 func (*AccountShutdownAnswer) ProtoMessage() {}
 
 func (x *AccountShutdownAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[23]
+	mi := &file_rpc_actor_internal_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1107,35 +1075,42 @@ func (x *AccountShutdownAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccountShutdownAnswer.ProtoReflect.Descriptor instead.
 func (*AccountShutdownAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{23}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{21}
 }
 
-// 角色登录并初始化 PlayerActor
-type PlayerLoginAsk struct {
+func (x *AccountShutdownAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type PlayerOnlineAsk struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`    // 玩家ID
-	Account       string                 `protobuf:"bytes,2,opt,name=account,proto3" json:"account,omitempty"`                       // 所属账号
-	SessionId     int64                  `protobuf:"varint,3,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"` // 当前会话ID
-	SectorId      int32                  `protobuf:"varint,4,opt,name=sector_id,json=sectorId,proto3" json:"sector_id,omitempty"`    // 区服ID
+	SessionId     int64                  `protobuf:"varint,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`            // 绑定会话ID
+	Account       string                 `protobuf:"bytes,2,opt,name=account,proto3" json:"account,omitempty"`                                  // 账号
+	HomeSectorId  int32                  `protobuf:"varint,3,opt,name=home_sector_id,json=homeSectorId,proto3" json:"home_sector_id,omitempty"` // 归属本服ID
+	Nickname      string                 `protobuf:"bytes,4,opt,name=nickname,proto3" json:"nickname,omitempty"`                                // 创角可选昵称
+	FromTransfer  bool                   `protobuf:"varint,5,opt,name=from_transfer,json=fromTransfer,proto3" json:"from_transfer,omitempty"`   // 是否来自同构切服
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *PlayerLoginAsk) Reset() {
-	*x = PlayerLoginAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[24]
+func (x *PlayerOnlineAsk) Reset() {
+	*x = PlayerOnlineAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *PlayerLoginAsk) String() string {
+func (x *PlayerOnlineAsk) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*PlayerLoginAsk) ProtoMessage() {}
+func (*PlayerOnlineAsk) ProtoMessage() {}
 
-func (x *PlayerLoginAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[24]
+func (x *PlayerOnlineAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1146,63 +1121,73 @@ func (x *PlayerLoginAsk) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PlayerLoginAsk.ProtoReflect.Descriptor instead.
-func (*PlayerLoginAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{24}
+// Deprecated: Use PlayerOnlineAsk.ProtoReflect.Descriptor instead.
+func (*PlayerOnlineAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{22}
 }
 
-func (x *PlayerLoginAsk) GetPlayerId() int64 {
-	if x != nil {
-		return x.PlayerId
-	}
-	return 0
-}
-
-func (x *PlayerLoginAsk) GetAccount() string {
-	if x != nil {
-		return x.Account
-	}
-	return ""
-}
-
-func (x *PlayerLoginAsk) GetSessionId() int64 {
+func (x *PlayerOnlineAsk) GetSessionId() int64 {
 	if x != nil {
 		return x.SessionId
 	}
 	return 0
 }
 
-func (x *PlayerLoginAsk) GetSectorId() int32 {
+func (x *PlayerOnlineAsk) GetAccount() string {
 	if x != nil {
-		return x.SectorId
+		return x.Account
+	}
+	return ""
+}
+
+func (x *PlayerOnlineAsk) GetHomeSectorId() int32 {
+	if x != nil {
+		return x.HomeSectorId
 	}
 	return 0
 }
 
-// 角色登录响应
-type PlayerLoginAnswer struct {
+func (x *PlayerOnlineAsk) GetNickname() string {
+	if x != nil {
+		return x.Nickname
+	}
+	return ""
+}
+
+func (x *PlayerOnlineAsk) GetFromTransfer() bool {
+	if x != nil {
+		return x.FromTransfer
+	}
+	return false
+}
+
+type PlayerOnlineAnswer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Code          clientpb.ErrorCode     `protobuf:"varint,1,opt,name=code,proto3,enum=simplegoactor.client.ErrorCode" json:"code,omitempty"` // 错误码
-	PlayerId      int64                  `protobuf:"varint,2,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`             // 玩家ID
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`                                  // 是否成功
+	Code          int32                  `protobuf:"varint,2,opt,name=code,proto3" json:"code,omitempty"`                              // ErrorCode
+	BriefRaw      []byte                 `protobuf:"bytes,3,opt,name=brief_raw,json=briefRaw,proto3" json:"brief_raw,omitempty"`       // 序列化 clientpb.PlayerBrief
+	CityObjId     int64                  `protobuf:"varint,4,opt,name=city_obj_id,json=cityObjId,proto3" json:"city_obj_id,omitempty"` // 主城实体ID
+	CityX         int32                  `protobuf:"varint,5,opt,name=city_x,json=cityX,proto3" json:"city_x,omitempty"`               // 主城X
+	CityY         int32                  `protobuf:"varint,6,opt,name=city_y,json=cityY,proto3" json:"city_y,omitempty"`               // 主城Y
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *PlayerLoginAnswer) Reset() {
-	*x = PlayerLoginAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[25]
+func (x *PlayerOnlineAnswer) Reset() {
+	*x = PlayerOnlineAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *PlayerLoginAnswer) String() string {
+func (x *PlayerOnlineAnswer) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*PlayerLoginAnswer) ProtoMessage() {}
+func (*PlayerOnlineAnswer) ProtoMessage() {}
 
-func (x *PlayerLoginAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[25]
+func (x *PlayerOnlineAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1213,31 +1198,58 @@ func (x *PlayerLoginAnswer) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PlayerLoginAnswer.ProtoReflect.Descriptor instead.
-func (*PlayerLoginAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{25}
+// Deprecated: Use PlayerOnlineAnswer.ProtoReflect.Descriptor instead.
+func (*PlayerOnlineAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{23}
 }
 
-func (x *PlayerLoginAnswer) GetCode() clientpb.ErrorCode {
+func (x *PlayerOnlineAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *PlayerOnlineAnswer) GetCode() int32 {
 	if x != nil {
 		return x.Code
-	}
-	return clientpb.ErrorCode(0)
-}
-
-func (x *PlayerLoginAnswer) GetPlayerId() int64 {
-	if x != nil {
-		return x.PlayerId
 	}
 	return 0
 }
 
-// 玩家收到客户端上行 ClientMsg（路由至 PlayerActor 邮箱）
+func (x *PlayerOnlineAnswer) GetBriefRaw() []byte {
+	if x != nil {
+		return x.BriefRaw
+	}
+	return nil
+}
+
+func (x *PlayerOnlineAnswer) GetCityObjId() int64 {
+	if x != nil {
+		return x.CityObjId
+	}
+	return 0
+}
+
+func (x *PlayerOnlineAnswer) GetCityX() int32 {
+	if x != nil {
+		return x.CityX
+	}
+	return 0
+}
+
+func (x *PlayerOnlineAnswer) GetCityY() int32 {
+	if x != nil {
+		return x.CityY
+	}
+	return 0
+}
+
 type PlayerClientMsgAsk struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SessionId     int64                  `protobuf:"varint,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"` // 会话ID
-	MsgId         int32                  `protobuf:"varint,2,opt,name=msg_id,json=msgId,proto3" json:"msg_id,omitempty"`             // 消息ID
-	Seq           int32                  `protobuf:"varint,3,opt,name=seq,proto3" json:"seq,omitempty"`                              // 客户端请求序号
+	MsgId         int32                  `protobuf:"varint,2,opt,name=msg_id,json=msgId,proto3" json:"msg_id,omitempty"`             // 客户端 MsgId
+	Seq           int32                  `protobuf:"varint,3,opt,name=seq,proto3" json:"seq,omitempty"`                              // 序号
 	Body          []byte                 `protobuf:"bytes,4,opt,name=body,proto3" json:"body,omitempty"`                             // 消息体字节
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1245,7 +1257,7 @@ type PlayerClientMsgAsk struct {
 
 func (x *PlayerClientMsgAsk) Reset() {
 	*x = PlayerClientMsgAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[26]
+	mi := &file_rpc_actor_internal_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1257,7 +1269,7 @@ func (x *PlayerClientMsgAsk) String() string {
 func (*PlayerClientMsgAsk) ProtoMessage() {}
 
 func (x *PlayerClientMsgAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[26]
+	mi := &file_rpc_actor_internal_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1270,7 +1282,7 @@ func (x *PlayerClientMsgAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayerClientMsgAsk.ProtoReflect.Descriptor instead.
 func (*PlayerClientMsgAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{26}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *PlayerClientMsgAsk) GetSessionId() int64 {
@@ -1301,16 +1313,16 @@ func (x *PlayerClientMsgAsk) GetBody() []byte {
 	return nil
 }
 
-// 玩家处理客户端上行 ClientMsg 响应
 type PlayerClientMsgAnswer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否处理
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PlayerClientMsgAnswer) Reset() {
 	*x = PlayerClientMsgAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[27]
+	mi := &file_rpc_actor_internal_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1322,7 +1334,7 @@ func (x *PlayerClientMsgAnswer) String() string {
 func (*PlayerClientMsgAnswer) ProtoMessage() {}
 
 func (x *PlayerClientMsgAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[27]
+	mi := &file_rpc_actor_internal_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1335,132 +1347,39 @@ func (x *PlayerClientMsgAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayerClientMsgAnswer.ProtoReflect.Descriptor instead.
 func (*PlayerClientMsgAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{27}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{25}
 }
 
-// 转发下行推送消息至在线玩家
-type PlayerPushClientMsgAsk struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	MsgId         int32                  `protobuf:"varint,1,opt,name=msg_id,json=msgId,proto3" json:"msg_id,omitempty"` // 消息ID
-	Body          []byte                 `protobuf:"bytes,2,opt,name=body,proto3" json:"body,omitempty"`                 // 消息体字节
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *PlayerPushClientMsgAsk) Reset() {
-	*x = PlayerPushClientMsgAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[28]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PlayerPushClientMsgAsk) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PlayerPushClientMsgAsk) ProtoMessage() {}
-
-func (x *PlayerPushClientMsgAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[28]
+func (x *PlayerClientMsgAnswer) GetOk() bool {
 	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PlayerPushClientMsgAsk.ProtoReflect.Descriptor instead.
-func (*PlayerPushClientMsgAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{28}
-}
-
-func (x *PlayerPushClientMsgAsk) GetMsgId() int32 {
-	if x != nil {
-		return x.MsgId
-	}
-	return 0
-}
-
-func (x *PlayerPushClientMsgAsk) GetBody() []byte {
-	if x != nil {
-		return x.Body
-	}
-	return nil
-}
-
-// 转发下行推送消息响应
-type PlayerPushClientMsgAnswer struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Delivered     bool                   `protobuf:"varint,1,opt,name=delivered,proto3" json:"delivered,omitempty"` // 是否已投递
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *PlayerPushClientMsgAnswer) Reset() {
-	*x = PlayerPushClientMsgAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[29]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PlayerPushClientMsgAnswer) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PlayerPushClientMsgAnswer) ProtoMessage() {}
-
-func (x *PlayerPushClientMsgAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[29]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PlayerPushClientMsgAnswer.ProtoReflect.Descriptor instead.
-func (*PlayerPushClientMsgAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{29}
-}
-
-func (x *PlayerPushClientMsgAnswer) GetDelivered() bool {
-	if x != nil {
-		return x.Delivered
+		return x.Ok
 	}
 	return false
 }
 
-// 五子棋匹配成功通知玩家
-type PlayerGomokuMatchSuccessAsk struct {
+type PlayerOfflineAsk struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	RoomId        int64                  `protobuf:"varint,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`                                          // 房间ID
-	RoomNodeId    int32                  `protobuf:"varint,2,opt,name=room_node_id,json=roomNodeId,proto3" json:"room_node_id,omitempty"`                            // Room 节点ID
-	MyColor       clientpb.GomokuColor   `protobuf:"varint,3,opt,name=my_color,json=myColor,proto3,enum=simplegoactor.client.GomokuColor" json:"my_color,omitempty"` // 己方执子颜色
+	SessionId     int64                  `protobuf:"varint,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"` // 断线会话ID
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`                         // 原因
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *PlayerGomokuMatchSuccessAsk) Reset() {
-	*x = PlayerGomokuMatchSuccessAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[30]
+func (x *PlayerOfflineAsk) Reset() {
+	*x = PlayerOfflineAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *PlayerGomokuMatchSuccessAsk) String() string {
+func (x *PlayerOfflineAsk) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*PlayerGomokuMatchSuccessAsk) ProtoMessage() {}
+func (*PlayerOfflineAsk) ProtoMessage() {}
 
-func (x *PlayerGomokuMatchSuccessAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[30]
+func (x *PlayerOfflineAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1471,193 +1390,47 @@ func (x *PlayerGomokuMatchSuccessAsk) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PlayerGomokuMatchSuccessAsk.ProtoReflect.Descriptor instead.
-func (*PlayerGomokuMatchSuccessAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{30}
+// Deprecated: Use PlayerOfflineAsk.ProtoReflect.Descriptor instead.
+func (*PlayerOfflineAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{26}
 }
 
-func (x *PlayerGomokuMatchSuccessAsk) GetRoomId() int64 {
+func (x *PlayerOfflineAsk) GetSessionId() int64 {
 	if x != nil {
-		return x.RoomId
+		return x.SessionId
 	}
 	return 0
 }
 
-func (x *PlayerGomokuMatchSuccessAsk) GetRoomNodeId() int32 {
-	if x != nil {
-		return x.RoomNodeId
-	}
-	return 0
-}
-
-func (x *PlayerGomokuMatchSuccessAsk) GetMyColor() clientpb.GomokuColor {
-	if x != nil {
-		return x.MyColor
-	}
-	return clientpb.GomokuColor(0)
-}
-
-// 五子棋匹配成功响应
-type PlayerGomokuMatchSuccessAnswer struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Accepted      bool                   `protobuf:"varint,1,opt,name=accepted,proto3" json:"accepted,omitempty"` // 是否成功受理
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *PlayerGomokuMatchSuccessAnswer) Reset() {
-	*x = PlayerGomokuMatchSuccessAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[31]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PlayerGomokuMatchSuccessAnswer) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PlayerGomokuMatchSuccessAnswer) ProtoMessage() {}
-
-func (x *PlayerGomokuMatchSuccessAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[31]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PlayerGomokuMatchSuccessAnswer.ProtoReflect.Descriptor instead.
-func (*PlayerGomokuMatchSuccessAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{31}
-}
-
-func (x *PlayerGomokuMatchSuccessAnswer) GetAccepted() bool {
-	if x != nil {
-		return x.Accepted
-	}
-	return false
-}
-
-// 五子棋终局结算通知玩家
-type PlayerGomokuSettleAsk struct {
-	state          protoimpl.MessageState      `protogen:"open.v1"`
-	RoomId         int64                       `protobuf:"varint,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`                                                      // 房间ID
-	Reason         clientpb.GomokuEndReason    `protobuf:"varint,2,opt,name=reason,proto3,enum=simplegoactor.client.GomokuEndReason" json:"reason,omitempty"`                          // 终局原因
-	WinnerColor    clientpb.GomokuColor        `protobuf:"varint,3,opt,name=winner_color,json=winnerColor,proto3,enum=simplegoactor.client.GomokuColor" json:"winner_color,omitempty"` // 胜方执子颜色
-	WinnerPlayerId int64                       `protobuf:"varint,4,opt,name=winner_player_id,json=winnerPlayerId,proto3" json:"winner_player_id,omitempty"`                            // 胜方玩家ID
-	WinningLine    []*clientpb.GomokuMovePoint `protobuf:"bytes,5,rep,name=winning_line,json=winningLine,proto3" json:"winning_line,omitempty"`                                        // 五连获胜坐标列表
-	ScoreDelta     int32                       `protobuf:"varint,6,opt,name=score_delta,json=scoreDelta,proto3" json:"score_delta,omitempty"`                                          // 积分变化
-	ResultType     int32                       `protobuf:"varint,7,opt,name=result_type,json=resultType,proto3" json:"result_type,omitempty"`                                          // 战绩类型（1=胜，2=负，3=平）
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
-}
-
-func (x *PlayerGomokuSettleAsk) Reset() {
-	*x = PlayerGomokuSettleAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[32]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PlayerGomokuSettleAsk) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PlayerGomokuSettleAsk) ProtoMessage() {}
-
-func (x *PlayerGomokuSettleAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[32]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PlayerGomokuSettleAsk.ProtoReflect.Descriptor instead.
-func (*PlayerGomokuSettleAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{32}
-}
-
-func (x *PlayerGomokuSettleAsk) GetRoomId() int64 {
-	if x != nil {
-		return x.RoomId
-	}
-	return 0
-}
-
-func (x *PlayerGomokuSettleAsk) GetReason() clientpb.GomokuEndReason {
+func (x *PlayerOfflineAsk) GetReason() string {
 	if x != nil {
 		return x.Reason
 	}
-	return clientpb.GomokuEndReason(0)
+	return ""
 }
 
-func (x *PlayerGomokuSettleAsk) GetWinnerColor() clientpb.GomokuColor {
-	if x != nil {
-		return x.WinnerColor
-	}
-	return clientpb.GomokuColor(0)
-}
-
-func (x *PlayerGomokuSettleAsk) GetWinnerPlayerId() int64 {
-	if x != nil {
-		return x.WinnerPlayerId
-	}
-	return 0
-}
-
-func (x *PlayerGomokuSettleAsk) GetWinningLine() []*clientpb.GomokuMovePoint {
-	if x != nil {
-		return x.WinningLine
-	}
-	return nil
-}
-
-func (x *PlayerGomokuSettleAsk) GetScoreDelta() int32 {
-	if x != nil {
-		return x.ScoreDelta
-	}
-	return 0
-}
-
-func (x *PlayerGomokuSettleAsk) GetResultType() int32 {
-	if x != nil {
-		return x.ResultType
-	}
-	return 0
-}
-
-// 五子棋终局结算响应
-type PlayerGomokuSettleAnswer struct {
+type PlayerOfflineAnswer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Settled       bool                   `protobuf:"varint,1,opt,name=settled,proto3" json:"settled,omitempty"` // 是否完成在线结算
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *PlayerGomokuSettleAnswer) Reset() {
-	*x = PlayerGomokuSettleAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[33]
+func (x *PlayerOfflineAnswer) Reset() {
+	*x = PlayerOfflineAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *PlayerGomokuSettleAnswer) String() string {
+func (x *PlayerOfflineAnswer) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*PlayerGomokuSettleAnswer) ProtoMessage() {}
+func (*PlayerOfflineAnswer) ProtoMessage() {}
 
-func (x *PlayerGomokuSettleAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[33]
+func (x *PlayerOfflineAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1668,19 +1441,18 @@ func (x *PlayerGomokuSettleAnswer) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PlayerGomokuSettleAnswer.ProtoReflect.Descriptor instead.
-func (*PlayerGomokuSettleAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{33}
+// Deprecated: Use PlayerOfflineAnswer.ProtoReflect.Descriptor instead.
+func (*PlayerOfflineAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{27}
 }
 
-func (x *PlayerGomokuSettleAnswer) GetSettled() bool {
+func (x *PlayerOfflineAnswer) GetOk() bool {
 	if x != nil {
-		return x.Settled
+		return x.Ok
 	}
 	return false
 }
 
-// 后台定时脏数据存盘心跳
 type PlayerSaveTickAsk struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1689,7 +1461,7 @@ type PlayerSaveTickAsk struct {
 
 func (x *PlayerSaveTickAsk) Reset() {
 	*x = PlayerSaveTickAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[34]
+	mi := &file_rpc_actor_internal_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1701,7 +1473,7 @@ func (x *PlayerSaveTickAsk) String() string {
 func (*PlayerSaveTickAsk) ProtoMessage() {}
 
 func (x *PlayerSaveTickAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[34]
+	mi := &file_rpc_actor_internal_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1714,19 +1486,19 @@ func (x *PlayerSaveTickAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayerSaveTickAsk.ProtoReflect.Descriptor instead.
 func (*PlayerSaveTickAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{34}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{28}
 }
 
-// 后台定时脏数据存盘心跳响应
 type PlayerSaveTickAnswer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PlayerSaveTickAnswer) Reset() {
 	*x = PlayerSaveTickAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[35]
+	mi := &file_rpc_actor_internal_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1738,7 +1510,7 @@ func (x *PlayerSaveTickAnswer) String() string {
 func (*PlayerSaveTickAnswer) ProtoMessage() {}
 
 func (x *PlayerSaveTickAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[35]
+	mi := &file_rpc_actor_internal_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1751,32 +1523,38 @@ func (x *PlayerSaveTickAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayerSaveTickAnswer.ProtoReflect.Descriptor instead.
 func (*PlayerSaveTickAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{35}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{29}
 }
 
-// 玩家下线（保存主档、处理退队/房间离线通知并关闭 Actor）
-type PlayerLogoutAsk struct {
+func (x *PlayerSaveTickAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type PlayerQueueTickAsk struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Reason        string                 `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"` // 下线原因
+	NowMs         int64                  `protobuf:"varint,1,opt,name=now_ms,json=nowMs,proto3" json:"now_ms,omitempty"` // 当前逻辑时间戳
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *PlayerLogoutAsk) Reset() {
-	*x = PlayerLogoutAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[36]
+func (x *PlayerQueueTickAsk) Reset() {
+	*x = PlayerQueueTickAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *PlayerLogoutAsk) String() string {
+func (x *PlayerQueueTickAsk) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*PlayerLogoutAsk) ProtoMessage() {}
+func (*PlayerQueueTickAsk) ProtoMessage() {}
 
-func (x *PlayerLogoutAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[36]
+func (x *PlayerQueueTickAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1787,39 +1565,423 @@ func (x *PlayerLogoutAsk) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PlayerLogoutAsk.ProtoReflect.Descriptor instead.
-func (*PlayerLogoutAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{36}
+// Deprecated: Use PlayerQueueTickAsk.ProtoReflect.Descriptor instead.
+func (*PlayerQueueTickAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{30}
 }
 
-func (x *PlayerLogoutAsk) GetReason() string {
+func (x *PlayerQueueTickAsk) GetNowMs() int64 {
 	if x != nil {
-		return x.Reason
+		return x.NowMs
+	}
+	return 0
+}
+
+type PlayerQueueTickAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlayerQueueTickAnswer) Reset() {
+	*x = PlayerQueueTickAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlayerQueueTickAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlayerQueueTickAnswer) ProtoMessage() {}
+
+func (x *PlayerQueueTickAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlayerQueueTickAnswer.ProtoReflect.Descriptor instead.
+func (*PlayerQueueTickAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *PlayerQueueTickAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type PlayerPushRawAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MsgId         int32                  `protobuf:"varint,1,opt,name=msg_id,json=msgId,proto3" json:"msg_id,omitempty"` // 客户端 MsgId
+	Body          []byte                 `protobuf:"bytes,2,opt,name=body,proto3" json:"body,omitempty"`                 // 消息体字节
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlayerPushRawAsk) Reset() {
+	*x = PlayerPushRawAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlayerPushRawAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlayerPushRawAsk) ProtoMessage() {}
+
+func (x *PlayerPushRawAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlayerPushRawAsk.ProtoReflect.Descriptor instead.
+func (*PlayerPushRawAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *PlayerPushRawAsk) GetMsgId() int32 {
+	if x != nil {
+		return x.MsgId
+	}
+	return 0
+}
+
+func (x *PlayerPushRawAsk) GetBody() []byte {
+	if x != nil {
+		return x.Body
+	}
+	return nil
+}
+
+type PlayerPushRawAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否投递
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlayerPushRawAnswer) Reset() {
+	*x = PlayerPushRawAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlayerPushRawAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlayerPushRawAnswer) ProtoMessage() {}
+
+func (x *PlayerPushRawAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlayerPushRawAnswer.ProtoReflect.Descriptor instead.
+func (*PlayerPushRawAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *PlayerPushRawAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type PlayerAllianceNotifyInternalAsk struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	EventType       int32                  `protobuf:"varint,1,opt,name=event_type,json=eventType,proto3" json:"event_type,omitempty"`                                                                               // 事件类型
+	AllianceId      int64                  `protobuf:"varint,2,opt,name=alliance_id,json=allianceId,proto3" json:"alliance_id,omitempty"`                                                                            // 联盟ID
+	AllianceTag     string                 `protobuf:"bytes,3,opt,name=alliance_tag,json=allianceTag,proto3" json:"alliance_tag,omitempty"`                                                                          // 联盟简称
+	QueueId         string                 `protobuf:"bytes,4,opt,name=queue_id,json=queueId,proto3" json:"queue_id,omitempty"`                                                                                      // 队列ID
+	HelpCount       int32                  `protobuf:"varint,5,opt,name=help_count,json=helpCount,proto3" json:"help_count,omitempty"`                                                                               // 最新帮助次数
+	TechLevels      map[int32]int32        `protobuf:"bytes,6,rep,name=tech_levels,json=techLevels,proto3" json:"tech_levels,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"` // 最新联盟科技等级
+	Notice          string                 `protobuf:"bytes,7,opt,name=notice,proto3" json:"notice,omitempty"`                                                                                                       // 说明
+	AlliancePushRaw []byte                 `protobuf:"bytes,8,opt,name=alliance_push_raw,json=alliancePushRaw,proto3" json:"alliance_push_raw,omitempty"`                                                            // 推送载荷
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *PlayerAllianceNotifyInternalAsk) Reset() {
+	*x = PlayerAllianceNotifyInternalAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlayerAllianceNotifyInternalAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlayerAllianceNotifyInternalAsk) ProtoMessage() {}
+
+func (x *PlayerAllianceNotifyInternalAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlayerAllianceNotifyInternalAsk.ProtoReflect.Descriptor instead.
+func (*PlayerAllianceNotifyInternalAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *PlayerAllianceNotifyInternalAsk) GetEventType() int32 {
+	if x != nil {
+		return x.EventType
+	}
+	return 0
+}
+
+func (x *PlayerAllianceNotifyInternalAsk) GetAllianceId() int64 {
+	if x != nil {
+		return x.AllianceId
+	}
+	return 0
+}
+
+func (x *PlayerAllianceNotifyInternalAsk) GetAllianceTag() string {
+	if x != nil {
+		return x.AllianceTag
 	}
 	return ""
 }
 
-// 玩家下线响应
-type PlayerLogoutAnswer struct {
+func (x *PlayerAllianceNotifyInternalAsk) GetQueueId() string {
+	if x != nil {
+		return x.QueueId
+	}
+	return ""
+}
+
+func (x *PlayerAllianceNotifyInternalAsk) GetHelpCount() int32 {
+	if x != nil {
+		return x.HelpCount
+	}
+	return 0
+}
+
+func (x *PlayerAllianceNotifyInternalAsk) GetTechLevels() map[int32]int32 {
+	if x != nil {
+		return x.TechLevels
+	}
+	return nil
+}
+
+func (x *PlayerAllianceNotifyInternalAsk) GetNotice() string {
+	if x != nil {
+		return x.Notice
+	}
+	return ""
+}
+
+func (x *PlayerAllianceNotifyInternalAsk) GetAlliancePushRaw() []byte {
+	if x != nil {
+		return x.AlliancePushRaw
+	}
+	return nil
+}
+
+type PlayerAllianceNotifyInternalAnswer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *PlayerLogoutAnswer) Reset() {
-	*x = PlayerLogoutAnswer{}
+func (x *PlayerAllianceNotifyInternalAnswer) Reset() {
+	*x = PlayerAllianceNotifyInternalAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlayerAllianceNotifyInternalAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlayerAllianceNotifyInternalAnswer) ProtoMessage() {}
+
+func (x *PlayerAllianceNotifyInternalAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlayerAllianceNotifyInternalAnswer.ProtoReflect.Descriptor instead.
+func (*PlayerAllianceNotifyInternalAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *PlayerAllianceNotifyInternalAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type PlayerMarchReturnAsk struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	TroopId        int64                  `protobuf:"varint,1,opt,name=troop_id,json=troopId,proto3" json:"troop_id,omitempty"`                                                                                                 // 返城部队ID
+	HeroIds        []int32                `protobuf:"varint,2,rep,packed,name=hero_ids,json=heroIds,proto3" json:"hero_ids,omitempty"`                                                                                          // 释放英雄列表
+	SurvivedTroops map[int32]int32        `protobuf:"bytes,3,rep,name=survived_troops,json=survivedTroops,proto3" json:"survived_troops,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"` // 存活回城兵力（含轻伤自愈）
+	WoundedTroops  map[int32]int32        `protobuf:"bytes,4,rep,name=wounded_troops,json=woundedTroops,proto3" json:"wounded_troops,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`    // 重伤进医院兵力
+	RewardItems    map[int32]int64        `protobuf:"bytes,5,rep,name=reward_items,json=rewardItems,proto3" json:"reward_items,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`          // 采集/打野/掠夺/奇遇带回资源道具
+	HeroExpGain    int32                  `protobuf:"varint,6,opt,name=hero_exp_gain,json=heroExpGain,proto3" json:"hero_exp_gain,omitempty"`                                                                                   // 参战英雄获得经验
+	KillsGain      int64                  `protobuf:"varint,7,opt,name=kills_gain,json=killsGain,proto3" json:"kills_gain,omitempty"`                                                                                           // 击杀数增量
+	KvkScoreGain   int64                  `protobuf:"varint,8,opt,name=kvk_score_gain,json=kvkScoreGain,proto3" json:"kvk_score_gain,omitempty"`                                                                                // KvK 积分增量
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *PlayerMarchReturnAsk) Reset() {
+	*x = PlayerMarchReturnAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlayerMarchReturnAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlayerMarchReturnAsk) ProtoMessage() {}
+
+func (x *PlayerMarchReturnAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlayerMarchReturnAsk.ProtoReflect.Descriptor instead.
+func (*PlayerMarchReturnAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *PlayerMarchReturnAsk) GetTroopId() int64 {
+	if x != nil {
+		return x.TroopId
+	}
+	return 0
+}
+
+func (x *PlayerMarchReturnAsk) GetHeroIds() []int32 {
+	if x != nil {
+		return x.HeroIds
+	}
+	return nil
+}
+
+func (x *PlayerMarchReturnAsk) GetSurvivedTroops() map[int32]int32 {
+	if x != nil {
+		return x.SurvivedTroops
+	}
+	return nil
+}
+
+func (x *PlayerMarchReturnAsk) GetWoundedTroops() map[int32]int32 {
+	if x != nil {
+		return x.WoundedTroops
+	}
+	return nil
+}
+
+func (x *PlayerMarchReturnAsk) GetRewardItems() map[int32]int64 {
+	if x != nil {
+		return x.RewardItems
+	}
+	return nil
+}
+
+func (x *PlayerMarchReturnAsk) GetHeroExpGain() int32 {
+	if x != nil {
+		return x.HeroExpGain
+	}
+	return 0
+}
+
+func (x *PlayerMarchReturnAsk) GetKillsGain() int64 {
+	if x != nil {
+		return x.KillsGain
+	}
+	return 0
+}
+
+func (x *PlayerMarchReturnAsk) GetKvkScoreGain() int64 {
+	if x != nil {
+		return x.KvkScoreGain
+	}
+	return 0
+}
+
+type PlayerMarchReturnAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否入账完成
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlayerMarchReturnAnswer) Reset() {
+	*x = PlayerMarchReturnAnswer{}
 	mi := &file_rpc_actor_internal_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *PlayerLogoutAnswer) String() string {
+func (x *PlayerMarchReturnAnswer) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*PlayerLogoutAnswer) ProtoMessage() {}
+func (*PlayerMarchReturnAnswer) ProtoMessage() {}
 
-func (x *PlayerLogoutAnswer) ProtoReflect() protoreflect.Message {
+func (x *PlayerMarchReturnAnswer) ProtoReflect() protoreflect.Message {
 	mi := &file_rpc_actor_internal_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1831,12 +1993,330 @@ func (x *PlayerLogoutAnswer) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PlayerLogoutAnswer.ProtoReflect.Descriptor instead.
-func (*PlayerLogoutAnswer) Descriptor() ([]byte, []int) {
+// Deprecated: Use PlayerMarchReturnAnswer.ProtoReflect.Descriptor instead.
+func (*PlayerMarchReturnAnswer) Descriptor() ([]byte, []int) {
 	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{37}
 }
 
-// 停服保存并关闭玩家 Actor
+func (x *PlayerMarchReturnAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type PlayerCityAttackedAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WallDamage    int32                  `protobuf:"varint,1,opt,name=wall_damage,json=wallDamage,proto3" json:"wall_damage,omitempty"`                                                                               // 城墙扣血
+	BurnEndMs     int64                  `protobuf:"varint,2,opt,name=burn_end_ms,json=burnEndMs,proto3" json:"burn_end_ms,omitempty"`                                                                                // 燃烧截止时间戳
+	LootRequest   map[int32]int64        `protobuf:"bytes,3,rep,name=loot_request,json=lootRequest,proto3" json:"loot_request,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"` // 攻方请求掠夺上限（itemId -> 数量）
+	WallBroken    bool                   `protobuf:"varint,4,opt,name=wall_broken,json=wallBroken,proto3" json:"wall_broken,omitempty"`                                                                               // 城墙归零强飞标记
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlayerCityAttackedAsk) Reset() {
+	*x = PlayerCityAttackedAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlayerCityAttackedAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlayerCityAttackedAsk) ProtoMessage() {}
+
+func (x *PlayerCityAttackedAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlayerCityAttackedAsk.ProtoReflect.Descriptor instead.
+func (*PlayerCityAttackedAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *PlayerCityAttackedAsk) GetWallDamage() int32 {
+	if x != nil {
+		return x.WallDamage
+	}
+	return 0
+}
+
+func (x *PlayerCityAttackedAsk) GetBurnEndMs() int64 {
+	if x != nil {
+		return x.BurnEndMs
+	}
+	return 0
+}
+
+func (x *PlayerCityAttackedAsk) GetLootRequest() map[int32]int64 {
+	if x != nil {
+		return x.LootRequest
+	}
+	return nil
+}
+
+func (x *PlayerCityAttackedAsk) GetWallBroken() bool {
+	if x != nil {
+		return x.WallBroken
+	}
+	return false
+}
+
+type PlayerCityAttackedAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`                                                                                                              // 是否处理
+	ActualLoot    map[int32]int64        `protobuf:"bytes,2,rep,name=actual_loot,json=actualLoot,proto3" json:"actual_loot,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"` // 扣除仓库保护上限后实际可掠夺资源
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlayerCityAttackedAnswer) Reset() {
+	*x = PlayerCityAttackedAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlayerCityAttackedAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlayerCityAttackedAnswer) ProtoMessage() {}
+
+func (x *PlayerCityAttackedAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlayerCityAttackedAnswer.ProtoReflect.Descriptor instead.
+func (*PlayerCityAttackedAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *PlayerCityAttackedAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *PlayerCityAttackedAnswer) GetActualLoot() map[int32]int64 {
+	if x != nil {
+		return x.ActualLoot
+	}
+	return nil
+}
+
+type PlayerForceReturnKvkAsk struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	OnlineRedirect bool                   `protobuf:"varint,1,opt,name=online_redirect,json=onlineRedirect,proto3" json:"online_redirect,omitempty"` // 在线则下发 SlgServerRedirectPush
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *PlayerForceReturnKvkAsk) Reset() {
+	*x = PlayerForceReturnKvkAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlayerForceReturnKvkAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlayerForceReturnKvkAsk) ProtoMessage() {}
+
+func (x *PlayerForceReturnKvkAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlayerForceReturnKvkAsk.ProtoReflect.Descriptor instead.
+func (*PlayerForceReturnKvkAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *PlayerForceReturnKvkAsk) GetOnlineRedirect() bool {
+	if x != nil {
+		return x.OnlineRedirect
+	}
+	return false
+}
+
+type PlayerForceReturnKvkAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否成功返乡
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlayerForceReturnKvkAnswer) Reset() {
+	*x = PlayerForceReturnKvkAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlayerForceReturnKvkAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlayerForceReturnKvkAnswer) ProtoMessage() {}
+
+func (x *PlayerForceReturnKvkAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlayerForceReturnKvkAnswer.ProtoReflect.Descriptor instead.
+func (*PlayerForceReturnKvkAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *PlayerForceReturnKvkAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type PlayerGmGrantInternalAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         map[int32]int64        `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`   // 道具/资源
+	Troops        map[int32]int32        `protobuf:"bytes,2,rep,name=troops,proto3" json:"troops,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"` // 兵力
+	AddStamina    int32                  `protobuf:"varint,3,opt,name=add_stamina,json=addStamina,proto3" json:"add_stamina,omitempty"`                                                  // 体力
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlayerGmGrantInternalAsk) Reset() {
+	*x = PlayerGmGrantInternalAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlayerGmGrantInternalAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlayerGmGrantInternalAsk) ProtoMessage() {}
+
+func (x *PlayerGmGrantInternalAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlayerGmGrantInternalAsk.ProtoReflect.Descriptor instead.
+func (*PlayerGmGrantInternalAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *PlayerGmGrantInternalAsk) GetItems() map[int32]int64 {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *PlayerGmGrantInternalAsk) GetTroops() map[int32]int32 {
+	if x != nil {
+		return x.Troops
+	}
+	return nil
+}
+
+func (x *PlayerGmGrantInternalAsk) GetAddStamina() int32 {
+	if x != nil {
+		return x.AddStamina
+	}
+	return 0
+}
+
+type PlayerGmGrantInternalAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否成功
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlayerGmGrantInternalAnswer) Reset() {
+	*x = PlayerGmGrantInternalAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlayerGmGrantInternalAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlayerGmGrantInternalAnswer) ProtoMessage() {}
+
+func (x *PlayerGmGrantInternalAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlayerGmGrantInternalAnswer.ProtoReflect.Descriptor instead.
+func (*PlayerGmGrantInternalAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *PlayerGmGrantInternalAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
 type PlayerShutdownAsk struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1845,7 +2325,7 @@ type PlayerShutdownAsk struct {
 
 func (x *PlayerShutdownAsk) Reset() {
 	*x = PlayerShutdownAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[38]
+	mi := &file_rpc_actor_internal_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1857,7 +2337,7 @@ func (x *PlayerShutdownAsk) String() string {
 func (*PlayerShutdownAsk) ProtoMessage() {}
 
 func (x *PlayerShutdownAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[38]
+	mi := &file_rpc_actor_internal_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1870,19 +2350,19 @@ func (x *PlayerShutdownAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayerShutdownAsk.ProtoReflect.Descriptor instead.
 func (*PlayerShutdownAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{38}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{44}
 }
 
-// 停服保存并关闭玩家 Actor 响应
 type PlayerShutdownAnswer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PlayerShutdownAnswer) Reset() {
 	*x = PlayerShutdownAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[39]
+	mi := &file_rpc_actor_internal_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1894,7 +2374,7 @@ func (x *PlayerShutdownAnswer) String() string {
 func (*PlayerShutdownAnswer) ProtoMessage() {}
 
 func (x *PlayerShutdownAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[39]
+	mi := &file_rpc_actor_internal_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1907,145 +2387,45 @@ func (x *PlayerShutdownAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayerShutdownAnswer.ProtoReflect.Descriptor instead.
 func (*PlayerShutdownAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{39}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{45}
 }
 
-// 登记玩家双向房间路由（匹配建房成功后由 MatchActor 调用 RoomMgrActor）
-type RoomMgrRegisterRouteAsk struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RoomId        int64                  `protobuf:"varint,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`                        // 房间ID
-	RoomNodeId    int32                  `protobuf:"varint,2,opt,name=room_node_id,json=roomNodeId,proto3" json:"room_node_id,omitempty"`          // Room 节点ID
-	BlackPlayerId int64                  `protobuf:"varint,3,opt,name=black_player_id,json=blackPlayerId,proto3" json:"black_player_id,omitempty"` // 黑棋玩家ID
-	WhitePlayerId int64                  `protobuf:"varint,4,opt,name=white_player_id,json=whitePlayerId,proto3" json:"white_player_id,omitempty"` // 白棋玩家ID
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RoomMgrRegisterRouteAsk) Reset() {
-	*x = RoomMgrRegisterRouteAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[40]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RoomMgrRegisterRouteAsk) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RoomMgrRegisterRouteAsk) ProtoMessage() {}
-
-func (x *RoomMgrRegisterRouteAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[40]
+func (x *PlayerShutdownAnswer) GetOk() bool {
 	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RoomMgrRegisterRouteAsk.ProtoReflect.Descriptor instead.
-func (*RoomMgrRegisterRouteAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{40}
-}
-
-func (x *RoomMgrRegisterRouteAsk) GetRoomId() int64 {
-	if x != nil {
-		return x.RoomId
-	}
-	return 0
-}
-
-func (x *RoomMgrRegisterRouteAsk) GetRoomNodeId() int32 {
-	if x != nil {
-		return x.RoomNodeId
-	}
-	return 0
-}
-
-func (x *RoomMgrRegisterRouteAsk) GetBlackPlayerId() int64 {
-	if x != nil {
-		return x.BlackPlayerId
-	}
-	return 0
-}
-
-func (x *RoomMgrRegisterRouteAsk) GetWhitePlayerId() int64 {
-	if x != nil {
-		return x.WhitePlayerId
-	}
-	return 0
-}
-
-// 登记玩家双向房间路由响应
-type RoomMgrRegisterRouteAnswer struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Registered    bool                   `protobuf:"varint,1,opt,name=registered,proto3" json:"registered,omitempty"` // 是否登记成功
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RoomMgrRegisterRouteAnswer) Reset() {
-	*x = RoomMgrRegisterRouteAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[41]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RoomMgrRegisterRouteAnswer) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RoomMgrRegisterRouteAnswer) ProtoMessage() {}
-
-func (x *RoomMgrRegisterRouteAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[41]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RoomMgrRegisterRouteAnswer.ProtoReflect.Descriptor instead.
-func (*RoomMgrRegisterRouteAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{41}
-}
-
-func (x *RoomMgrRegisterRouteAnswer) GetRegistered() bool {
-	if x != nil {
-		return x.Registered
+		return x.Ok
 	}
 	return false
 }
 
-// 停服关闭 Center 单例 Actor
-type CenterActorShutdownAsk struct {
+type SlgWorldEnsureCityAsk struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`               // 玩家ID
+	Nickname      string                 `protobuf:"bytes,2,opt,name=nickname,proto3" json:"nickname,omitempty"`                                // 昵称
+	AllianceId    int64                  `protobuf:"varint,3,opt,name=alliance_id,json=allianceId,proto3" json:"alliance_id,omitempty"`         // 联盟ID
+	AllianceTag   string                 `protobuf:"bytes,4,opt,name=alliance_tag,json=allianceTag,proto3" json:"alliance_tag,omitempty"`       // 联盟简称
+	HomeSectorId  int32                  `protobuf:"varint,5,opt,name=home_sector_id,json=homeSectorId,proto3" json:"home_sector_id,omitempty"` // 归属本服ID（KvK 分阵营落点依据）
+	CastleLevel   int32                  `protobuf:"varint,6,opt,name=castle_level,json=castleLevel,proto3" json:"castle_level,omitempty"`      // 主城等级
+	Power         int64                  `protobuf:"varint,7,opt,name=power,proto3" json:"power,omitempty"`                                     // 战力
+	ExistingObj   int64                  `protobuf:"varint,8,opt,name=existing_obj,json=existingObj,proto3" json:"existing_obj,omitempty"`      // 已有城池实体ID（0则新建）
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *CenterActorShutdownAsk) Reset() {
-	*x = CenterActorShutdownAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[42]
+func (x *SlgWorldEnsureCityAsk) Reset() {
+	*x = SlgWorldEnsureCityAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CenterActorShutdownAsk) String() string {
+func (x *SlgWorldEnsureCityAsk) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CenterActorShutdownAsk) ProtoMessage() {}
+func (*SlgWorldEnsureCityAsk) ProtoMessage() {}
 
-func (x *CenterActorShutdownAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[42]
+func (x *SlgWorldEnsureCityAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2056,33 +2436,92 @@ func (x *CenterActorShutdownAsk) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CenterActorShutdownAsk.ProtoReflect.Descriptor instead.
-func (*CenterActorShutdownAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{42}
+// Deprecated: Use SlgWorldEnsureCityAsk.ProtoReflect.Descriptor instead.
+func (*SlgWorldEnsureCityAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{46}
 }
 
-// 停服关闭 Center 单例 Actor 响应
-type CenterActorShutdownAnswer struct {
+func (x *SlgWorldEnsureCityAsk) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *SlgWorldEnsureCityAsk) GetNickname() string {
+	if x != nil {
+		return x.Nickname
+	}
+	return ""
+}
+
+func (x *SlgWorldEnsureCityAsk) GetAllianceId() int64 {
+	if x != nil {
+		return x.AllianceId
+	}
+	return 0
+}
+
+func (x *SlgWorldEnsureCityAsk) GetAllianceTag() string {
+	if x != nil {
+		return x.AllianceTag
+	}
+	return ""
+}
+
+func (x *SlgWorldEnsureCityAsk) GetHomeSectorId() int32 {
+	if x != nil {
+		return x.HomeSectorId
+	}
+	return 0
+}
+
+func (x *SlgWorldEnsureCityAsk) GetCastleLevel() int32 {
+	if x != nil {
+		return x.CastleLevel
+	}
+	return 0
+}
+
+func (x *SlgWorldEnsureCityAsk) GetPower() int64 {
+	if x != nil {
+		return x.Power
+	}
+	return 0
+}
+
+func (x *SlgWorldEnsureCityAsk) GetExistingObj() int64 {
+	if x != nil {
+		return x.ExistingObj
+	}
+	return 0
+}
+
+type SlgWorldEnsureCityAnswer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`                                  // 是否成功
+	CityObjId     int64                  `protobuf:"varint,2,opt,name=city_obj_id,json=cityObjId,proto3" json:"city_obj_id,omitempty"` // 主城实体ID
+	X             int32                  `protobuf:"varint,3,opt,name=x,proto3" json:"x,omitempty"`                                    // X 坐标
+	Y             int32                  `protobuf:"varint,4,opt,name=y,proto3" json:"y,omitempty"`                                    // Y 坐标
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *CenterActorShutdownAnswer) Reset() {
-	*x = CenterActorShutdownAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[43]
+func (x *SlgWorldEnsureCityAnswer) Reset() {
+	*x = SlgWorldEnsureCityAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CenterActorShutdownAnswer) String() string {
+func (x *SlgWorldEnsureCityAnswer) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CenterActorShutdownAnswer) ProtoMessage() {}
+func (*SlgWorldEnsureCityAnswer) ProtoMessage() {}
 
-func (x *CenterActorShutdownAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[43]
+func (x *SlgWorldEnsureCityAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2093,33 +2532,63 @@ func (x *CenterActorShutdownAnswer) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CenterActorShutdownAnswer.ProtoReflect.Descriptor instead.
-func (*CenterActorShutdownAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{43}
+// Deprecated: Use SlgWorldEnsureCityAnswer.ProtoReflect.Descriptor instead.
+func (*SlgWorldEnsureCityAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{47}
 }
 
-// 停服关闭五子棋房间 Actor
-type RoomShutdownAsk struct {
+func (x *SlgWorldEnsureCityAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *SlgWorldEnsureCityAnswer) GetCityObjId() int64 {
+	if x != nil {
+		return x.CityObjId
+	}
+	return 0
+}
+
+func (x *SlgWorldEnsureCityAnswer) GetX() int32 {
+	if x != nil {
+		return x.X
+	}
+	return 0
+}
+
+func (x *SlgWorldEnsureCityAnswer) GetY() int32 {
+	if x != nil {
+		return x.Y
+	}
+	return 0
+}
+
+type SlgWorldRemoveCityAsk struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`       // 玩家ID
+	CityObjId     int64                  `protobuf:"varint,2,opt,name=city_obj_id,json=cityObjId,proto3" json:"city_obj_id,omitempty"`  // 主城实体ID
+	CheckMarch    bool                   `protobuf:"varint,3,opt,name=check_march,json=checkMarch,proto3" json:"check_march,omitempty"` // 是否二次校验无在外部队
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RoomShutdownAsk) Reset() {
-	*x = RoomShutdownAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[44]
+func (x *SlgWorldRemoveCityAsk) Reset() {
+	*x = SlgWorldRemoveCityAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RoomShutdownAsk) String() string {
+func (x *SlgWorldRemoveCityAsk) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RoomShutdownAsk) ProtoMessage() {}
+func (*SlgWorldRemoveCityAsk) ProtoMessage() {}
 
-func (x *RoomShutdownAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[44]
+func (x *SlgWorldRemoveCityAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2130,33 +2599,55 @@ func (x *RoomShutdownAsk) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RoomShutdownAsk.ProtoReflect.Descriptor instead.
-func (*RoomShutdownAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{44}
+// Deprecated: Use SlgWorldRemoveCityAsk.ProtoReflect.Descriptor instead.
+func (*SlgWorldRemoveCityAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{48}
 }
 
-// 停服关闭五子棋房间 Actor 响应
-type RoomShutdownAnswer struct {
+func (x *SlgWorldRemoveCityAsk) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *SlgWorldRemoveCityAsk) GetCityObjId() int64 {
+	if x != nil {
+		return x.CityObjId
+	}
+	return 0
+}
+
+func (x *SlgWorldRemoveCityAsk) GetCheckMarch() bool {
+	if x != nil {
+		return x.CheckMarch
+	}
+	return false
+}
+
+type SlgWorldRemoveCityAnswer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`                                // 是否成功
+	ErrorCode     int32                  `protobuf:"varint,2,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"` // 失败错误码
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RoomShutdownAnswer) Reset() {
-	*x = RoomShutdownAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[45]
+func (x *SlgWorldRemoveCityAnswer) Reset() {
+	*x = SlgWorldRemoveCityAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RoomShutdownAnswer) String() string {
+func (x *SlgWorldRemoveCityAnswer) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RoomShutdownAnswer) ProtoMessage() {}
+func (*SlgWorldRemoveCityAnswer) ProtoMessage() {}
 
-func (x *RoomShutdownAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[45]
+func (x *SlgWorldRemoveCityAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2167,9 +2658,2978 @@ func (x *RoomShutdownAnswer) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RoomShutdownAnswer.ProtoReflect.Descriptor instead.
-func (*RoomShutdownAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{45}
+// Deprecated: Use SlgWorldRemoveCityAnswer.ProtoReflect.Descriptor instead.
+func (*SlgWorldRemoveCityAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *SlgWorldRemoveCityAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *SlgWorldRemoveCityAnswer) GetErrorCode() int32 {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return 0
+}
+
+type SlgWorldSetShadowAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`          // 玩家ID
+	CrossShadow   bool                   `protobuf:"varint,2,opt,name=cross_shadow,json=crossShadow,proto3" json:"cross_shadow,omitempty"` // 是否虚影免战
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgWorldSetShadowAsk) Reset() {
+	*x = SlgWorldSetShadowAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgWorldSetShadowAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgWorldSetShadowAsk) ProtoMessage() {}
+
+func (x *SlgWorldSetShadowAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgWorldSetShadowAsk.ProtoReflect.Descriptor instead.
+func (*SlgWorldSetShadowAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *SlgWorldSetShadowAsk) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *SlgWorldSetShadowAsk) GetCrossShadow() bool {
+	if x != nil {
+		return x.CrossShadow
+	}
+	return false
+}
+
+type SlgWorldSetShadowAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否成功
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgWorldSetShadowAnswer) Reset() {
+	*x = SlgWorldSetShadowAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[51]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgWorldSetShadowAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgWorldSetShadowAnswer) ProtoMessage() {}
+
+func (x *SlgWorldSetShadowAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[51]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgWorldSetShadowAnswer.ProtoReflect.Descriptor instead.
+func (*SlgWorldSetShadowAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{51}
+}
+
+func (x *SlgWorldSetShadowAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type SlgWorldRelocateCityAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`             // 玩家ID
+	RelocateMode  int32                  `protobuf:"varint,2,opt,name=relocate_mode,json=relocateMode,proto3" json:"relocate_mode,omitempty"` // 1随机 2定点 3新手
+	TargetX       int32                  `protobuf:"varint,3,opt,name=target_x,json=targetX,proto3" json:"target_x,omitempty"`                // 目标X
+	TargetY       int32                  `protobuf:"varint,4,opt,name=target_y,json=targetY,proto3" json:"target_y,omitempty"`                // 目标Y
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgWorldRelocateCityAsk) Reset() {
+	*x = SlgWorldRelocateCityAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[52]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgWorldRelocateCityAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgWorldRelocateCityAsk) ProtoMessage() {}
+
+func (x *SlgWorldRelocateCityAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[52]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgWorldRelocateCityAsk.ProtoReflect.Descriptor instead.
+func (*SlgWorldRelocateCityAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{52}
+}
+
+func (x *SlgWorldRelocateCityAsk) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *SlgWorldRelocateCityAsk) GetRelocateMode() int32 {
+	if x != nil {
+		return x.RelocateMode
+	}
+	return 0
+}
+
+func (x *SlgWorldRelocateCityAsk) GetTargetX() int32 {
+	if x != nil {
+		return x.TargetX
+	}
+	return 0
+}
+
+func (x *SlgWorldRelocateCityAsk) GetTargetY() int32 {
+	if x != nil {
+		return x.TargetY
+	}
+	return 0
+}
+
+type SlgWorldRelocateCityAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`                                // 是否成功
+	ErrorCode     int32                  `protobuf:"varint,2,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"` // 错误码
+	NewX          int32                  `protobuf:"varint,3,opt,name=new_x,json=newX,proto3" json:"new_x,omitempty"`                // 新X
+	NewY          int32                  `protobuf:"varint,4,opt,name=new_y,json=newY,proto3" json:"new_y,omitempty"`                // 新Y
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgWorldRelocateCityAnswer) Reset() {
+	*x = SlgWorldRelocateCityAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[53]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgWorldRelocateCityAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgWorldRelocateCityAnswer) ProtoMessage() {}
+
+func (x *SlgWorldRelocateCityAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[53]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgWorldRelocateCityAnswer.ProtoReflect.Descriptor instead.
+func (*SlgWorldRelocateCityAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{53}
+}
+
+func (x *SlgWorldRelocateCityAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *SlgWorldRelocateCityAnswer) GetErrorCode() int32 {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return 0
+}
+
+func (x *SlgWorldRelocateCityAnswer) GetNewX() int32 {
+	if x != nil {
+		return x.NewX
+	}
+	return 0
+}
+
+func (x *SlgWorldRelocateCityAnswer) GetNewY() int32 {
+	if x != nil {
+		return x.NewY
+	}
+	return 0
+}
+
+type SlgWorldSyncCityMetaAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`            // 玩家ID
+	Nickname      string                 `protobuf:"bytes,2,opt,name=nickname,proto3" json:"nickname,omitempty"`                             // 昵称
+	AllianceId    int64                  `protobuf:"varint,3,opt,name=alliance_id,json=allianceId,proto3" json:"alliance_id,omitempty"`      // 联盟ID
+	AllianceTag   string                 `protobuf:"bytes,4,opt,name=alliance_tag,json=allianceTag,proto3" json:"alliance_tag,omitempty"`    // 联盟简称
+	CastleLevel   int32                  `protobuf:"varint,5,opt,name=castle_level,json=castleLevel,proto3" json:"castle_level,omitempty"`   // 主城等级
+	Power         int64                  `protobuf:"varint,6,opt,name=power,proto3" json:"power,omitempty"`                                  // 战力
+	ShieldEndMs   int64                  `protobuf:"varint,7,opt,name=shield_end_ms,json=shieldEndMs,proto3" json:"shield_end_ms,omitempty"` // 护盾截止时间
+	WallHp        int32                  `protobuf:"varint,8,opt,name=wall_hp,json=wallHp,proto3" json:"wall_hp,omitempty"`                  // 城墙血量
+	MaxWallHp     int32                  `protobuf:"varint,9,opt,name=max_wall_hp,json=maxWallHp,proto3" json:"max_wall_hp,omitempty"`       // 最大城墙血量
+	BurnEndMs     int64                  `protobuf:"varint,10,opt,name=burn_end_ms,json=burnEndMs,proto3" json:"burn_end_ms,omitempty"`      // 燃烧截止时间
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgWorldSyncCityMetaAsk) Reset() {
+	*x = SlgWorldSyncCityMetaAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[54]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgWorldSyncCityMetaAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgWorldSyncCityMetaAsk) ProtoMessage() {}
+
+func (x *SlgWorldSyncCityMetaAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[54]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgWorldSyncCityMetaAsk.ProtoReflect.Descriptor instead.
+func (*SlgWorldSyncCityMetaAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{54}
+}
+
+func (x *SlgWorldSyncCityMetaAsk) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *SlgWorldSyncCityMetaAsk) GetNickname() string {
+	if x != nil {
+		return x.Nickname
+	}
+	return ""
+}
+
+func (x *SlgWorldSyncCityMetaAsk) GetAllianceId() int64 {
+	if x != nil {
+		return x.AllianceId
+	}
+	return 0
+}
+
+func (x *SlgWorldSyncCityMetaAsk) GetAllianceTag() string {
+	if x != nil {
+		return x.AllianceTag
+	}
+	return ""
+}
+
+func (x *SlgWorldSyncCityMetaAsk) GetCastleLevel() int32 {
+	if x != nil {
+		return x.CastleLevel
+	}
+	return 0
+}
+
+func (x *SlgWorldSyncCityMetaAsk) GetPower() int64 {
+	if x != nil {
+		return x.Power
+	}
+	return 0
+}
+
+func (x *SlgWorldSyncCityMetaAsk) GetShieldEndMs() int64 {
+	if x != nil {
+		return x.ShieldEndMs
+	}
+	return 0
+}
+
+func (x *SlgWorldSyncCityMetaAsk) GetWallHp() int32 {
+	if x != nil {
+		return x.WallHp
+	}
+	return 0
+}
+
+func (x *SlgWorldSyncCityMetaAsk) GetMaxWallHp() int32 {
+	if x != nil {
+		return x.MaxWallHp
+	}
+	return 0
+}
+
+func (x *SlgWorldSyncCityMetaAsk) GetBurnEndMs() int64 {
+	if x != nil {
+		return x.BurnEndMs
+	}
+	return 0
+}
+
+type SlgWorldSyncCityMetaAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否成功
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgWorldSyncCityMetaAnswer) Reset() {
+	*x = SlgWorldSyncCityMetaAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[55]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgWorldSyncCityMetaAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgWorldSyncCityMetaAnswer) ProtoMessage() {}
+
+func (x *SlgWorldSyncCityMetaAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[55]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgWorldSyncCityMetaAnswer.ProtoReflect.Descriptor instead.
+func (*SlgWorldSyncCityMetaAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{55}
+}
+
+func (x *SlgWorldSyncCityMetaAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type SlgWorldDispatchCmdAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"` // 玩家ID
+	CmdType       int32                  `protobuf:"varint,2,opt,name=cmd_type,json=cmdType,proto3" json:"cmd_type,omitempty"`    // 1视口订阅 2实体详情 3雷达搜索 4创建行军 5改道 6加速 7召回 8侦查 9王座信息 10建旗 11兽潮 12查在外部队数 13强召回全部部队
+	Payload       []byte                 `protobuf:"bytes,3,opt,name=payload,proto3" json:"payload,omitempty"`                    // 具体指令 JSON 或 Protobuf 载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgWorldDispatchCmdAsk) Reset() {
+	*x = SlgWorldDispatchCmdAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[56]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgWorldDispatchCmdAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgWorldDispatchCmdAsk) ProtoMessage() {}
+
+func (x *SlgWorldDispatchCmdAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[56]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgWorldDispatchCmdAsk.ProtoReflect.Descriptor instead.
+func (*SlgWorldDispatchCmdAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{56}
+}
+
+func (x *SlgWorldDispatchCmdAsk) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *SlgWorldDispatchCmdAsk) GetCmdType() int32 {
+	if x != nil {
+		return x.CmdType
+	}
+	return 0
+}
+
+func (x *SlgWorldDispatchCmdAsk) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type SlgWorldDispatchCmdAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`                                // 是否成功
+	ErrorCode     int32                  `protobuf:"varint,2,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"` // 错误码
+	Payload       []byte                 `protobuf:"bytes,3,opt,name=payload,proto3" json:"payload,omitempty"`                       // 响应载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgWorldDispatchCmdAnswer) Reset() {
+	*x = SlgWorldDispatchCmdAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[57]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgWorldDispatchCmdAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgWorldDispatchCmdAnswer) ProtoMessage() {}
+
+func (x *SlgWorldDispatchCmdAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[57]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgWorldDispatchCmdAnswer.ProtoReflect.Descriptor instead.
+func (*SlgWorldDispatchCmdAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{57}
+}
+
+func (x *SlgWorldDispatchCmdAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *SlgWorldDispatchCmdAnswer) GetErrorCode() int32 {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return 0
+}
+
+func (x *SlgWorldDispatchCmdAnswer) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type SlgWorldMacroTickAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	NowMs         int64                  `protobuf:"varint,1,opt,name=now_ms,json=nowMs,proto3" json:"now_ms,omitempty"` // 当前逻辑时间
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgWorldMacroTickAsk) Reset() {
+	*x = SlgWorldMacroTickAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[58]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgWorldMacroTickAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgWorldMacroTickAsk) ProtoMessage() {}
+
+func (x *SlgWorldMacroTickAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[58]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgWorldMacroTickAsk.ProtoReflect.Descriptor instead.
+func (*SlgWorldMacroTickAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{58}
+}
+
+func (x *SlgWorldMacroTickAsk) GetNowMs() int64 {
+	if x != nil {
+		return x.NowMs
+	}
+	return 0
+}
+
+type SlgWorldMacroTickAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgWorldMacroTickAnswer) Reset() {
+	*x = SlgWorldMacroTickAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[59]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgWorldMacroTickAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgWorldMacroTickAnswer) ProtoMessage() {}
+
+func (x *SlgWorldMacroTickAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[59]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgWorldMacroTickAnswer.ProtoReflect.Descriptor instead.
+func (*SlgWorldMacroTickAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{59}
+}
+
+func (x *SlgWorldMacroTickAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type SlgWorldShutdownAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgWorldShutdownAsk) Reset() {
+	*x = SlgWorldShutdownAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[60]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgWorldShutdownAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgWorldShutdownAsk) ProtoMessage() {}
+
+func (x *SlgWorldShutdownAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[60]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgWorldShutdownAsk.ProtoReflect.Descriptor instead.
+func (*SlgWorldShutdownAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{60}
+}
+
+type SlgWorldShutdownAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgWorldShutdownAnswer) Reset() {
+	*x = SlgWorldShutdownAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[61]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgWorldShutdownAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgWorldShutdownAnswer) ProtoMessage() {}
+
+func (x *SlgWorldShutdownAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[61]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgWorldShutdownAnswer.ProtoReflect.Descriptor instead.
+func (*SlgWorldShutdownAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{61}
+}
+
+func (x *SlgWorldShutdownAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+// Region Actor 内部消息（36 并行分块）
+type SlgRegionInitAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Rx            int32                  `protobuf:"varint,1,opt,name=rx,proto3" json:"rx,omitempty"` // Region X (0..5)
+	Ry            int32                  `protobuf:"varint,2,opt,name=ry,proto3" json:"ry,omitempty"` // Region Y (0..5)
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgRegionInitAsk) Reset() {
+	*x = SlgRegionInitAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[62]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgRegionInitAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgRegionInitAsk) ProtoMessage() {}
+
+func (x *SlgRegionInitAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[62]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgRegionInitAsk.ProtoReflect.Descriptor instead.
+func (*SlgRegionInitAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{62}
+}
+
+func (x *SlgRegionInitAsk) GetRx() int32 {
+	if x != nil {
+		return x.Rx
+	}
+	return 0
+}
+
+func (x *SlgRegionInitAsk) GetRy() int32 {
+	if x != nil {
+		return x.Ry
+	}
+	return 0
+}
+
+type SlgRegionInitAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgRegionInitAnswer) Reset() {
+	*x = SlgRegionInitAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[63]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgRegionInitAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgRegionInitAnswer) ProtoMessage() {}
+
+func (x *SlgRegionInitAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[63]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgRegionInitAnswer.ProtoReflect.Descriptor instead.
+func (*SlgRegionInitAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{63}
+}
+
+func (x *SlgRegionInitAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type SlgRegionOpAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OpType        int32                  `protobuf:"varint,1,opt,name=op_type,json=opType,proto3" json:"op_type,omitempty"` // 操作类型（建城/摘城/查询/行军/Handover/线穿格/视口/战毕回写/脏盘）
+	Payload       []byte                 `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"`              // JSON 载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgRegionOpAsk) Reset() {
+	*x = SlgRegionOpAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[64]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgRegionOpAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgRegionOpAsk) ProtoMessage() {}
+
+func (x *SlgRegionOpAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[64]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgRegionOpAsk.ProtoReflect.Descriptor instead.
+func (*SlgRegionOpAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{64}
+}
+
+func (x *SlgRegionOpAsk) GetOpType() int32 {
+	if x != nil {
+		return x.OpType
+	}
+	return 0
+}
+
+func (x *SlgRegionOpAsk) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type SlgRegionOpAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`                                // 是否成功
+	ErrorCode     int32                  `protobuf:"varint,2,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"` // 错误码
+	Payload       []byte                 `protobuf:"bytes,3,opt,name=payload,proto3" json:"payload,omitempty"`                       // 响应载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgRegionOpAnswer) Reset() {
+	*x = SlgRegionOpAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[65]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgRegionOpAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgRegionOpAnswer) ProtoMessage() {}
+
+func (x *SlgRegionOpAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[65]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgRegionOpAnswer.ProtoReflect.Descriptor instead.
+func (*SlgRegionOpAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{65}
+}
+
+func (x *SlgRegionOpAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *SlgRegionOpAnswer) GetErrorCode() int32 {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return 0
+}
+
+func (x *SlgRegionOpAnswer) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type SlgRegionTickAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	NowMs         int64                  `protobuf:"varint,1,opt,name=now_ms,json=nowMs,proto3" json:"now_ms,omitempty"`       // 当前逻辑时间戳
+	FlushDb       bool                   `protobuf:"varint,2,opt,name=flush_db,json=flushDb,proto3" json:"flush_db,omitempty"` // 是否执行30秒脏盘写库
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgRegionTickAsk) Reset() {
+	*x = SlgRegionTickAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[66]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgRegionTickAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgRegionTickAsk) ProtoMessage() {}
+
+func (x *SlgRegionTickAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[66]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgRegionTickAsk.ProtoReflect.Descriptor instead.
+func (*SlgRegionTickAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{66}
+}
+
+func (x *SlgRegionTickAsk) GetNowMs() int64 {
+	if x != nil {
+		return x.NowMs
+	}
+	return 0
+}
+
+func (x *SlgRegionTickAsk) GetFlushDb() bool {
+	if x != nil {
+		return x.FlushDb
+	}
+	return false
+}
+
+type SlgRegionTickAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgRegionTickAnswer) Reset() {
+	*x = SlgRegionTickAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[67]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgRegionTickAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgRegionTickAnswer) ProtoMessage() {}
+
+func (x *SlgRegionTickAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[67]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgRegionTickAnswer.ProtoReflect.Descriptor instead.
+func (*SlgRegionTickAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{67}
+}
+
+func (x *SlgRegionTickAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type SlgRegionShutdownAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgRegionShutdownAsk) Reset() {
+	*x = SlgRegionShutdownAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[68]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgRegionShutdownAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgRegionShutdownAsk) ProtoMessage() {}
+
+func (x *SlgRegionShutdownAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[68]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgRegionShutdownAsk.ProtoReflect.Descriptor instead.
+func (*SlgRegionShutdownAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{68}
+}
+
+type SlgRegionShutdownAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgRegionShutdownAnswer) Reset() {
+	*x = SlgRegionShutdownAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[69]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgRegionShutdownAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgRegionShutdownAnswer) ProtoMessage() {}
+
+func (x *SlgRegionShutdownAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[69]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgRegionShutdownAnswer.ProtoReflect.Descriptor instead.
+func (*SlgRegionShutdownAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{69}
+}
+
+func (x *SlgRegionShutdownAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+// Rally Actor 内部消息
+type SlgRallyOpAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OpType        int32                  `protobuf:"varint,1,opt,name=op_type,json=opType,proto3" json:"op_type,omitempty"` // 1创建 2加入 3成员抵达 4踢人/解散 5定时Tick 6查询
+	Payload       []byte                 `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"`              // JSON 载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgRallyOpAsk) Reset() {
+	*x = SlgRallyOpAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[70]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgRallyOpAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgRallyOpAsk) ProtoMessage() {}
+
+func (x *SlgRallyOpAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[70]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgRallyOpAsk.ProtoReflect.Descriptor instead.
+func (*SlgRallyOpAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{70}
+}
+
+func (x *SlgRallyOpAsk) GetOpType() int32 {
+	if x != nil {
+		return x.OpType
+	}
+	return 0
+}
+
+func (x *SlgRallyOpAsk) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type SlgRallyOpAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`                                // 是否成功
+	ErrorCode     int32                  `protobuf:"varint,2,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"` // 错误码
+	Payload       []byte                 `protobuf:"bytes,3,opt,name=payload,proto3" json:"payload,omitempty"`                       // 响应载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgRallyOpAnswer) Reset() {
+	*x = SlgRallyOpAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[71]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgRallyOpAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgRallyOpAnswer) ProtoMessage() {}
+
+func (x *SlgRallyOpAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[71]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgRallyOpAnswer.ProtoReflect.Descriptor instead.
+func (*SlgRallyOpAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{71}
+}
+
+func (x *SlgRallyOpAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *SlgRallyOpAnswer) GetErrorCode() int32 {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return 0
+}
+
+func (x *SlgRallyOpAnswer) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type SlgRallyShutdownAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgRallyShutdownAsk) Reset() {
+	*x = SlgRallyShutdownAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[72]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgRallyShutdownAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgRallyShutdownAsk) ProtoMessage() {}
+
+func (x *SlgRallyShutdownAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[72]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgRallyShutdownAsk.ProtoReflect.Descriptor instead.
+func (*SlgRallyShutdownAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{72}
+}
+
+type SlgRallyShutdownAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgRallyShutdownAnswer) Reset() {
+	*x = SlgRallyShutdownAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[73]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgRallyShutdownAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgRallyShutdownAnswer) ProtoMessage() {}
+
+func (x *SlgRallyShutdownAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[73]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgRallyShutdownAnswer.ProtoReflect.Descriptor instead.
+func (*SlgRallyShutdownAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{73}
+}
+
+func (x *SlgRallyShutdownAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+// Battle Actor 内部消息（2Hz 空间追击 + 1Hz 技能结算）
+type SlgBattleOpAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OpType        int32                  `protobuf:"varint,1,opt,name=op_type,json=opType,proto3" json:"op_type,omitempty"` // 1开战创建 2增援入团 3撤军 4换目标/拉扯走位 5双频Tick 6停服脱战
+	Payload       []byte                 `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"`              // JSON 载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgBattleOpAsk) Reset() {
+	*x = SlgBattleOpAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[74]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgBattleOpAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgBattleOpAsk) ProtoMessage() {}
+
+func (x *SlgBattleOpAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[74]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgBattleOpAsk.ProtoReflect.Descriptor instead.
+func (*SlgBattleOpAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{74}
+}
+
+func (x *SlgBattleOpAsk) GetOpType() int32 {
+	if x != nil {
+		return x.OpType
+	}
+	return 0
+}
+
+func (x *SlgBattleOpAsk) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type SlgBattleOpAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`                                // 是否成功
+	ErrorCode     int32                  `protobuf:"varint,2,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"` // 错误码
+	Payload       []byte                 `protobuf:"bytes,3,opt,name=payload,proto3" json:"payload,omitempty"`                       // 响应载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgBattleOpAnswer) Reset() {
+	*x = SlgBattleOpAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[75]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgBattleOpAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgBattleOpAnswer) ProtoMessage() {}
+
+func (x *SlgBattleOpAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[75]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgBattleOpAnswer.ProtoReflect.Descriptor instead.
+func (*SlgBattleOpAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{75}
+}
+
+func (x *SlgBattleOpAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *SlgBattleOpAnswer) GetErrorCode() int32 {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return 0
+}
+
+func (x *SlgBattleOpAnswer) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type SlgBattleShutdownAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgBattleShutdownAsk) Reset() {
+	*x = SlgBattleShutdownAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[76]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgBattleShutdownAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgBattleShutdownAsk) ProtoMessage() {}
+
+func (x *SlgBattleShutdownAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[76]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgBattleShutdownAsk.ProtoReflect.Descriptor instead.
+func (*SlgBattleShutdownAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{76}
+}
+
+type SlgBattleShutdownAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgBattleShutdownAnswer) Reset() {
+	*x = SlgBattleShutdownAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[77]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgBattleShutdownAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgBattleShutdownAnswer) ProtoMessage() {}
+
+func (x *SlgBattleShutdownAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[77]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgBattleShutdownAnswer.ProtoReflect.Descriptor instead.
+func (*SlgBattleShutdownAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{77}
+}
+
+func (x *SlgBattleShutdownAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type ServerRankOpAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OpType        int32                  `protobuf:"varint,1,opt,name=op_type,json=opType,proto3" json:"op_type,omitempty"` // 1更新分值 2删除实体 3查询TopN 4定时刷盘
+	Payload       []byte                 `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"`              // JSON 载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServerRankOpAsk) Reset() {
+	*x = ServerRankOpAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[78]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServerRankOpAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServerRankOpAsk) ProtoMessage() {}
+
+func (x *ServerRankOpAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[78]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServerRankOpAsk.ProtoReflect.Descriptor instead.
+func (*ServerRankOpAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{78}
+}
+
+func (x *ServerRankOpAsk) GetOpType() int32 {
+	if x != nil {
+		return x.OpType
+	}
+	return 0
+}
+
+func (x *ServerRankOpAsk) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type ServerRankOpAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`          // 是否成功
+	Payload       []byte                 `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"` // 响应载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServerRankOpAnswer) Reset() {
+	*x = ServerRankOpAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[79]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServerRankOpAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServerRankOpAnswer) ProtoMessage() {}
+
+func (x *ServerRankOpAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[79]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServerRankOpAnswer.ProtoReflect.Descriptor instead.
+func (*ServerRankOpAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{79}
+}
+
+func (x *ServerRankOpAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *ServerRankOpAnswer) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type ServerRankShutdownAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServerRankShutdownAsk) Reset() {
+	*x = ServerRankShutdownAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[80]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServerRankShutdownAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServerRankShutdownAsk) ProtoMessage() {}
+
+func (x *ServerRankShutdownAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[80]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServerRankShutdownAsk.ProtoReflect.Descriptor instead.
+func (*ServerRankShutdownAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{80}
+}
+
+type ServerRankShutdownAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServerRankShutdownAnswer) Reset() {
+	*x = ServerRankShutdownAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[81]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServerRankShutdownAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServerRankShutdownAnswer) ProtoMessage() {}
+
+func (x *ServerRankShutdownAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[81]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServerRankShutdownAnswer.ProtoReflect.Descriptor instead.
+func (*ServerRankShutdownAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{81}
+}
+
+func (x *ServerRankShutdownAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type ServerChatOpAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OpType        int32                  `protobuf:"varint,1,opt,name=op_type,json=opType,proto3" json:"op_type,omitempty"` // 1发送消息 2查询历史
+	Payload       []byte                 `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"`              // JSON 载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServerChatOpAsk) Reset() {
+	*x = ServerChatOpAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[82]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServerChatOpAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServerChatOpAsk) ProtoMessage() {}
+
+func (x *ServerChatOpAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[82]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServerChatOpAsk.ProtoReflect.Descriptor instead.
+func (*ServerChatOpAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{82}
+}
+
+func (x *ServerChatOpAsk) GetOpType() int32 {
+	if x != nil {
+		return x.OpType
+	}
+	return 0
+}
+
+func (x *ServerChatOpAsk) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type ServerChatOpAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`          // 是否成功
+	Payload       []byte                 `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"` // 响应载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServerChatOpAnswer) Reset() {
+	*x = ServerChatOpAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[83]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServerChatOpAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServerChatOpAnswer) ProtoMessage() {}
+
+func (x *ServerChatOpAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[83]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServerChatOpAnswer.ProtoReflect.Descriptor instead.
+func (*ServerChatOpAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{83}
+}
+
+func (x *ServerChatOpAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *ServerChatOpAnswer) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type ServerChatShutdownAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServerChatShutdownAsk) Reset() {
+	*x = ServerChatShutdownAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[84]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServerChatShutdownAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServerChatShutdownAsk) ProtoMessage() {}
+
+func (x *ServerChatShutdownAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[84]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServerChatShutdownAsk.ProtoReflect.Descriptor instead.
+func (*ServerChatShutdownAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{84}
+}
+
+type ServerChatShutdownAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServerChatShutdownAnswer) Reset() {
+	*x = ServerChatShutdownAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[85]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServerChatShutdownAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServerChatShutdownAnswer) ProtoMessage() {}
+
+func (x *ServerChatShutdownAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[85]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServerChatShutdownAnswer.ProtoReflect.Descriptor instead.
+func (*ServerChatShutdownAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{85}
+}
+
+func (x *ServerChatShutdownAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type AllianceMgrOpAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OpType        int32                  `protobuf:"varint,1,opt,name=op_type,json=opType,proto3" json:"op_type,omitempty"` // 1列表 2建盟 3反查玩家联盟 4更新成员归属索引 5释放联盟名
+	Payload       []byte                 `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"`              // JSON 载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AllianceMgrOpAsk) Reset() {
+	*x = AllianceMgrOpAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[86]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AllianceMgrOpAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AllianceMgrOpAsk) ProtoMessage() {}
+
+func (x *AllianceMgrOpAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[86]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AllianceMgrOpAsk.ProtoReflect.Descriptor instead.
+func (*AllianceMgrOpAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{86}
+}
+
+func (x *AllianceMgrOpAsk) GetOpType() int32 {
+	if x != nil {
+		return x.OpType
+	}
+	return 0
+}
+
+func (x *AllianceMgrOpAsk) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type AllianceMgrOpAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`                                // 是否成功
+	ErrorCode     int32                  `protobuf:"varint,2,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"` // 错误码
+	Payload       []byte                 `protobuf:"bytes,3,opt,name=payload,proto3" json:"payload,omitempty"`                       // 响应载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AllianceMgrOpAnswer) Reset() {
+	*x = AllianceMgrOpAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[87]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AllianceMgrOpAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AllianceMgrOpAnswer) ProtoMessage() {}
+
+func (x *AllianceMgrOpAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[87]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AllianceMgrOpAnswer.ProtoReflect.Descriptor instead.
+func (*AllianceMgrOpAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{87}
+}
+
+func (x *AllianceMgrOpAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *AllianceMgrOpAnswer) GetErrorCode() int32 {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return 0
+}
+
+func (x *AllianceMgrOpAnswer) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type AllianceMgrShutdownAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AllianceMgrShutdownAsk) Reset() {
+	*x = AllianceMgrShutdownAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[88]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AllianceMgrShutdownAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AllianceMgrShutdownAsk) ProtoMessage() {}
+
+func (x *AllianceMgrShutdownAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[88]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AllianceMgrShutdownAsk.ProtoReflect.Descriptor instead.
+func (*AllianceMgrShutdownAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{88}
+}
+
+type AllianceMgrShutdownAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AllianceMgrShutdownAnswer) Reset() {
+	*x = AllianceMgrShutdownAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[89]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AllianceMgrShutdownAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AllianceMgrShutdownAnswer) ProtoMessage() {}
+
+func (x *AllianceMgrShutdownAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[89]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AllianceMgrShutdownAnswer.ProtoReflect.Descriptor instead.
+func (*AllianceMgrShutdownAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{89}
+}
+
+func (x *AllianceMgrShutdownAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type AllianceActorOpAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OpType        int32                  `protobuf:"varint,1,opt,name=op_type,json=opType,proto3" json:"op_type,omitempty"` // 单联盟串行操作类型
+	Payload       []byte                 `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"`              // JSON 载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AllianceActorOpAsk) Reset() {
+	*x = AllianceActorOpAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[90]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AllianceActorOpAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AllianceActorOpAsk) ProtoMessage() {}
+
+func (x *AllianceActorOpAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[90]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AllianceActorOpAsk.ProtoReflect.Descriptor instead.
+func (*AllianceActorOpAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{90}
+}
+
+func (x *AllianceActorOpAsk) GetOpType() int32 {
+	if x != nil {
+		return x.OpType
+	}
+	return 0
+}
+
+func (x *AllianceActorOpAsk) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type AllianceActorOpAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`                                // 是否成功
+	ErrorCode     int32                  `protobuf:"varint,2,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"` // 错误码
+	Payload       []byte                 `protobuf:"bytes,3,opt,name=payload,proto3" json:"payload,omitempty"`                       // 响应载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AllianceActorOpAnswer) Reset() {
+	*x = AllianceActorOpAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[91]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AllianceActorOpAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AllianceActorOpAnswer) ProtoMessage() {}
+
+func (x *AllianceActorOpAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[91]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AllianceActorOpAnswer.ProtoReflect.Descriptor instead.
+func (*AllianceActorOpAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{91}
+}
+
+func (x *AllianceActorOpAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *AllianceActorOpAnswer) GetErrorCode() int32 {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return 0
+}
+
+func (x *AllianceActorOpAnswer) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type AllianceActorShutdownAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AllianceActorShutdownAsk) Reset() {
+	*x = AllianceActorShutdownAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[92]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AllianceActorShutdownAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AllianceActorShutdownAsk) ProtoMessage() {}
+
+func (x *AllianceActorShutdownAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[92]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AllianceActorShutdownAsk.ProtoReflect.Descriptor instead.
+func (*AllianceActorShutdownAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{92}
+}
+
+type AllianceActorShutdownAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AllianceActorShutdownAnswer) Reset() {
+	*x = AllianceActorShutdownAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[93]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AllianceActorShutdownAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AllianceActorShutdownAnswer) ProtoMessage() {}
+
+func (x *AllianceActorShutdownAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[93]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AllianceActorShutdownAnswer.ProtoReflect.Descriptor instead.
+func (*AllianceActorShutdownAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{93}
+}
+
+func (x *AllianceActorShutdownAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type CenterKvkOpAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OpType        int32                  `protobuf:"varint,1,opt,name=op_type,json=opType,proto3" json:"op_type,omitempty"` // 1查询信息 2上报积分 3推进阶段 4定时Tick
+	Payload       []byte                 `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"`              // JSON 载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CenterKvkOpAsk) Reset() {
+	*x = CenterKvkOpAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[94]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CenterKvkOpAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CenterKvkOpAsk) ProtoMessage() {}
+
+func (x *CenterKvkOpAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[94]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CenterKvkOpAsk.ProtoReflect.Descriptor instead.
+func (*CenterKvkOpAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{94}
+}
+
+func (x *CenterKvkOpAsk) GetOpType() int32 {
+	if x != nil {
+		return x.OpType
+	}
+	return 0
+}
+
+func (x *CenterKvkOpAsk) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type CenterKvkOpAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`          // 是否成功
+	Payload       []byte                 `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"` // 响应载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CenterKvkOpAnswer) Reset() {
+	*x = CenterKvkOpAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[95]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CenterKvkOpAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CenterKvkOpAnswer) ProtoMessage() {}
+
+func (x *CenterKvkOpAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[95]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CenterKvkOpAnswer.ProtoReflect.Descriptor instead.
+func (*CenterKvkOpAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{95}
+}
+
+func (x *CenterKvkOpAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *CenterKvkOpAnswer) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type CenterKvkShutdownAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CenterKvkShutdownAsk) Reset() {
+	*x = CenterKvkShutdownAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[96]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CenterKvkShutdownAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CenterKvkShutdownAsk) ProtoMessage() {}
+
+func (x *CenterKvkShutdownAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[96]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CenterKvkShutdownAsk.ProtoReflect.Descriptor instead.
+func (*CenterKvkShutdownAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{96}
+}
+
+type CenterKvkShutdownAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CenterKvkShutdownAnswer) Reset() {
+	*x = CenterKvkShutdownAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[97]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CenterKvkShutdownAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CenterKvkShutdownAnswer) ProtoMessage() {}
+
+func (x *CenterKvkShutdownAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[97]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CenterKvkShutdownAnswer.ProtoReflect.Descriptor instead.
+func (*CenterKvkShutdownAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{97}
+}
+
+func (x *CenterKvkShutdownAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type CenterMailOpAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OpType        int32                  `protobuf:"varint,1,opt,name=op_type,json=opType,proto3" json:"op_type,omitempty"` // 1发邮件 2列表 3已读 4领奖 5删除
+	Payload       []byte                 `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"`              // JSON 载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CenterMailOpAsk) Reset() {
+	*x = CenterMailOpAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[98]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CenterMailOpAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CenterMailOpAsk) ProtoMessage() {}
+
+func (x *CenterMailOpAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[98]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CenterMailOpAsk.ProtoReflect.Descriptor instead.
+func (*CenterMailOpAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{98}
+}
+
+func (x *CenterMailOpAsk) GetOpType() int32 {
+	if x != nil {
+		return x.OpType
+	}
+	return 0
+}
+
+func (x *CenterMailOpAsk) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type CenterMailOpAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`                                // 是否成功
+	ErrorCode     int32                  `protobuf:"varint,2,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"` // 错误码
+	Payload       []byte                 `protobuf:"bytes,3,opt,name=payload,proto3" json:"payload,omitempty"`                       // 响应载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CenterMailOpAnswer) Reset() {
+	*x = CenterMailOpAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[99]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CenterMailOpAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CenterMailOpAnswer) ProtoMessage() {}
+
+func (x *CenterMailOpAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[99]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CenterMailOpAnswer.ProtoReflect.Descriptor instead.
+func (*CenterMailOpAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{99}
+}
+
+func (x *CenterMailOpAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *CenterMailOpAnswer) GetErrorCode() int32 {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return 0
+}
+
+func (x *CenterMailOpAnswer) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type CenterMailShutdownAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CenterMailShutdownAsk) Reset() {
+	*x = CenterMailShutdownAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[100]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CenterMailShutdownAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CenterMailShutdownAsk) ProtoMessage() {}
+
+func (x *CenterMailShutdownAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[100]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CenterMailShutdownAsk.ProtoReflect.Descriptor instead.
+func (*CenterMailShutdownAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{100}
+}
+
+type CenterMailShutdownAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CenterMailShutdownAnswer) Reset() {
+	*x = CenterMailShutdownAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[101]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CenterMailShutdownAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CenterMailShutdownAnswer) ProtoMessage() {}
+
+func (x *CenterMailShutdownAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[101]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CenterMailShutdownAnswer.ProtoReflect.Descriptor instead.
+func (*CenterMailShutdownAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{101}
+}
+
+func (x *CenterMailShutdownAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type CenterCrossChatOpAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OpType        int32                  `protobuf:"varint,1,opt,name=op_type,json=opType,proto3" json:"op_type,omitempty"` // 1发送 2历史
+	Payload       []byte                 `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"`              // JSON 载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CenterCrossChatOpAsk) Reset() {
+	*x = CenterCrossChatOpAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[102]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CenterCrossChatOpAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CenterCrossChatOpAsk) ProtoMessage() {}
+
+func (x *CenterCrossChatOpAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[102]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CenterCrossChatOpAsk.ProtoReflect.Descriptor instead.
+func (*CenterCrossChatOpAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{102}
+}
+
+func (x *CenterCrossChatOpAsk) GetOpType() int32 {
+	if x != nil {
+		return x.OpType
+	}
+	return 0
+}
+
+func (x *CenterCrossChatOpAsk) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type CenterCrossChatOpAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`                                // 是否成功
+	ErrorCode     int32                  `protobuf:"varint,2,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"` // 错误码
+	Payload       []byte                 `protobuf:"bytes,3,opt,name=payload,proto3" json:"payload,omitempty"`                       // 响应载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CenterCrossChatOpAnswer) Reset() {
+	*x = CenterCrossChatOpAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[103]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CenterCrossChatOpAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CenterCrossChatOpAnswer) ProtoMessage() {}
+
+func (x *CenterCrossChatOpAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[103]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CenterCrossChatOpAnswer.ProtoReflect.Descriptor instead.
+func (*CenterCrossChatOpAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{103}
+}
+
+func (x *CenterCrossChatOpAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *CenterCrossChatOpAnswer) GetErrorCode() int32 {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return 0
+}
+
+func (x *CenterCrossChatOpAnswer) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type CenterCrossChatShutdownAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CenterCrossChatShutdownAsk) Reset() {
+	*x = CenterCrossChatShutdownAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[104]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CenterCrossChatShutdownAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CenterCrossChatShutdownAsk) ProtoMessage() {}
+
+func (x *CenterCrossChatShutdownAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[104]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CenterCrossChatShutdownAsk.ProtoReflect.Descriptor instead.
+func (*CenterCrossChatShutdownAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{104}
+}
+
+type CenterCrossChatShutdownAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CenterCrossChatShutdownAnswer) Reset() {
+	*x = CenterCrossChatShutdownAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[105]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CenterCrossChatShutdownAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CenterCrossChatShutdownAnswer) ProtoMessage() {}
+
+func (x *CenterCrossChatShutdownAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[105]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CenterCrossChatShutdownAnswer.ProtoReflect.Descriptor instead.
+func (*CenterCrossChatShutdownAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{105}
+}
+
+func (x *CenterCrossChatShutdownAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type CenterCrossRankOpAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OpType        int32                  `protobuf:"varint,1,opt,name=op_type,json=opType,proto3" json:"op_type,omitempty"` // 1更新积分 2查询TopN 3重置赛季
+	Payload       []byte                 `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"`              // JSON 载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CenterCrossRankOpAsk) Reset() {
+	*x = CenterCrossRankOpAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[106]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CenterCrossRankOpAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CenterCrossRankOpAsk) ProtoMessage() {}
+
+func (x *CenterCrossRankOpAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[106]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CenterCrossRankOpAsk.ProtoReflect.Descriptor instead.
+func (*CenterCrossRankOpAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{106}
+}
+
+func (x *CenterCrossRankOpAsk) GetOpType() int32 {
+	if x != nil {
+		return x.OpType
+	}
+	return 0
+}
+
+func (x *CenterCrossRankOpAsk) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type CenterCrossRankOpAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`          // 是否成功
+	Payload       []byte                 `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"` // 响应载荷
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CenterCrossRankOpAnswer) Reset() {
+	*x = CenterCrossRankOpAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[107]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CenterCrossRankOpAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CenterCrossRankOpAnswer) ProtoMessage() {}
+
+func (x *CenterCrossRankOpAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[107]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CenterCrossRankOpAnswer.ProtoReflect.Descriptor instead.
+func (*CenterCrossRankOpAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{107}
+}
+
+func (x *CenterCrossRankOpAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *CenterCrossRankOpAnswer) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type CenterCrossRankShutdownAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CenterCrossRankShutdownAsk) Reset() {
+	*x = CenterCrossRankShutdownAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[108]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CenterCrossRankShutdownAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CenterCrossRankShutdownAsk) ProtoMessage() {}
+
+func (x *CenterCrossRankShutdownAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[108]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CenterCrossRankShutdownAsk.ProtoReflect.Descriptor instead.
+func (*CenterCrossRankShutdownAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{108}
+}
+
+type CenterCrossRankShutdownAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CenterCrossRankShutdownAnswer) Reset() {
+	*x = CenterCrossRankShutdownAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[109]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CenterCrossRankShutdownAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CenterCrossRankShutdownAnswer) ProtoMessage() {}
+
+func (x *CenterCrossRankShutdownAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[109]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CenterCrossRankShutdownAnswer.ProtoReflect.Descriptor instead.
+func (*CenterCrossRankShutdownAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{109}
+}
+
+func (x *CenterCrossRankShutdownAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
 }
 
 var File_rpc_actor_internal_proto protoreflect.FileDescriptor
@@ -2177,197 +5637,565 @@ var File_rpc_actor_internal_proto protoreflect.FileDescriptor
 var file_rpc_actor_internal_proto_rawDesc = string([]byte{
 	0x0a, 0x18, 0x72, 0x70, 0x63, 0x2f, 0x61, 0x63, 0x74, 0x6f, 0x72, 0x5f, 0x69, 0x6e, 0x74, 0x65,
 	0x72, 0x6e, 0x61, 0x6c, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x12, 0x11, 0x73, 0x69, 0x6d, 0x70,
-	0x6c, 0x65, 0x67, 0x6f, 0x61, 0x63, 0x74, 0x6f, 0x72, 0x2e, 0x72, 0x70, 0x63, 0x1a, 0x12, 0x63,
-	0x6c, 0x69, 0x65, 0x6e, 0x74, 0x2f, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x2e, 0x70, 0x72, 0x6f, 0x74,
-	0x6f, 0x1a, 0x13, 0x63, 0x6c, 0x69, 0x65, 0x6e, 0x74, 0x2f, 0x67, 0x6f, 0x6d, 0x6f, 0x6b, 0x75,
-	0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x1a, 0x12, 0x63, 0x6c, 0x69, 0x65, 0x6e, 0x74, 0x2f, 0x6c,
-	0x6f, 0x67, 0x69, 0x6e, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x22, 0x55, 0x0a, 0x13, 0x53, 0x65,
-	0x73, 0x73, 0x69, 0x6f, 0x6e, 0x43, 0x6f, 0x6e, 0x6e, 0x65, 0x63, 0x74, 0x65, 0x64, 0x41, 0x73,
-	0x6b, 0x12, 0x1d, 0x0a, 0x0a, 0x73, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x5f, 0x69, 0x64, 0x18,
-	0x01, 0x20, 0x01, 0x28, 0x03, 0x52, 0x09, 0x73, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x49, 0x64,
-	0x12, 0x1f, 0x0a, 0x0b, 0x72, 0x65, 0x6d, 0x6f, 0x74, 0x65, 0x5f, 0x61, 0x64, 0x64, 0x72, 0x18,
-	0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0a, 0x72, 0x65, 0x6d, 0x6f, 0x74, 0x65, 0x41, 0x64, 0x64,
-	0x72, 0x22, 0x18, 0x0a, 0x16, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x43, 0x6f, 0x6e, 0x6e,
-	0x65, 0x63, 0x74, 0x65, 0x64, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x22, 0x52, 0x0a, 0x13, 0x53,
-	0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x43, 0x6c, 0x69, 0x65, 0x6e, 0x74, 0x4d, 0x73, 0x67, 0x41,
-	0x73, 0x6b, 0x12, 0x15, 0x0a, 0x06, 0x6d, 0x73, 0x67, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01,
-	0x28, 0x05, 0x52, 0x05, 0x6d, 0x73, 0x67, 0x49, 0x64, 0x12, 0x10, 0x0a, 0x03, 0x73, 0x65, 0x71,
-	0x18, 0x02, 0x20, 0x01, 0x28, 0x05, 0x52, 0x03, 0x73, 0x65, 0x71, 0x12, 0x12, 0x0a, 0x04, 0x62,
-	0x6f, 0x64, 0x79, 0x18, 0x03, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x04, 0x62, 0x6f, 0x64, 0x79, 0x22,
-	0x18, 0x0a, 0x16, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x43, 0x6c, 0x69, 0x65, 0x6e, 0x74,
-	0x4d, 0x73, 0x67, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x22, 0x50, 0x0a, 0x11, 0x53, 0x65, 0x73,
-	0x73, 0x69, 0x6f, 0x6e, 0x53, 0x65, 0x6e, 0x64, 0x4d, 0x73, 0x67, 0x41, 0x73, 0x6b, 0x12, 0x15,
-	0x0a, 0x06, 0x6d, 0x73, 0x67, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x05, 0x52, 0x05,
-	0x6d, 0x73, 0x67, 0x49, 0x64, 0x12, 0x10, 0x0a, 0x03, 0x73, 0x65, 0x71, 0x18, 0x02, 0x20, 0x01,
-	0x28, 0x05, 0x52, 0x03, 0x73, 0x65, 0x71, 0x12, 0x12, 0x0a, 0x04, 0x62, 0x6f, 0x64, 0x79, 0x18,
-	0x03, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x04, 0x62, 0x6f, 0x64, 0x79, 0x22, 0x16, 0x0a, 0x14, 0x53,
-	0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x53, 0x65, 0x6e, 0x64, 0x4d, 0x73, 0x67, 0x41, 0x6e, 0x73,
-	0x77, 0x65, 0x72, 0x22, 0x4e, 0x0a, 0x15, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x42, 0x69,
-	0x6e, 0x64, 0x41, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x41, 0x73, 0x6b, 0x12, 0x18, 0x0a, 0x07,
-	0x61, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x07, 0x61,
-	0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x12, 0x1b, 0x0a, 0x09, 0x70, 0x6c, 0x61, 0x79, 0x65, 0x72,
-	0x5f, 0x69, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x03, 0x52, 0x08, 0x70, 0x6c, 0x61, 0x79, 0x65,
-	0x72, 0x49, 0x64, 0x22, 0x1a, 0x0a, 0x18, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x42, 0x69,
-	0x6e, 0x64, 0x41, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x22,
-	0x6b, 0x0a, 0x13, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x4b, 0x69, 0x63, 0x6b, 0x43, 0x6c,
-	0x6f, 0x73, 0x65, 0x41, 0x73, 0x6b, 0x12, 0x3a, 0x0a, 0x06, 0x72, 0x65, 0x61, 0x73, 0x6f, 0x6e,
-	0x18, 0x01, 0x20, 0x01, 0x28, 0x0e, 0x32, 0x22, 0x2e, 0x73, 0x69, 0x6d, 0x70, 0x6c, 0x65, 0x67,
-	0x6f, 0x61, 0x63, 0x74, 0x6f, 0x72, 0x2e, 0x63, 0x6c, 0x69, 0x65, 0x6e, 0x74, 0x2e, 0x4c, 0x6f,
-	0x67, 0x6f, 0x75, 0x74, 0x52, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x52, 0x06, 0x72, 0x65, 0x61, 0x73,
-	0x6f, 0x6e, 0x12, 0x18, 0x0a, 0x07, 0x6d, 0x65, 0x73, 0x73, 0x61, 0x67, 0x65, 0x18, 0x02, 0x20,
-	0x01, 0x28, 0x09, 0x52, 0x07, 0x6d, 0x65, 0x73, 0x73, 0x61, 0x67, 0x65, 0x22, 0x18, 0x0a, 0x16,
-	0x53, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x4b, 0x69, 0x63, 0x6b, 0x43, 0x6c, 0x6f, 0x73, 0x65,
-	0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x22, 0x30, 0x0a, 0x16, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f,
-	0x6e, 0x44, 0x69, 0x73, 0x63, 0x6f, 0x6e, 0x6e, 0x65, 0x63, 0x74, 0x65, 0x64, 0x41, 0x73, 0x6b,
-	0x12, 0x16, 0x0a, 0x06, 0x72, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09,
-	0x52, 0x06, 0x72, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x22, 0x1b, 0x0a, 0x19, 0x53, 0x65, 0x73, 0x73,
-	0x69, 0x6f, 0x6e, 0x44, 0x69, 0x73, 0x63, 0x6f, 0x6e, 0x6e, 0x65, 0x63, 0x74, 0x65, 0x64, 0x41,
-	0x6e, 0x73, 0x77, 0x65, 0x72, 0x22, 0x14, 0x0a, 0x12, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e,
-	0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x73, 0x6b, 0x22, 0x17, 0x0a, 0x15, 0x53,
-	0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x6e,
-	0x73, 0x77, 0x65, 0x72, 0x22, 0x5c, 0x0a, 0x0f, 0x41, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x4c,
-	0x6f, 0x67, 0x69, 0x6e, 0x41, 0x73, 0x6b, 0x12, 0x18, 0x0a, 0x07, 0x61, 0x63, 0x63, 0x6f, 0x75,
-	0x6e, 0x74, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x07, 0x61, 0x63, 0x63, 0x6f, 0x75, 0x6e,
-	0x74, 0x12, 0x1d, 0x0a, 0x0a, 0x73, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x5f, 0x69, 0x64, 0x18,
-	0x02, 0x20, 0x01, 0x28, 0x03, 0x52, 0x09, 0x73, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x49, 0x64,
-	0x12, 0x10, 0x0a, 0x03, 0x73, 0x65, 0x71, 0x18, 0x03, 0x20, 0x01, 0x28, 0x05, 0x52, 0x03, 0x73,
-	0x65, 0x71, 0x22, 0x49, 0x0a, 0x12, 0x41, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x4c, 0x6f, 0x67,
-	0x69, 0x6e, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x33, 0x0a, 0x04, 0x63, 0x6f, 0x64, 0x65,
-	0x18, 0x01, 0x20, 0x01, 0x28, 0x0e, 0x32, 0x1f, 0x2e, 0x73, 0x69, 0x6d, 0x70, 0x6c, 0x65, 0x67,
-	0x6f, 0x61, 0x63, 0x74, 0x6f, 0x72, 0x2e, 0x63, 0x6c, 0x69, 0x65, 0x6e, 0x74, 0x2e, 0x45, 0x72,
-	0x72, 0x6f, 0x72, 0x43, 0x6f, 0x64, 0x65, 0x52, 0x04, 0x63, 0x6f, 0x64, 0x65, 0x22, 0x71, 0x0a,
-	0x13, 0x41, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x43, 0x6c, 0x69, 0x65, 0x6e, 0x74, 0x4d, 0x73,
-	0x67, 0x41, 0x73, 0x6b, 0x12, 0x1d, 0x0a, 0x0a, 0x73, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x5f,
+	0x6c, 0x65, 0x67, 0x6f, 0x61, 0x63, 0x74, 0x6f, 0x72, 0x2e, 0x72, 0x70, 0x63, 0x22, 0x55, 0x0a,
+	0x13, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x43, 0x6f, 0x6e, 0x6e, 0x65, 0x63, 0x74, 0x65,
+	0x64, 0x41, 0x73, 0x6b, 0x12, 0x1d, 0x0a, 0x0a, 0x73, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x5f,
 	0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x03, 0x52, 0x09, 0x73, 0x65, 0x73, 0x73, 0x69, 0x6f,
-	0x6e, 0x49, 0x64, 0x12, 0x15, 0x0a, 0x06, 0x6d, 0x73, 0x67, 0x5f, 0x69, 0x64, 0x18, 0x02, 0x20,
-	0x01, 0x28, 0x05, 0x52, 0x05, 0x6d, 0x73, 0x67, 0x49, 0x64, 0x12, 0x10, 0x0a, 0x03, 0x73, 0x65,
-	0x71, 0x18, 0x03, 0x20, 0x01, 0x28, 0x05, 0x52, 0x03, 0x73, 0x65, 0x71, 0x12, 0x12, 0x0a, 0x04,
-	0x62, 0x6f, 0x64, 0x79, 0x18, 0x04, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x04, 0x62, 0x6f, 0x64, 0x79,
-	0x22, 0x18, 0x0a, 0x16, 0x41, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x43, 0x6c, 0x69, 0x65, 0x6e,
-	0x74, 0x4d, 0x73, 0x67, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x22, 0x66, 0x0a, 0x0e, 0x41, 0x63,
-	0x63, 0x6f, 0x75, 0x6e, 0x74, 0x4b, 0x69, 0x63, 0x6b, 0x41, 0x73, 0x6b, 0x12, 0x3a, 0x0a, 0x06,
-	0x72, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0e, 0x32, 0x22, 0x2e, 0x73,
-	0x69, 0x6d, 0x70, 0x6c, 0x65, 0x67, 0x6f, 0x61, 0x63, 0x74, 0x6f, 0x72, 0x2e, 0x63, 0x6c, 0x69,
-	0x65, 0x6e, 0x74, 0x2e, 0x4c, 0x6f, 0x67, 0x6f, 0x75, 0x74, 0x52, 0x65, 0x61, 0x73, 0x6f, 0x6e,
-	0x52, 0x06, 0x72, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x12, 0x18, 0x0a, 0x07, 0x6d, 0x65, 0x73, 0x73,
-	0x61, 0x67, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x07, 0x6d, 0x65, 0x73, 0x73, 0x61,
-	0x67, 0x65, 0x22, 0x2b, 0x0a, 0x11, 0x41, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x4b, 0x69, 0x63,
-	0x6b, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x16, 0x0a, 0x06, 0x6b, 0x69, 0x63, 0x6b, 0x65,
-	0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x06, 0x6b, 0x69, 0x63, 0x6b, 0x65, 0x64, 0x22,
-	0x38, 0x0a, 0x17, 0x41, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f,
-	0x6e, 0x43, 0x6c, 0x6f, 0x73, 0x65, 0x64, 0x41, 0x73, 0x6b, 0x12, 0x1d, 0x0a, 0x0a, 0x73, 0x65,
-	0x73, 0x73, 0x69, 0x6f, 0x6e, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x03, 0x52, 0x09,
-	0x73, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x49, 0x64, 0x22, 0x1c, 0x0a, 0x1a, 0x41, 0x63, 0x63,
-	0x6f, 0x75, 0x6e, 0x74, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x43, 0x6c, 0x6f, 0x73, 0x65,
-	0x64, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x22, 0x14, 0x0a, 0x12, 0x41, 0x63, 0x63, 0x6f, 0x75,
-	0x6e, 0x74, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x73, 0x6b, 0x22, 0x17, 0x0a,
-	0x15, 0x41, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e,
-	0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x22, 0x83, 0x01, 0x0a, 0x0e, 0x50, 0x6c, 0x61, 0x79, 0x65,
-	0x72, 0x4c, 0x6f, 0x67, 0x69, 0x6e, 0x41, 0x73, 0x6b, 0x12, 0x1b, 0x0a, 0x09, 0x70, 0x6c, 0x61,
-	0x79, 0x65, 0x72, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x03, 0x52, 0x08, 0x70, 0x6c,
-	0x61, 0x79, 0x65, 0x72, 0x49, 0x64, 0x12, 0x18, 0x0a, 0x07, 0x61, 0x63, 0x63, 0x6f, 0x75, 0x6e,
-	0x74, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x07, 0x61, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74,
-	0x12, 0x1d, 0x0a, 0x0a, 0x73, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x5f, 0x69, 0x64, 0x18, 0x03,
+	0x6e, 0x49, 0x64, 0x12, 0x1f, 0x0a, 0x0b, 0x72, 0x65, 0x6d, 0x6f, 0x74, 0x65, 0x5f, 0x61, 0x64,
+	0x64, 0x72, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0a, 0x72, 0x65, 0x6d, 0x6f, 0x74, 0x65,
+	0x41, 0x64, 0x64, 0x72, 0x22, 0x28, 0x0a, 0x16, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x43,
+	0x6f, 0x6e, 0x6e, 0x65, 0x63, 0x74, 0x65, 0x64, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e,
+	0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0x56,
+	0x0a, 0x17, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x52, 0x65, 0x63, 0x76, 0x43, 0x6c, 0x69,
+	0x65, 0x6e, 0x74, 0x4d, 0x73, 0x67, 0x41, 0x73, 0x6b, 0x12, 0x15, 0x0a, 0x06, 0x6d, 0x73, 0x67,
+	0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x05, 0x52, 0x05, 0x6d, 0x73, 0x67, 0x49, 0x64,
+	0x12, 0x10, 0x0a, 0x03, 0x73, 0x65, 0x71, 0x18, 0x02, 0x20, 0x01, 0x28, 0x05, 0x52, 0x03, 0x73,
+	0x65, 0x71, 0x12, 0x12, 0x0a, 0x04, 0x62, 0x6f, 0x64, 0x79, 0x18, 0x03, 0x20, 0x01, 0x28, 0x0c,
+	0x52, 0x04, 0x62, 0x6f, 0x64, 0x79, 0x22, 0x2c, 0x0a, 0x1a, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f,
+	0x6e, 0x52, 0x65, 0x63, 0x76, 0x43, 0x6c, 0x69, 0x65, 0x6e, 0x74, 0x4d, 0x73, 0x67, 0x41, 0x6e,
+	0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08,
+	0x52, 0x02, 0x6f, 0x6b, 0x22, 0x50, 0x0a, 0x11, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x53,
+	0x65, 0x6e, 0x64, 0x4d, 0x73, 0x67, 0x41, 0x73, 0x6b, 0x12, 0x15, 0x0a, 0x06, 0x6d, 0x73, 0x67,
+	0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x05, 0x52, 0x05, 0x6d, 0x73, 0x67, 0x49, 0x64,
+	0x12, 0x10, 0x0a, 0x03, 0x73, 0x65, 0x71, 0x18, 0x02, 0x20, 0x01, 0x28, 0x05, 0x52, 0x03, 0x73,
+	0x65, 0x71, 0x12, 0x12, 0x0a, 0x04, 0x62, 0x6f, 0x64, 0x79, 0x18, 0x03, 0x20, 0x01, 0x28, 0x0c,
+	0x52, 0x04, 0x62, 0x6f, 0x64, 0x79, 0x22, 0x26, 0x0a, 0x14, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f,
+	0x6e, 0x53, 0x65, 0x6e, 0x64, 0x4d, 0x73, 0x67, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e,
+	0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0x4b,
+	0x0a, 0x12, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x42, 0x69, 0x6e, 0x64, 0x41, 0x75, 0x74,
+	0x68, 0x41, 0x73, 0x6b, 0x12, 0x18, 0x0a, 0x07, 0x61, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x18,
+	0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x07, 0x61, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x12, 0x1b,
+	0x0a, 0x09, 0x70, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x5f, 0x69, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28,
+	0x03, 0x52, 0x08, 0x70, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x49, 0x64, 0x22, 0x27, 0x0a, 0x15, 0x53,
+	0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x42, 0x69, 0x6e, 0x64, 0x41, 0x75, 0x74, 0x68, 0x41, 0x6e,
+	0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08,
+	0x52, 0x02, 0x6f, 0x6b, 0x22, 0x30, 0x0a, 0x16, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x44,
+	0x69, 0x73, 0x63, 0x6f, 0x6e, 0x6e, 0x65, 0x63, 0x74, 0x65, 0x64, 0x41, 0x73, 0x6b, 0x12, 0x16,
+	0x0a, 0x06, 0x72, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06,
+	0x72, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x22, 0x2b, 0x0a, 0x19, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f,
+	0x6e, 0x44, 0x69, 0x73, 0x63, 0x6f, 0x6e, 0x6e, 0x65, 0x63, 0x74, 0x65, 0x64, 0x41, 0x6e, 0x73,
+	0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52,
+	0x02, 0x6f, 0x6b, 0x22, 0x55, 0x0a, 0x14, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x46, 0x6f,
+	0x72, 0x63, 0x65, 0x43, 0x6c, 0x6f, 0x73, 0x65, 0x41, 0x73, 0x6b, 0x12, 0x23, 0x0a, 0x0d, 0x6c,
+	0x6f, 0x67, 0x6f, 0x75, 0x74, 0x5f, 0x72, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x18, 0x01, 0x20, 0x01,
+	0x28, 0x05, 0x52, 0x0c, 0x6c, 0x6f, 0x67, 0x6f, 0x75, 0x74, 0x52, 0x65, 0x61, 0x73, 0x6f, 0x6e,
+	0x12, 0x18, 0x0a, 0x07, 0x6d, 0x65, 0x73, 0x73, 0x61, 0x67, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28,
+	0x09, 0x52, 0x07, 0x6d, 0x65, 0x73, 0x73, 0x61, 0x67, 0x65, 0x22, 0x29, 0x0a, 0x17, 0x53, 0x65,
+	0x73, 0x73, 0x69, 0x6f, 0x6e, 0x46, 0x6f, 0x72, 0x63, 0x65, 0x43, 0x6c, 0x6f, 0x73, 0x65, 0x41,
+	0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28,
+	0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0x14, 0x0a, 0x12, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e,
+	0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x73, 0x6b, 0x22, 0x27, 0x0a, 0x15, 0x53,
+	0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x6e,
+	0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08,
+	0x52, 0x02, 0x6f, 0x6b, 0x22, 0xcd, 0x01, 0x0a, 0x17, 0x41, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74,
+	0x4c, 0x6f, 0x67, 0x69, 0x6e, 0x49, 0x6e, 0x74, 0x65, 0x72, 0x6e, 0x61, 0x6c, 0x41, 0x73, 0x6b,
+	0x12, 0x1d, 0x0a, 0x0a, 0x73, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x5f, 0x69, 0x64, 0x18, 0x01,
 	0x20, 0x01, 0x28, 0x03, 0x52, 0x09, 0x73, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x49, 0x64, 0x12,
-	0x1b, 0x0a, 0x09, 0x73, 0x65, 0x63, 0x74, 0x6f, 0x72, 0x5f, 0x69, 0x64, 0x18, 0x04, 0x20, 0x01,
-	0x28, 0x05, 0x52, 0x08, 0x73, 0x65, 0x63, 0x74, 0x6f, 0x72, 0x49, 0x64, 0x22, 0x65, 0x0a, 0x11,
-	0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x4c, 0x6f, 0x67, 0x69, 0x6e, 0x41, 0x6e, 0x73, 0x77, 0x65,
-	0x72, 0x12, 0x33, 0x0a, 0x04, 0x63, 0x6f, 0x64, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0e, 0x32,
-	0x1f, 0x2e, 0x73, 0x69, 0x6d, 0x70, 0x6c, 0x65, 0x67, 0x6f, 0x61, 0x63, 0x74, 0x6f, 0x72, 0x2e,
-	0x63, 0x6c, 0x69, 0x65, 0x6e, 0x74, 0x2e, 0x45, 0x72, 0x72, 0x6f, 0x72, 0x43, 0x6f, 0x64, 0x65,
+	0x10, 0x0a, 0x03, 0x73, 0x65, 0x71, 0x18, 0x02, 0x20, 0x01, 0x28, 0x05, 0x52, 0x03, 0x73, 0x65,
+	0x71, 0x12, 0x18, 0x0a, 0x07, 0x61, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x18, 0x03, 0x20, 0x01,
+	0x28, 0x09, 0x52, 0x07, 0x61, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x12, 0x24, 0x0a, 0x0e, 0x68,
+	0x6f, 0x6d, 0x65, 0x5f, 0x73, 0x65, 0x63, 0x74, 0x6f, 0x72, 0x5f, 0x69, 0x64, 0x18, 0x04, 0x20,
+	0x01, 0x28, 0x05, 0x52, 0x0c, 0x68, 0x6f, 0x6d, 0x65, 0x53, 0x65, 0x63, 0x74, 0x6f, 0x72, 0x49,
+	0x64, 0x12, 0x25, 0x0a, 0x0e, 0x74, 0x72, 0x61, 0x6e, 0x73, 0x66, 0x65, 0x72, 0x5f, 0x74, 0x6f,
+	0x6b, 0x65, 0x6e, 0x18, 0x05, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0d, 0x74, 0x72, 0x61, 0x6e, 0x73,
+	0x66, 0x65, 0x72, 0x54, 0x6f, 0x6b, 0x65, 0x6e, 0x12, 0x1a, 0x0a, 0x08, 0x6e, 0x69, 0x63, 0x6b,
+	0x6e, 0x61, 0x6d, 0x65, 0x18, 0x06, 0x20, 0x01, 0x28, 0x09, 0x52, 0x08, 0x6e, 0x69, 0x63, 0x6b,
+	0x6e, 0x61, 0x6d, 0x65, 0x22, 0x5d, 0x0a, 0x1a, 0x41, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x4c,
+	0x6f, 0x67, 0x69, 0x6e, 0x49, 0x6e, 0x74, 0x65, 0x72, 0x6e, 0x61, 0x6c, 0x41, 0x6e, 0x73, 0x77,
+	0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02,
+	0x6f, 0x6b, 0x12, 0x12, 0x0a, 0x04, 0x63, 0x6f, 0x64, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x05,
 	0x52, 0x04, 0x63, 0x6f, 0x64, 0x65, 0x12, 0x1b, 0x0a, 0x09, 0x70, 0x6c, 0x61, 0x79, 0x65, 0x72,
-	0x5f, 0x69, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x03, 0x52, 0x08, 0x70, 0x6c, 0x61, 0x79, 0x65,
-	0x72, 0x49, 0x64, 0x22, 0x70, 0x0a, 0x12, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x43, 0x6c, 0x69,
+	0x5f, 0x69, 0x64, 0x18, 0x03, 0x20, 0x01, 0x28, 0x03, 0x52, 0x08, 0x70, 0x6c, 0x61, 0x79, 0x65,
+	0x72, 0x49, 0x64, 0x22, 0x30, 0x0a, 0x16, 0x41, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x4b, 0x69,
+	0x63, 0x6b, 0x49, 0x6e, 0x74, 0x65, 0x72, 0x6e, 0x61, 0x6c, 0x41, 0x73, 0x6b, 0x12, 0x16, 0x0a,
+	0x06, 0x72, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06, 0x72,
+	0x65, 0x61, 0x73, 0x6f, 0x6e, 0x22, 0x2b, 0x0a, 0x19, 0x41, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74,
+	0x4b, 0x69, 0x63, 0x6b, 0x49, 0x6e, 0x74, 0x65, 0x72, 0x6e, 0x61, 0x6c, 0x41, 0x6e, 0x73, 0x77,
+	0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02,
+	0x6f, 0x6b, 0x22, 0x38, 0x0a, 0x17, 0x41, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x53, 0x65, 0x73,
+	0x73, 0x69, 0x6f, 0x6e, 0x43, 0x6c, 0x6f, 0x73, 0x65, 0x64, 0x41, 0x73, 0x6b, 0x12, 0x1d, 0x0a,
+	0x0a, 0x73, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28,
+	0x03, 0x52, 0x09, 0x73, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x49, 0x64, 0x22, 0x2c, 0x0a, 0x1a,
+	0x41, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x43, 0x6c,
+	0x6f, 0x73, 0x65, 0x64, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b,
+	0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0x14, 0x0a, 0x12, 0x41, 0x63,
+	0x63, 0x6f, 0x75, 0x6e, 0x74, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x73, 0x6b,
+	0x22, 0x27, 0x0a, 0x15, 0x41, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x53, 0x68, 0x75, 0x74, 0x64,
+	0x6f, 0x77, 0x6e, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18,
+	0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0xb1, 0x01, 0x0a, 0x0f, 0x50, 0x6c,
+	0x61, 0x79, 0x65, 0x72, 0x4f, 0x6e, 0x6c, 0x69, 0x6e, 0x65, 0x41, 0x73, 0x6b, 0x12, 0x1d, 0x0a,
+	0x0a, 0x73, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28,
+	0x03, 0x52, 0x09, 0x73, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x49, 0x64, 0x12, 0x18, 0x0a, 0x07,
+	0x61, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x07, 0x61,
+	0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x12, 0x24, 0x0a, 0x0e, 0x68, 0x6f, 0x6d, 0x65, 0x5f, 0x73,
+	0x65, 0x63, 0x74, 0x6f, 0x72, 0x5f, 0x69, 0x64, 0x18, 0x03, 0x20, 0x01, 0x28, 0x05, 0x52, 0x0c,
+	0x68, 0x6f, 0x6d, 0x65, 0x53, 0x65, 0x63, 0x74, 0x6f, 0x72, 0x49, 0x64, 0x12, 0x1a, 0x0a, 0x08,
+	0x6e, 0x69, 0x63, 0x6b, 0x6e, 0x61, 0x6d, 0x65, 0x18, 0x04, 0x20, 0x01, 0x28, 0x09, 0x52, 0x08,
+	0x6e, 0x69, 0x63, 0x6b, 0x6e, 0x61, 0x6d, 0x65, 0x12, 0x23, 0x0a, 0x0d, 0x66, 0x72, 0x6f, 0x6d,
+	0x5f, 0x74, 0x72, 0x61, 0x6e, 0x73, 0x66, 0x65, 0x72, 0x18, 0x05, 0x20, 0x01, 0x28, 0x08, 0x52,
+	0x0c, 0x66, 0x72, 0x6f, 0x6d, 0x54, 0x72, 0x61, 0x6e, 0x73, 0x66, 0x65, 0x72, 0x22, 0xa3, 0x01,
+	0x0a, 0x12, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x4f, 0x6e, 0x6c, 0x69, 0x6e, 0x65, 0x41, 0x6e,
+	0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08,
+	0x52, 0x02, 0x6f, 0x6b, 0x12, 0x12, 0x0a, 0x04, 0x63, 0x6f, 0x64, 0x65, 0x18, 0x02, 0x20, 0x01,
+	0x28, 0x05, 0x52, 0x04, 0x63, 0x6f, 0x64, 0x65, 0x12, 0x1b, 0x0a, 0x09, 0x62, 0x72, 0x69, 0x65,
+	0x66, 0x5f, 0x72, 0x61, 0x77, 0x18, 0x03, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x08, 0x62, 0x72, 0x69,
+	0x65, 0x66, 0x52, 0x61, 0x77, 0x12, 0x1e, 0x0a, 0x0b, 0x63, 0x69, 0x74, 0x79, 0x5f, 0x6f, 0x62,
+	0x6a, 0x5f, 0x69, 0x64, 0x18, 0x04, 0x20, 0x01, 0x28, 0x03, 0x52, 0x09, 0x63, 0x69, 0x74, 0x79,
+	0x4f, 0x62, 0x6a, 0x49, 0x64, 0x12, 0x15, 0x0a, 0x06, 0x63, 0x69, 0x74, 0x79, 0x5f, 0x78, 0x18,
+	0x05, 0x20, 0x01, 0x28, 0x05, 0x52, 0x05, 0x63, 0x69, 0x74, 0x79, 0x58, 0x12, 0x15, 0x0a, 0x06,
+	0x63, 0x69, 0x74, 0x79, 0x5f, 0x79, 0x18, 0x06, 0x20, 0x01, 0x28, 0x05, 0x52, 0x05, 0x63, 0x69,
+	0x74, 0x79, 0x59, 0x22, 0x70, 0x0a, 0x12, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x43, 0x6c, 0x69,
 	0x65, 0x6e, 0x74, 0x4d, 0x73, 0x67, 0x41, 0x73, 0x6b, 0x12, 0x1d, 0x0a, 0x0a, 0x73, 0x65, 0x73,
 	0x73, 0x69, 0x6f, 0x6e, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x03, 0x52, 0x09, 0x73,
 	0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x49, 0x64, 0x12, 0x15, 0x0a, 0x06, 0x6d, 0x73, 0x67, 0x5f,
 	0x69, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x05, 0x52, 0x05, 0x6d, 0x73, 0x67, 0x49, 0x64, 0x12,
 	0x10, 0x0a, 0x03, 0x73, 0x65, 0x71, 0x18, 0x03, 0x20, 0x01, 0x28, 0x05, 0x52, 0x03, 0x73, 0x65,
 	0x71, 0x12, 0x12, 0x0a, 0x04, 0x62, 0x6f, 0x64, 0x79, 0x18, 0x04, 0x20, 0x01, 0x28, 0x0c, 0x52,
-	0x04, 0x62, 0x6f, 0x64, 0x79, 0x22, 0x17, 0x0a, 0x15, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x43,
-	0x6c, 0x69, 0x65, 0x6e, 0x74, 0x4d, 0x73, 0x67, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x22, 0x43,
-	0x0a, 0x16, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x50, 0x75, 0x73, 0x68, 0x43, 0x6c, 0x69, 0x65,
-	0x6e, 0x74, 0x4d, 0x73, 0x67, 0x41, 0x73, 0x6b, 0x12, 0x15, 0x0a, 0x06, 0x6d, 0x73, 0x67, 0x5f,
-	0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x05, 0x52, 0x05, 0x6d, 0x73, 0x67, 0x49, 0x64, 0x12,
-	0x12, 0x0a, 0x04, 0x62, 0x6f, 0x64, 0x79, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x04, 0x62,
-	0x6f, 0x64, 0x79, 0x22, 0x39, 0x0a, 0x19, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x50, 0x75, 0x73,
-	0x68, 0x43, 0x6c, 0x69, 0x65, 0x6e, 0x74, 0x4d, 0x73, 0x67, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72,
-	0x12, 0x1c, 0x0a, 0x09, 0x64, 0x65, 0x6c, 0x69, 0x76, 0x65, 0x72, 0x65, 0x64, 0x18, 0x01, 0x20,
-	0x01, 0x28, 0x08, 0x52, 0x09, 0x64, 0x65, 0x6c, 0x69, 0x76, 0x65, 0x72, 0x65, 0x64, 0x22, 0x96,
-	0x01, 0x0a, 0x1b, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x47, 0x6f, 0x6d, 0x6f, 0x6b, 0x75, 0x4d,
-	0x61, 0x74, 0x63, 0x68, 0x53, 0x75, 0x63, 0x63, 0x65, 0x73, 0x73, 0x41, 0x73, 0x6b, 0x12, 0x17,
-	0x0a, 0x07, 0x72, 0x6f, 0x6f, 0x6d, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x03, 0x52,
-	0x06, 0x72, 0x6f, 0x6f, 0x6d, 0x49, 0x64, 0x12, 0x20, 0x0a, 0x0c, 0x72, 0x6f, 0x6f, 0x6d, 0x5f,
-	0x6e, 0x6f, 0x64, 0x65, 0x5f, 0x69, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x05, 0x52, 0x0a, 0x72,
-	0x6f, 0x6f, 0x6d, 0x4e, 0x6f, 0x64, 0x65, 0x49, 0x64, 0x12, 0x3c, 0x0a, 0x08, 0x6d, 0x79, 0x5f,
-	0x63, 0x6f, 0x6c, 0x6f, 0x72, 0x18, 0x03, 0x20, 0x01, 0x28, 0x0e, 0x32, 0x21, 0x2e, 0x73, 0x69,
-	0x6d, 0x70, 0x6c, 0x65, 0x67, 0x6f, 0x61, 0x63, 0x74, 0x6f, 0x72, 0x2e, 0x63, 0x6c, 0x69, 0x65,
-	0x6e, 0x74, 0x2e, 0x47, 0x6f, 0x6d, 0x6f, 0x6b, 0x75, 0x43, 0x6f, 0x6c, 0x6f, 0x72, 0x52, 0x07,
-	0x6d, 0x79, 0x43, 0x6f, 0x6c, 0x6f, 0x72, 0x22, 0x3c, 0x0a, 0x1e, 0x50, 0x6c, 0x61, 0x79, 0x65,
-	0x72, 0x47, 0x6f, 0x6d, 0x6f, 0x6b, 0x75, 0x4d, 0x61, 0x74, 0x63, 0x68, 0x53, 0x75, 0x63, 0x63,
-	0x65, 0x73, 0x73, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x1a, 0x0a, 0x08, 0x61, 0x63, 0x63,
-	0x65, 0x70, 0x74, 0x65, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x08, 0x61, 0x63, 0x63,
-	0x65, 0x70, 0x74, 0x65, 0x64, 0x22, 0xeb, 0x02, 0x0a, 0x15, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72,
-	0x47, 0x6f, 0x6d, 0x6f, 0x6b, 0x75, 0x53, 0x65, 0x74, 0x74, 0x6c, 0x65, 0x41, 0x73, 0x6b, 0x12,
-	0x17, 0x0a, 0x07, 0x72, 0x6f, 0x6f, 0x6d, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x03,
-	0x52, 0x06, 0x72, 0x6f, 0x6f, 0x6d, 0x49, 0x64, 0x12, 0x3d, 0x0a, 0x06, 0x72, 0x65, 0x61, 0x73,
-	0x6f, 0x6e, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0e, 0x32, 0x25, 0x2e, 0x73, 0x69, 0x6d, 0x70, 0x6c,
-	0x65, 0x67, 0x6f, 0x61, 0x63, 0x74, 0x6f, 0x72, 0x2e, 0x63, 0x6c, 0x69, 0x65, 0x6e, 0x74, 0x2e,
-	0x47, 0x6f, 0x6d, 0x6f, 0x6b, 0x75, 0x45, 0x6e, 0x64, 0x52, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x52,
-	0x06, 0x72, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x12, 0x44, 0x0a, 0x0c, 0x77, 0x69, 0x6e, 0x6e, 0x65,
-	0x72, 0x5f, 0x63, 0x6f, 0x6c, 0x6f, 0x72, 0x18, 0x03, 0x20, 0x01, 0x28, 0x0e, 0x32, 0x21, 0x2e,
-	0x73, 0x69, 0x6d, 0x70, 0x6c, 0x65, 0x67, 0x6f, 0x61, 0x63, 0x74, 0x6f, 0x72, 0x2e, 0x63, 0x6c,
-	0x69, 0x65, 0x6e, 0x74, 0x2e, 0x47, 0x6f, 0x6d, 0x6f, 0x6b, 0x75, 0x43, 0x6f, 0x6c, 0x6f, 0x72,
-	0x52, 0x0b, 0x77, 0x69, 0x6e, 0x6e, 0x65, 0x72, 0x43, 0x6f, 0x6c, 0x6f, 0x72, 0x12, 0x28, 0x0a,
-	0x10, 0x77, 0x69, 0x6e, 0x6e, 0x65, 0x72, 0x5f, 0x70, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x5f, 0x69,
-	0x64, 0x18, 0x04, 0x20, 0x01, 0x28, 0x03, 0x52, 0x0e, 0x77, 0x69, 0x6e, 0x6e, 0x65, 0x72, 0x50,
-	0x6c, 0x61, 0x79, 0x65, 0x72, 0x49, 0x64, 0x12, 0x48, 0x0a, 0x0c, 0x77, 0x69, 0x6e, 0x6e, 0x69,
-	0x6e, 0x67, 0x5f, 0x6c, 0x69, 0x6e, 0x65, 0x18, 0x05, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x25, 0x2e,
-	0x73, 0x69, 0x6d, 0x70, 0x6c, 0x65, 0x67, 0x6f, 0x61, 0x63, 0x74, 0x6f, 0x72, 0x2e, 0x63, 0x6c,
-	0x69, 0x65, 0x6e, 0x74, 0x2e, 0x47, 0x6f, 0x6d, 0x6f, 0x6b, 0x75, 0x4d, 0x6f, 0x76, 0x65, 0x50,
-	0x6f, 0x69, 0x6e, 0x74, 0x52, 0x0b, 0x77, 0x69, 0x6e, 0x6e, 0x69, 0x6e, 0x67, 0x4c, 0x69, 0x6e,
-	0x65, 0x12, 0x1f, 0x0a, 0x0b, 0x73, 0x63, 0x6f, 0x72, 0x65, 0x5f, 0x64, 0x65, 0x6c, 0x74, 0x61,
-	0x18, 0x06, 0x20, 0x01, 0x28, 0x05, 0x52, 0x0a, 0x73, 0x63, 0x6f, 0x72, 0x65, 0x44, 0x65, 0x6c,
-	0x74, 0x61, 0x12, 0x1f, 0x0a, 0x0b, 0x72, 0x65, 0x73, 0x75, 0x6c, 0x74, 0x5f, 0x74, 0x79, 0x70,
-	0x65, 0x18, 0x07, 0x20, 0x01, 0x28, 0x05, 0x52, 0x0a, 0x72, 0x65, 0x73, 0x75, 0x6c, 0x74, 0x54,
-	0x79, 0x70, 0x65, 0x22, 0x34, 0x0a, 0x18, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x47, 0x6f, 0x6d,
-	0x6f, 0x6b, 0x75, 0x53, 0x65, 0x74, 0x74, 0x6c, 0x65, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12,
-	0x18, 0x0a, 0x07, 0x73, 0x65, 0x74, 0x74, 0x6c, 0x65, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08,
-	0x52, 0x07, 0x73, 0x65, 0x74, 0x74, 0x6c, 0x65, 0x64, 0x22, 0x13, 0x0a, 0x11, 0x50, 0x6c, 0x61,
-	0x79, 0x65, 0x72, 0x53, 0x61, 0x76, 0x65, 0x54, 0x69, 0x63, 0x6b, 0x41, 0x73, 0x6b, 0x22, 0x16,
-	0x0a, 0x14, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x53, 0x61, 0x76, 0x65, 0x54, 0x69, 0x63, 0x6b,
-	0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x22, 0x29, 0x0a, 0x0f, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72,
-	0x4c, 0x6f, 0x67, 0x6f, 0x75, 0x74, 0x41, 0x73, 0x6b, 0x12, 0x16, 0x0a, 0x06, 0x72, 0x65, 0x61,
-	0x73, 0x6f, 0x6e, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06, 0x72, 0x65, 0x61, 0x73, 0x6f,
-	0x6e, 0x22, 0x14, 0x0a, 0x12, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x4c, 0x6f, 0x67, 0x6f, 0x75,
-	0x74, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x22, 0x13, 0x0a, 0x11, 0x50, 0x6c, 0x61, 0x79, 0x65,
-	0x72, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x73, 0x6b, 0x22, 0x16, 0x0a, 0x14,
-	0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x6e,
-	0x73, 0x77, 0x65, 0x72, 0x22, 0xa4, 0x01, 0x0a, 0x17, 0x52, 0x6f, 0x6f, 0x6d, 0x4d, 0x67, 0x72,
-	0x52, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x52, 0x6f, 0x75, 0x74, 0x65, 0x41, 0x73, 0x6b,
-	0x12, 0x17, 0x0a, 0x07, 0x72, 0x6f, 0x6f, 0x6d, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28,
-	0x03, 0x52, 0x06, 0x72, 0x6f, 0x6f, 0x6d, 0x49, 0x64, 0x12, 0x20, 0x0a, 0x0c, 0x72, 0x6f, 0x6f,
-	0x6d, 0x5f, 0x6e, 0x6f, 0x64, 0x65, 0x5f, 0x69, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x05, 0x52,
-	0x0a, 0x72, 0x6f, 0x6f, 0x6d, 0x4e, 0x6f, 0x64, 0x65, 0x49, 0x64, 0x12, 0x26, 0x0a, 0x0f, 0x62,
-	0x6c, 0x61, 0x63, 0x6b, 0x5f, 0x70, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x5f, 0x69, 0x64, 0x18, 0x03,
-	0x20, 0x01, 0x28, 0x03, 0x52, 0x0d, 0x62, 0x6c, 0x61, 0x63, 0x6b, 0x50, 0x6c, 0x61, 0x79, 0x65,
-	0x72, 0x49, 0x64, 0x12, 0x26, 0x0a, 0x0f, 0x77, 0x68, 0x69, 0x74, 0x65, 0x5f, 0x70, 0x6c, 0x61,
-	0x79, 0x65, 0x72, 0x5f, 0x69, 0x64, 0x18, 0x04, 0x20, 0x01, 0x28, 0x03, 0x52, 0x0d, 0x77, 0x68,
-	0x69, 0x74, 0x65, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x49, 0x64, 0x22, 0x3c, 0x0a, 0x1a, 0x52,
-	0x6f, 0x6f, 0x6d, 0x4d, 0x67, 0x72, 0x52, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x52, 0x6f,
-	0x75, 0x74, 0x65, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x1e, 0x0a, 0x0a, 0x72, 0x65, 0x67,
-	0x69, 0x73, 0x74, 0x65, 0x72, 0x65, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x0a, 0x72,
-	0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x65, 0x64, 0x22, 0x18, 0x0a, 0x16, 0x43, 0x65, 0x6e,
-	0x74, 0x65, 0x72, 0x41, 0x63, 0x74, 0x6f, 0x72, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e,
-	0x41, 0x73, 0x6b, 0x22, 0x1b, 0x0a, 0x19, 0x43, 0x65, 0x6e, 0x74, 0x65, 0x72, 0x41, 0x63, 0x74,
-	0x6f, 0x72, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72,
-	0x22, 0x11, 0x0a, 0x0f, 0x52, 0x6f, 0x6f, 0x6d, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e,
-	0x41, 0x73, 0x6b, 0x22, 0x14, 0x0a, 0x12, 0x52, 0x6f, 0x6f, 0x6d, 0x53, 0x68, 0x75, 0x74, 0x64,
-	0x6f, 0x77, 0x6e, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x42, 0x2f, 0x5a, 0x2d, 0x73, 0x69, 0x6d,
-	0x70, 0x6c, 0x65, 0x67, 0x6f, 0x61, 0x63, 0x74, 0x6f, 0x72, 0x2f, 0x73, 0x65, 0x72, 0x76, 0x65,
-	0x72, 0x2f, 0x63, 0x6f, 0x6d, 0x6d, 0x6f, 0x6e, 0x2f, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x2f, 0x72,
-	0x70, 0x63, 0x70, 0x62, 0x3b, 0x72, 0x70, 0x63, 0x70, 0x62, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74,
-	0x6f, 0x33,
+	0x04, 0x62, 0x6f, 0x64, 0x79, 0x22, 0x27, 0x0a, 0x15, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x43,
+	0x6c, 0x69, 0x65, 0x6e, 0x74, 0x4d, 0x73, 0x67, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e,
+	0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0x49,
+	0x0a, 0x10, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x4f, 0x66, 0x66, 0x6c, 0x69, 0x6e, 0x65, 0x41,
+	0x73, 0x6b, 0x12, 0x1d, 0x0a, 0x0a, 0x73, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x5f, 0x69, 0x64,
+	0x18, 0x01, 0x20, 0x01, 0x28, 0x03, 0x52, 0x09, 0x73, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x49,
+	0x64, 0x12, 0x16, 0x0a, 0x06, 0x72, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x18, 0x02, 0x20, 0x01, 0x28,
+	0x09, 0x52, 0x06, 0x72, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x22, 0x25, 0x0a, 0x13, 0x50, 0x6c, 0x61,
+	0x79, 0x65, 0x72, 0x4f, 0x66, 0x66, 0x6c, 0x69, 0x6e, 0x65, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72,
+	0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b,
+	0x22, 0x13, 0x0a, 0x11, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x53, 0x61, 0x76, 0x65, 0x54, 0x69,
+	0x63, 0x6b, 0x41, 0x73, 0x6b, 0x22, 0x26, 0x0a, 0x14, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x53,
+	0x61, 0x76, 0x65, 0x54, 0x69, 0x63, 0x6b, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a,
+	0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0x2b, 0x0a,
+	0x12, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x51, 0x75, 0x65, 0x75, 0x65, 0x54, 0x69, 0x63, 0x6b,
+	0x41, 0x73, 0x6b, 0x12, 0x15, 0x0a, 0x06, 0x6e, 0x6f, 0x77, 0x5f, 0x6d, 0x73, 0x18, 0x01, 0x20,
+	0x01, 0x28, 0x03, 0x52, 0x05, 0x6e, 0x6f, 0x77, 0x4d, 0x73, 0x22, 0x27, 0x0a, 0x15, 0x50, 0x6c,
+	0x61, 0x79, 0x65, 0x72, 0x51, 0x75, 0x65, 0x75, 0x65, 0x54, 0x69, 0x63, 0x6b, 0x41, 0x6e, 0x73,
+	0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52,
+	0x02, 0x6f, 0x6b, 0x22, 0x3d, 0x0a, 0x10, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x50, 0x75, 0x73,
+	0x68, 0x52, 0x61, 0x77, 0x41, 0x73, 0x6b, 0x12, 0x15, 0x0a, 0x06, 0x6d, 0x73, 0x67, 0x5f, 0x69,
+	0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x05, 0x52, 0x05, 0x6d, 0x73, 0x67, 0x49, 0x64, 0x12, 0x12,
+	0x0a, 0x04, 0x62, 0x6f, 0x64, 0x79, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x04, 0x62, 0x6f,
+	0x64, 0x79, 0x22, 0x25, 0x0a, 0x13, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x50, 0x75, 0x73, 0x68,
+	0x52, 0x61, 0x77, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18,
+	0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0xa6, 0x03, 0x0a, 0x1f, 0x50, 0x6c,
+	0x61, 0x79, 0x65, 0x72, 0x41, 0x6c, 0x6c, 0x69, 0x61, 0x6e, 0x63, 0x65, 0x4e, 0x6f, 0x74, 0x69,
+	0x66, 0x79, 0x49, 0x6e, 0x74, 0x65, 0x72, 0x6e, 0x61, 0x6c, 0x41, 0x73, 0x6b, 0x12, 0x1d, 0x0a,
+	0x0a, 0x65, 0x76, 0x65, 0x6e, 0x74, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28,
+	0x05, 0x52, 0x09, 0x65, 0x76, 0x65, 0x6e, 0x74, 0x54, 0x79, 0x70, 0x65, 0x12, 0x1f, 0x0a, 0x0b,
+	0x61, 0x6c, 0x6c, 0x69, 0x61, 0x6e, 0x63, 0x65, 0x5f, 0x69, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28,
+	0x03, 0x52, 0x0a, 0x61, 0x6c, 0x6c, 0x69, 0x61, 0x6e, 0x63, 0x65, 0x49, 0x64, 0x12, 0x21, 0x0a,
+	0x0c, 0x61, 0x6c, 0x6c, 0x69, 0x61, 0x6e, 0x63, 0x65, 0x5f, 0x74, 0x61, 0x67, 0x18, 0x03, 0x20,
+	0x01, 0x28, 0x09, 0x52, 0x0b, 0x61, 0x6c, 0x6c, 0x69, 0x61, 0x6e, 0x63, 0x65, 0x54, 0x61, 0x67,
+	0x12, 0x19, 0x0a, 0x08, 0x71, 0x75, 0x65, 0x75, 0x65, 0x5f, 0x69, 0x64, 0x18, 0x04, 0x20, 0x01,
+	0x28, 0x09, 0x52, 0x07, 0x71, 0x75, 0x65, 0x75, 0x65, 0x49, 0x64, 0x12, 0x1d, 0x0a, 0x0a, 0x68,
+	0x65, 0x6c, 0x70, 0x5f, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x18, 0x05, 0x20, 0x01, 0x28, 0x05, 0x52,
+	0x09, 0x68, 0x65, 0x6c, 0x70, 0x43, 0x6f, 0x75, 0x6e, 0x74, 0x12, 0x63, 0x0a, 0x0b, 0x74, 0x65,
+	0x63, 0x68, 0x5f, 0x6c, 0x65, 0x76, 0x65, 0x6c, 0x73, 0x18, 0x06, 0x20, 0x03, 0x28, 0x0b, 0x32,
+	0x42, 0x2e, 0x73, 0x69, 0x6d, 0x70, 0x6c, 0x65, 0x67, 0x6f, 0x61, 0x63, 0x74, 0x6f, 0x72, 0x2e,
+	0x72, 0x70, 0x63, 0x2e, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x41, 0x6c, 0x6c, 0x69, 0x61, 0x6e,
+	0x63, 0x65, 0x4e, 0x6f, 0x74, 0x69, 0x66, 0x79, 0x49, 0x6e, 0x74, 0x65, 0x72, 0x6e, 0x61, 0x6c,
+	0x41, 0x73, 0x6b, 0x2e, 0x54, 0x65, 0x63, 0x68, 0x4c, 0x65, 0x76, 0x65, 0x6c, 0x73, 0x45, 0x6e,
+	0x74, 0x72, 0x79, 0x52, 0x0a, 0x74, 0x65, 0x63, 0x68, 0x4c, 0x65, 0x76, 0x65, 0x6c, 0x73, 0x12,
+	0x16, 0x0a, 0x06, 0x6e, 0x6f, 0x74, 0x69, 0x63, 0x65, 0x18, 0x07, 0x20, 0x01, 0x28, 0x09, 0x52,
+	0x06, 0x6e, 0x6f, 0x74, 0x69, 0x63, 0x65, 0x12, 0x2a, 0x0a, 0x11, 0x61, 0x6c, 0x6c, 0x69, 0x61,
+	0x6e, 0x63, 0x65, 0x5f, 0x70, 0x75, 0x73, 0x68, 0x5f, 0x72, 0x61, 0x77, 0x18, 0x08, 0x20, 0x01,
+	0x28, 0x0c, 0x52, 0x0f, 0x61, 0x6c, 0x6c, 0x69, 0x61, 0x6e, 0x63, 0x65, 0x50, 0x75, 0x73, 0x68,
+	0x52, 0x61, 0x77, 0x1a, 0x3d, 0x0a, 0x0f, 0x54, 0x65, 0x63, 0x68, 0x4c, 0x65, 0x76, 0x65, 0x6c,
+	0x73, 0x45, 0x6e, 0x74, 0x72, 0x79, 0x12, 0x10, 0x0a, 0x03, 0x6b, 0x65, 0x79, 0x18, 0x01, 0x20,
+	0x01, 0x28, 0x05, 0x52, 0x03, 0x6b, 0x65, 0x79, 0x12, 0x14, 0x0a, 0x05, 0x76, 0x61, 0x6c, 0x75,
+	0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x05, 0x52, 0x05, 0x76, 0x61, 0x6c, 0x75, 0x65, 0x3a, 0x02,
+	0x38, 0x01, 0x22, 0x34, 0x0a, 0x22, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x41, 0x6c, 0x6c, 0x69,
+	0x61, 0x6e, 0x63, 0x65, 0x4e, 0x6f, 0x74, 0x69, 0x66, 0x79, 0x49, 0x6e, 0x74, 0x65, 0x72, 0x6e,
+	0x61, 0x6c, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01,
+	0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0xa0, 0x05, 0x0a, 0x14, 0x50, 0x6c, 0x61,
+	0x79, 0x65, 0x72, 0x4d, 0x61, 0x72, 0x63, 0x68, 0x52, 0x65, 0x74, 0x75, 0x72, 0x6e, 0x41, 0x73,
+	0x6b, 0x12, 0x19, 0x0a, 0x08, 0x74, 0x72, 0x6f, 0x6f, 0x70, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20,
+	0x01, 0x28, 0x03, 0x52, 0x07, 0x74, 0x72, 0x6f, 0x6f, 0x70, 0x49, 0x64, 0x12, 0x19, 0x0a, 0x08,
+	0x68, 0x65, 0x72, 0x6f, 0x5f, 0x69, 0x64, 0x73, 0x18, 0x02, 0x20, 0x03, 0x28, 0x05, 0x52, 0x07,
+	0x68, 0x65, 0x72, 0x6f, 0x49, 0x64, 0x73, 0x12, 0x64, 0x0a, 0x0f, 0x73, 0x75, 0x72, 0x76, 0x69,
+	0x76, 0x65, 0x64, 0x5f, 0x74, 0x72, 0x6f, 0x6f, 0x70, 0x73, 0x18, 0x03, 0x20, 0x03, 0x28, 0x0b,
+	0x32, 0x3b, 0x2e, 0x73, 0x69, 0x6d, 0x70, 0x6c, 0x65, 0x67, 0x6f, 0x61, 0x63, 0x74, 0x6f, 0x72,
+	0x2e, 0x72, 0x70, 0x63, 0x2e, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x4d, 0x61, 0x72, 0x63, 0x68,
+	0x52, 0x65, 0x74, 0x75, 0x72, 0x6e, 0x41, 0x73, 0x6b, 0x2e, 0x53, 0x75, 0x72, 0x76, 0x69, 0x76,
+	0x65, 0x64, 0x54, 0x72, 0x6f, 0x6f, 0x70, 0x73, 0x45, 0x6e, 0x74, 0x72, 0x79, 0x52, 0x0e, 0x73,
+	0x75, 0x72, 0x76, 0x69, 0x76, 0x65, 0x64, 0x54, 0x72, 0x6f, 0x6f, 0x70, 0x73, 0x12, 0x61, 0x0a,
+	0x0e, 0x77, 0x6f, 0x75, 0x6e, 0x64, 0x65, 0x64, 0x5f, 0x74, 0x72, 0x6f, 0x6f, 0x70, 0x73, 0x18,
+	0x04, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x3a, 0x2e, 0x73, 0x69, 0x6d, 0x70, 0x6c, 0x65, 0x67, 0x6f,
+	0x61, 0x63, 0x74, 0x6f, 0x72, 0x2e, 0x72, 0x70, 0x63, 0x2e, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72,
+	0x4d, 0x61, 0x72, 0x63, 0x68, 0x52, 0x65, 0x74, 0x75, 0x72, 0x6e, 0x41, 0x73, 0x6b, 0x2e, 0x57,
+	0x6f, 0x75, 0x6e, 0x64, 0x65, 0x64, 0x54, 0x72, 0x6f, 0x6f, 0x70, 0x73, 0x45, 0x6e, 0x74, 0x72,
+	0x79, 0x52, 0x0d, 0x77, 0x6f, 0x75, 0x6e, 0x64, 0x65, 0x64, 0x54, 0x72, 0x6f, 0x6f, 0x70, 0x73,
+	0x12, 0x5b, 0x0a, 0x0c, 0x72, 0x65, 0x77, 0x61, 0x72, 0x64, 0x5f, 0x69, 0x74, 0x65, 0x6d, 0x73,
+	0x18, 0x05, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x38, 0x2e, 0x73, 0x69, 0x6d, 0x70, 0x6c, 0x65, 0x67,
+	0x6f, 0x61, 0x63, 0x74, 0x6f, 0x72, 0x2e, 0x72, 0x70, 0x63, 0x2e, 0x50, 0x6c, 0x61, 0x79, 0x65,
+	0x72, 0x4d, 0x61, 0x72, 0x63, 0x68, 0x52, 0x65, 0x74, 0x75, 0x72, 0x6e, 0x41, 0x73, 0x6b, 0x2e,
+	0x52, 0x65, 0x77, 0x61, 0x72, 0x64, 0x49, 0x74, 0x65, 0x6d, 0x73, 0x45, 0x6e, 0x74, 0x72, 0x79,
+	0x52, 0x0b, 0x72, 0x65, 0x77, 0x61, 0x72, 0x64, 0x49, 0x74, 0x65, 0x6d, 0x73, 0x12, 0x22, 0x0a,
+	0x0d, 0x68, 0x65, 0x72, 0x6f, 0x5f, 0x65, 0x78, 0x70, 0x5f, 0x67, 0x61, 0x69, 0x6e, 0x18, 0x06,
+	0x20, 0x01, 0x28, 0x05, 0x52, 0x0b, 0x68, 0x65, 0x72, 0x6f, 0x45, 0x78, 0x70, 0x47, 0x61, 0x69,
+	0x6e, 0x12, 0x1d, 0x0a, 0x0a, 0x6b, 0x69, 0x6c, 0x6c, 0x73, 0x5f, 0x67, 0x61, 0x69, 0x6e, 0x18,
+	0x07, 0x20, 0x01, 0x28, 0x03, 0x52, 0x09, 0x6b, 0x69, 0x6c, 0x6c, 0x73, 0x47, 0x61, 0x69, 0x6e,
+	0x12, 0x24, 0x0a, 0x0e, 0x6b, 0x76, 0x6b, 0x5f, 0x73, 0x63, 0x6f, 0x72, 0x65, 0x5f, 0x67, 0x61,
+	0x69, 0x6e, 0x18, 0x08, 0x20, 0x01, 0x28, 0x03, 0x52, 0x0c, 0x6b, 0x76, 0x6b, 0x53, 0x63, 0x6f,
+	0x72, 0x65, 0x47, 0x61, 0x69, 0x6e, 0x1a, 0x41, 0x0a, 0x13, 0x53, 0x75, 0x72, 0x76, 0x69, 0x76,
+	0x65, 0x64, 0x54, 0x72, 0x6f, 0x6f, 0x70, 0x73, 0x45, 0x6e, 0x74, 0x72, 0x79, 0x12, 0x10, 0x0a,
+	0x03, 0x6b, 0x65, 0x79, 0x18, 0x01, 0x20, 0x01, 0x28, 0x05, 0x52, 0x03, 0x6b, 0x65, 0x79, 0x12,
+	0x14, 0x0a, 0x05, 0x76, 0x61, 0x6c, 0x75, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x05, 0x52, 0x05,
+	0x76, 0x61, 0x6c, 0x75, 0x65, 0x3a, 0x02, 0x38, 0x01, 0x1a, 0x40, 0x0a, 0x12, 0x57, 0x6f, 0x75,
+	0x6e, 0x64, 0x65, 0x64, 0x54, 0x72, 0x6f, 0x6f, 0x70, 0x73, 0x45, 0x6e, 0x74, 0x72, 0x79, 0x12,
+	0x10, 0x0a, 0x03, 0x6b, 0x65, 0x79, 0x18, 0x01, 0x20, 0x01, 0x28, 0x05, 0x52, 0x03, 0x6b, 0x65,
+	0x79, 0x12, 0x14, 0x0a, 0x05, 0x76, 0x61, 0x6c, 0x75, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x05,
+	0x52, 0x05, 0x76, 0x61, 0x6c, 0x75, 0x65, 0x3a, 0x02, 0x38, 0x01, 0x1a, 0x3e, 0x0a, 0x10, 0x52,
+	0x65, 0x77, 0x61, 0x72, 0x64, 0x49, 0x74, 0x65, 0x6d, 0x73, 0x45, 0x6e, 0x74, 0x72, 0x79, 0x12,
+	0x10, 0x0a, 0x03, 0x6b, 0x65, 0x79, 0x18, 0x01, 0x20, 0x01, 0x28, 0x05, 0x52, 0x03, 0x6b, 0x65,
+	0x79, 0x12, 0x14, 0x0a, 0x05, 0x76, 0x61, 0x6c, 0x75, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x03,
+	0x52, 0x05, 0x76, 0x61, 0x6c, 0x75, 0x65, 0x3a, 0x02, 0x38, 0x01, 0x22, 0x29, 0x0a, 0x17, 0x50,
+	0x6c, 0x61, 0x79, 0x65, 0x72, 0x4d, 0x61, 0x72, 0x63, 0x68, 0x52, 0x65, 0x74, 0x75, 0x72, 0x6e,
+	0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01,
+	0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0x97, 0x02, 0x0a, 0x15, 0x50, 0x6c, 0x61, 0x79, 0x65,
+	0x72, 0x43, 0x69, 0x74, 0x79, 0x41, 0x74, 0x74, 0x61, 0x63, 0x6b, 0x65, 0x64, 0x41, 0x73, 0x6b,
+	0x12, 0x1f, 0x0a, 0x0b, 0x77, 0x61, 0x6c, 0x6c, 0x5f, 0x64, 0x61, 0x6d, 0x61, 0x67, 0x65, 0x18,
+	0x01, 0x20, 0x01, 0x28, 0x05, 0x52, 0x0a, 0x77, 0x61, 0x6c, 0x6c, 0x44, 0x61, 0x6d, 0x61, 0x67,
+	0x65, 0x12, 0x1e, 0x0a, 0x0b, 0x62, 0x75, 0x72, 0x6e, 0x5f, 0x65, 0x6e, 0x64, 0x5f, 0x6d, 0x73,
+	0x18, 0x02, 0x20, 0x01, 0x28, 0x03, 0x52, 0x09, 0x62, 0x75, 0x72, 0x6e, 0x45, 0x6e, 0x64, 0x4d,
+	0x73, 0x12, 0x5c, 0x0a, 0x0c, 0x6c, 0x6f, 0x6f, 0x74, 0x5f, 0x72, 0x65, 0x71, 0x75, 0x65, 0x73,
+	0x74, 0x18, 0x03, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x39, 0x2e, 0x73, 0x69, 0x6d, 0x70, 0x6c, 0x65,
+	0x67, 0x6f, 0x61, 0x63, 0x74, 0x6f, 0x72, 0x2e, 0x72, 0x70, 0x63, 0x2e, 0x50, 0x6c, 0x61, 0x79,
+	0x65, 0x72, 0x43, 0x69, 0x74, 0x79, 0x41, 0x74, 0x74, 0x61, 0x63, 0x6b, 0x65, 0x64, 0x41, 0x73,
+	0x6b, 0x2e, 0x4c, 0x6f, 0x6f, 0x74, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x45, 0x6e, 0x74,
+	0x72, 0x79, 0x52, 0x0b, 0x6c, 0x6f, 0x6f, 0x74, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x12,
+	0x1f, 0x0a, 0x0b, 0x77, 0x61, 0x6c, 0x6c, 0x5f, 0x62, 0x72, 0x6f, 0x6b, 0x65, 0x6e, 0x18, 0x04,
+	0x20, 0x01, 0x28, 0x08, 0x52, 0x0a, 0x77, 0x61, 0x6c, 0x6c, 0x42, 0x72, 0x6f, 0x6b, 0x65, 0x6e,
+	0x1a, 0x3e, 0x0a, 0x10, 0x4c, 0x6f, 0x6f, 0x74, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x45,
+	0x6e, 0x74, 0x72, 0x79, 0x12, 0x10, 0x0a, 0x03, 0x6b, 0x65, 0x79, 0x18, 0x01, 0x20, 0x01, 0x28,
+	0x05, 0x52, 0x03, 0x6b, 0x65, 0x79, 0x12, 0x14, 0x0a, 0x05, 0x76, 0x61, 0x6c, 0x75, 0x65, 0x18,
+	0x02, 0x20, 0x01, 0x28, 0x03, 0x52, 0x05, 0x76, 0x61, 0x6c, 0x75, 0x65, 0x3a, 0x02, 0x38, 0x01,
+	0x22, 0xc7, 0x01, 0x0a, 0x18, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x43, 0x69, 0x74, 0x79, 0x41,
+	0x74, 0x74, 0x61, 0x63, 0x6b, 0x65, 0x64, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a,
+	0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x12, 0x5c, 0x0a,
+	0x0b, 0x61, 0x63, 0x74, 0x75, 0x61, 0x6c, 0x5f, 0x6c, 0x6f, 0x6f, 0x74, 0x18, 0x02, 0x20, 0x03,
+	0x28, 0x0b, 0x32, 0x3b, 0x2e, 0x73, 0x69, 0x6d, 0x70, 0x6c, 0x65, 0x67, 0x6f, 0x61, 0x63, 0x74,
+	0x6f, 0x72, 0x2e, 0x72, 0x70, 0x63, 0x2e, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x43, 0x69, 0x74,
+	0x79, 0x41, 0x74, 0x74, 0x61, 0x63, 0x6b, 0x65, 0x64, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x2e,
+	0x41, 0x63, 0x74, 0x75, 0x61, 0x6c, 0x4c, 0x6f, 0x6f, 0x74, 0x45, 0x6e, 0x74, 0x72, 0x79, 0x52,
+	0x0a, 0x61, 0x63, 0x74, 0x75, 0x61, 0x6c, 0x4c, 0x6f, 0x6f, 0x74, 0x1a, 0x3d, 0x0a, 0x0f, 0x41,
+	0x63, 0x74, 0x75, 0x61, 0x6c, 0x4c, 0x6f, 0x6f, 0x74, 0x45, 0x6e, 0x74, 0x72, 0x79, 0x12, 0x10,
+	0x0a, 0x03, 0x6b, 0x65, 0x79, 0x18, 0x01, 0x20, 0x01, 0x28, 0x05, 0x52, 0x03, 0x6b, 0x65, 0x79,
+	0x12, 0x14, 0x0a, 0x05, 0x76, 0x61, 0x6c, 0x75, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x03, 0x52,
+	0x05, 0x76, 0x61, 0x6c, 0x75, 0x65, 0x3a, 0x02, 0x38, 0x01, 0x22, 0x42, 0x0a, 0x17, 0x50, 0x6c,
+	0x61, 0x79, 0x65, 0x72, 0x46, 0x6f, 0x72, 0x63, 0x65, 0x52, 0x65, 0x74, 0x75, 0x72, 0x6e, 0x4b,
+	0x76, 0x6b, 0x41, 0x73, 0x6b, 0x12, 0x27, 0x0a, 0x0f, 0x6f, 0x6e, 0x6c, 0x69, 0x6e, 0x65, 0x5f,
+	0x72, 0x65, 0x64, 0x69, 0x72, 0x65, 0x63, 0x74, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x0e,
+	0x6f, 0x6e, 0x6c, 0x69, 0x6e, 0x65, 0x52, 0x65, 0x64, 0x69, 0x72, 0x65, 0x63, 0x74, 0x22, 0x2c,
+	0x0a, 0x1a, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x46, 0x6f, 0x72, 0x63, 0x65, 0x52, 0x65, 0x74,
+	0x75, 0x72, 0x6e, 0x4b, 0x76, 0x6b, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02,
+	0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0xcf, 0x02, 0x0a,
+	0x18, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x47, 0x6d, 0x47, 0x72, 0x61, 0x6e, 0x74, 0x49, 0x6e,
+	0x74, 0x65, 0x72, 0x6e, 0x61, 0x6c, 0x41, 0x73, 0x6b, 0x12, 0x4c, 0x0a, 0x05, 0x69, 0x74, 0x65,
+	0x6d, 0x73, 0x18, 0x01, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x36, 0x2e, 0x73, 0x69, 0x6d, 0x70, 0x6c,
+	0x65, 0x67, 0x6f, 0x61, 0x63, 0x74, 0x6f, 0x72, 0x2e, 0x72, 0x70, 0x63, 0x2e, 0x50, 0x6c, 0x61,
+	0x79, 0x65, 0x72, 0x47, 0x6d, 0x47, 0x72, 0x61, 0x6e, 0x74, 0x49, 0x6e, 0x74, 0x65, 0x72, 0x6e,
+	0x61, 0x6c, 0x41, 0x73, 0x6b, 0x2e, 0x49, 0x74, 0x65, 0x6d, 0x73, 0x45, 0x6e, 0x74, 0x72, 0x79,
+	0x52, 0x05, 0x69, 0x74, 0x65, 0x6d, 0x73, 0x12, 0x4f, 0x0a, 0x06, 0x74, 0x72, 0x6f, 0x6f, 0x70,
+	0x73, 0x18, 0x02, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x37, 0x2e, 0x73, 0x69, 0x6d, 0x70, 0x6c, 0x65,
+	0x67, 0x6f, 0x61, 0x63, 0x74, 0x6f, 0x72, 0x2e, 0x72, 0x70, 0x63, 0x2e, 0x50, 0x6c, 0x61, 0x79,
+	0x65, 0x72, 0x47, 0x6d, 0x47, 0x72, 0x61, 0x6e, 0x74, 0x49, 0x6e, 0x74, 0x65, 0x72, 0x6e, 0x61,
+	0x6c, 0x41, 0x73, 0x6b, 0x2e, 0x54, 0x72, 0x6f, 0x6f, 0x70, 0x73, 0x45, 0x6e, 0x74, 0x72, 0x79,
+	0x52, 0x06, 0x74, 0x72, 0x6f, 0x6f, 0x70, 0x73, 0x12, 0x1f, 0x0a, 0x0b, 0x61, 0x64, 0x64, 0x5f,
+	0x73, 0x74, 0x61, 0x6d, 0x69, 0x6e, 0x61, 0x18, 0x03, 0x20, 0x01, 0x28, 0x05, 0x52, 0x0a, 0x61,
+	0x64, 0x64, 0x53, 0x74, 0x61, 0x6d, 0x69, 0x6e, 0x61, 0x1a, 0x38, 0x0a, 0x0a, 0x49, 0x74, 0x65,
+	0x6d, 0x73, 0x45, 0x6e, 0x74, 0x72, 0x79, 0x12, 0x10, 0x0a, 0x03, 0x6b, 0x65, 0x79, 0x18, 0x01,
+	0x20, 0x01, 0x28, 0x05, 0x52, 0x03, 0x6b, 0x65, 0x79, 0x12, 0x14, 0x0a, 0x05, 0x76, 0x61, 0x6c,
+	0x75, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x03, 0x52, 0x05, 0x76, 0x61, 0x6c, 0x75, 0x65, 0x3a,
+	0x02, 0x38, 0x01, 0x1a, 0x39, 0x0a, 0x0b, 0x54, 0x72, 0x6f, 0x6f, 0x70, 0x73, 0x45, 0x6e, 0x74,
+	0x72, 0x79, 0x12, 0x10, 0x0a, 0x03, 0x6b, 0x65, 0x79, 0x18, 0x01, 0x20, 0x01, 0x28, 0x05, 0x52,
+	0x03, 0x6b, 0x65, 0x79, 0x12, 0x14, 0x0a, 0x05, 0x76, 0x61, 0x6c, 0x75, 0x65, 0x18, 0x02, 0x20,
+	0x01, 0x28, 0x05, 0x52, 0x05, 0x76, 0x61, 0x6c, 0x75, 0x65, 0x3a, 0x02, 0x38, 0x01, 0x22, 0x2d,
+	0x0a, 0x1b, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x47, 0x6d, 0x47, 0x72, 0x61, 0x6e, 0x74, 0x49,
+	0x6e, 0x74, 0x65, 0x72, 0x6e, 0x61, 0x6c, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a,
+	0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0x13, 0x0a,
+	0x11, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41,
+	0x73, 0x6b, 0x22, 0x26, 0x0a, 0x14, 0x50, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x53, 0x68, 0x75, 0x74,
+	0x64, 0x6f, 0x77, 0x6e, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b,
+	0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0x96, 0x02, 0x0a, 0x15, 0x53,
+	0x6c, 0x67, 0x57, 0x6f, 0x72, 0x6c, 0x64, 0x45, 0x6e, 0x73, 0x75, 0x72, 0x65, 0x43, 0x69, 0x74,
+	0x79, 0x41, 0x73, 0x6b, 0x12, 0x1b, 0x0a, 0x09, 0x70, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x5f, 0x69,
+	0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x03, 0x52, 0x08, 0x70, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x49,
+	0x64, 0x12, 0x1a, 0x0a, 0x08, 0x6e, 0x69, 0x63, 0x6b, 0x6e, 0x61, 0x6d, 0x65, 0x18, 0x02, 0x20,
+	0x01, 0x28, 0x09, 0x52, 0x08, 0x6e, 0x69, 0x63, 0x6b, 0x6e, 0x61, 0x6d, 0x65, 0x12, 0x1f, 0x0a,
+	0x0b, 0x61, 0x6c, 0x6c, 0x69, 0x61, 0x6e, 0x63, 0x65, 0x5f, 0x69, 0x64, 0x18, 0x03, 0x20, 0x01,
+	0x28, 0x03, 0x52, 0x0a, 0x61, 0x6c, 0x6c, 0x69, 0x61, 0x6e, 0x63, 0x65, 0x49, 0x64, 0x12, 0x21,
+	0x0a, 0x0c, 0x61, 0x6c, 0x6c, 0x69, 0x61, 0x6e, 0x63, 0x65, 0x5f, 0x74, 0x61, 0x67, 0x18, 0x04,
+	0x20, 0x01, 0x28, 0x09, 0x52, 0x0b, 0x61, 0x6c, 0x6c, 0x69, 0x61, 0x6e, 0x63, 0x65, 0x54, 0x61,
+	0x67, 0x12, 0x24, 0x0a, 0x0e, 0x68, 0x6f, 0x6d, 0x65, 0x5f, 0x73, 0x65, 0x63, 0x74, 0x6f, 0x72,
+	0x5f, 0x69, 0x64, 0x18, 0x05, 0x20, 0x01, 0x28, 0x05, 0x52, 0x0c, 0x68, 0x6f, 0x6d, 0x65, 0x53,
+	0x65, 0x63, 0x74, 0x6f, 0x72, 0x49, 0x64, 0x12, 0x21, 0x0a, 0x0c, 0x63, 0x61, 0x73, 0x74, 0x6c,
+	0x65, 0x5f, 0x6c, 0x65, 0x76, 0x65, 0x6c, 0x18, 0x06, 0x20, 0x01, 0x28, 0x05, 0x52, 0x0b, 0x63,
+	0x61, 0x73, 0x74, 0x6c, 0x65, 0x4c, 0x65, 0x76, 0x65, 0x6c, 0x12, 0x14, 0x0a, 0x05, 0x70, 0x6f,
+	0x77, 0x65, 0x72, 0x18, 0x07, 0x20, 0x01, 0x28, 0x03, 0x52, 0x05, 0x70, 0x6f, 0x77, 0x65, 0x72,
+	0x12, 0x21, 0x0a, 0x0c, 0x65, 0x78, 0x69, 0x73, 0x74, 0x69, 0x6e, 0x67, 0x5f, 0x6f, 0x62, 0x6a,
+	0x18, 0x08, 0x20, 0x01, 0x28, 0x03, 0x52, 0x0b, 0x65, 0x78, 0x69, 0x73, 0x74, 0x69, 0x6e, 0x67,
+	0x4f, 0x62, 0x6a, 0x22, 0x66, 0x0a, 0x18, 0x53, 0x6c, 0x67, 0x57, 0x6f, 0x72, 0x6c, 0x64, 0x45,
+	0x6e, 0x73, 0x75, 0x72, 0x65, 0x43, 0x69, 0x74, 0x79, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12,
+	0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x12,
+	0x1e, 0x0a, 0x0b, 0x63, 0x69, 0x74, 0x79, 0x5f, 0x6f, 0x62, 0x6a, 0x5f, 0x69, 0x64, 0x18, 0x02,
+	0x20, 0x01, 0x28, 0x03, 0x52, 0x09, 0x63, 0x69, 0x74, 0x79, 0x4f, 0x62, 0x6a, 0x49, 0x64, 0x12,
+	0x0c, 0x0a, 0x01, 0x78, 0x18, 0x03, 0x20, 0x01, 0x28, 0x05, 0x52, 0x01, 0x78, 0x12, 0x0c, 0x0a,
+	0x01, 0x79, 0x18, 0x04, 0x20, 0x01, 0x28, 0x05, 0x52, 0x01, 0x79, 0x22, 0x75, 0x0a, 0x15, 0x53,
+	0x6c, 0x67, 0x57, 0x6f, 0x72, 0x6c, 0x64, 0x52, 0x65, 0x6d, 0x6f, 0x76, 0x65, 0x43, 0x69, 0x74,
+	0x79, 0x41, 0x73, 0x6b, 0x12, 0x1b, 0x0a, 0x09, 0x70, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x5f, 0x69,
+	0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x03, 0x52, 0x08, 0x70, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x49,
+	0x64, 0x12, 0x1e, 0x0a, 0x0b, 0x63, 0x69, 0x74, 0x79, 0x5f, 0x6f, 0x62, 0x6a, 0x5f, 0x69, 0x64,
+	0x18, 0x02, 0x20, 0x01, 0x28, 0x03, 0x52, 0x09, 0x63, 0x69, 0x74, 0x79, 0x4f, 0x62, 0x6a, 0x49,
+	0x64, 0x12, 0x1f, 0x0a, 0x0b, 0x63, 0x68, 0x65, 0x63, 0x6b, 0x5f, 0x6d, 0x61, 0x72, 0x63, 0x68,
+	0x18, 0x03, 0x20, 0x01, 0x28, 0x08, 0x52, 0x0a, 0x63, 0x68, 0x65, 0x63, 0x6b, 0x4d, 0x61, 0x72,
+	0x63, 0x68, 0x22, 0x49, 0x0a, 0x18, 0x53, 0x6c, 0x67, 0x57, 0x6f, 0x72, 0x6c, 0x64, 0x52, 0x65,
+	0x6d, 0x6f, 0x76, 0x65, 0x43, 0x69, 0x74, 0x79, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e,
+	0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x12, 0x1d,
+	0x0a, 0x0a, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x5f, 0x63, 0x6f, 0x64, 0x65, 0x18, 0x02, 0x20, 0x01,
+	0x28, 0x05, 0x52, 0x09, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x43, 0x6f, 0x64, 0x65, 0x22, 0x56, 0x0a,
+	0x14, 0x53, 0x6c, 0x67, 0x57, 0x6f, 0x72, 0x6c, 0x64, 0x53, 0x65, 0x74, 0x53, 0x68, 0x61, 0x64,
+	0x6f, 0x77, 0x41, 0x73, 0x6b, 0x12, 0x1b, 0x0a, 0x09, 0x70, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x5f,
+	0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x03, 0x52, 0x08, 0x70, 0x6c, 0x61, 0x79, 0x65, 0x72,
+	0x49, 0x64, 0x12, 0x21, 0x0a, 0x0c, 0x63, 0x72, 0x6f, 0x73, 0x73, 0x5f, 0x73, 0x68, 0x61, 0x64,
+	0x6f, 0x77, 0x18, 0x02, 0x20, 0x01, 0x28, 0x08, 0x52, 0x0b, 0x63, 0x72, 0x6f, 0x73, 0x73, 0x53,
+	0x68, 0x61, 0x64, 0x6f, 0x77, 0x22, 0x29, 0x0a, 0x17, 0x53, 0x6c, 0x67, 0x57, 0x6f, 0x72, 0x6c,
+	0x64, 0x53, 0x65, 0x74, 0x53, 0x68, 0x61, 0x64, 0x6f, 0x77, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72,
+	0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b,
+	0x22, 0x91, 0x01, 0x0a, 0x17, 0x53, 0x6c, 0x67, 0x57, 0x6f, 0x72, 0x6c, 0x64, 0x52, 0x65, 0x6c,
+	0x6f, 0x63, 0x61, 0x74, 0x65, 0x43, 0x69, 0x74, 0x79, 0x41, 0x73, 0x6b, 0x12, 0x1b, 0x0a, 0x09,
+	0x70, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x03, 0x52,
+	0x08, 0x70, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x49, 0x64, 0x12, 0x23, 0x0a, 0x0d, 0x72, 0x65, 0x6c,
+	0x6f, 0x63, 0x61, 0x74, 0x65, 0x5f, 0x6d, 0x6f, 0x64, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x05,
+	0x52, 0x0c, 0x72, 0x65, 0x6c, 0x6f, 0x63, 0x61, 0x74, 0x65, 0x4d, 0x6f, 0x64, 0x65, 0x12, 0x19,
+	0x0a, 0x08, 0x74, 0x61, 0x72, 0x67, 0x65, 0x74, 0x5f, 0x78, 0x18, 0x03, 0x20, 0x01, 0x28, 0x05,
+	0x52, 0x07, 0x74, 0x61, 0x72, 0x67, 0x65, 0x74, 0x58, 0x12, 0x19, 0x0a, 0x08, 0x74, 0x61, 0x72,
+	0x67, 0x65, 0x74, 0x5f, 0x79, 0x18, 0x04, 0x20, 0x01, 0x28, 0x05, 0x52, 0x07, 0x74, 0x61, 0x72,
+	0x67, 0x65, 0x74, 0x59, 0x22, 0x75, 0x0a, 0x1a, 0x53, 0x6c, 0x67, 0x57, 0x6f, 0x72, 0x6c, 0x64,
+	0x52, 0x65, 0x6c, 0x6f, 0x63, 0x61, 0x74, 0x65, 0x43, 0x69, 0x74, 0x79, 0x41, 0x6e, 0x73, 0x77,
+	0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02,
+	0x6f, 0x6b, 0x12, 0x1d, 0x0a, 0x0a, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x5f, 0x63, 0x6f, 0x64, 0x65,
+	0x18, 0x02, 0x20, 0x01, 0x28, 0x05, 0x52, 0x09, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x43, 0x6f, 0x64,
+	0x65, 0x12, 0x13, 0x0a, 0x05, 0x6e, 0x65, 0x77, 0x5f, 0x78, 0x18, 0x03, 0x20, 0x01, 0x28, 0x05,
+	0x52, 0x04, 0x6e, 0x65, 0x77, 0x58, 0x12, 0x13, 0x0a, 0x05, 0x6e, 0x65, 0x77, 0x5f, 0x79, 0x18,
+	0x04, 0x20, 0x01, 0x28, 0x05, 0x52, 0x04, 0x6e, 0x65, 0x77, 0x59, 0x22, 0xcc, 0x02, 0x0a, 0x17,
+	0x53, 0x6c, 0x67, 0x57, 0x6f, 0x72, 0x6c, 0x64, 0x53, 0x79, 0x6e, 0x63, 0x43, 0x69, 0x74, 0x79,
+	0x4d, 0x65, 0x74, 0x61, 0x41, 0x73, 0x6b, 0x12, 0x1b, 0x0a, 0x09, 0x70, 0x6c, 0x61, 0x79, 0x65,
+	0x72, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x03, 0x52, 0x08, 0x70, 0x6c, 0x61, 0x79,
+	0x65, 0x72, 0x49, 0x64, 0x12, 0x1a, 0x0a, 0x08, 0x6e, 0x69, 0x63, 0x6b, 0x6e, 0x61, 0x6d, 0x65,
+	0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x08, 0x6e, 0x69, 0x63, 0x6b, 0x6e, 0x61, 0x6d, 0x65,
+	0x12, 0x1f, 0x0a, 0x0b, 0x61, 0x6c, 0x6c, 0x69, 0x61, 0x6e, 0x63, 0x65, 0x5f, 0x69, 0x64, 0x18,
+	0x03, 0x20, 0x01, 0x28, 0x03, 0x52, 0x0a, 0x61, 0x6c, 0x6c, 0x69, 0x61, 0x6e, 0x63, 0x65, 0x49,
+	0x64, 0x12, 0x21, 0x0a, 0x0c, 0x61, 0x6c, 0x6c, 0x69, 0x61, 0x6e, 0x63, 0x65, 0x5f, 0x74, 0x61,
+	0x67, 0x18, 0x04, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0b, 0x61, 0x6c, 0x6c, 0x69, 0x61, 0x6e, 0x63,
+	0x65, 0x54, 0x61, 0x67, 0x12, 0x21, 0x0a, 0x0c, 0x63, 0x61, 0x73, 0x74, 0x6c, 0x65, 0x5f, 0x6c,
+	0x65, 0x76, 0x65, 0x6c, 0x18, 0x05, 0x20, 0x01, 0x28, 0x05, 0x52, 0x0b, 0x63, 0x61, 0x73, 0x74,
+	0x6c, 0x65, 0x4c, 0x65, 0x76, 0x65, 0x6c, 0x12, 0x14, 0x0a, 0x05, 0x70, 0x6f, 0x77, 0x65, 0x72,
+	0x18, 0x06, 0x20, 0x01, 0x28, 0x03, 0x52, 0x05, 0x70, 0x6f, 0x77, 0x65, 0x72, 0x12, 0x22, 0x0a,
+	0x0d, 0x73, 0x68, 0x69, 0x65, 0x6c, 0x64, 0x5f, 0x65, 0x6e, 0x64, 0x5f, 0x6d, 0x73, 0x18, 0x07,
+	0x20, 0x01, 0x28, 0x03, 0x52, 0x0b, 0x73, 0x68, 0x69, 0x65, 0x6c, 0x64, 0x45, 0x6e, 0x64, 0x4d,
+	0x73, 0x12, 0x17, 0x0a, 0x07, 0x77, 0x61, 0x6c, 0x6c, 0x5f, 0x68, 0x70, 0x18, 0x08, 0x20, 0x01,
+	0x28, 0x05, 0x52, 0x06, 0x77, 0x61, 0x6c, 0x6c, 0x48, 0x70, 0x12, 0x1e, 0x0a, 0x0b, 0x6d, 0x61,
+	0x78, 0x5f, 0x77, 0x61, 0x6c, 0x6c, 0x5f, 0x68, 0x70, 0x18, 0x09, 0x20, 0x01, 0x28, 0x05, 0x52,
+	0x09, 0x6d, 0x61, 0x78, 0x57, 0x61, 0x6c, 0x6c, 0x48, 0x70, 0x12, 0x1e, 0x0a, 0x0b, 0x62, 0x75,
+	0x72, 0x6e, 0x5f, 0x65, 0x6e, 0x64, 0x5f, 0x6d, 0x73, 0x18, 0x0a, 0x20, 0x01, 0x28, 0x03, 0x52,
+	0x09, 0x62, 0x75, 0x72, 0x6e, 0x45, 0x6e, 0x64, 0x4d, 0x73, 0x22, 0x2c, 0x0a, 0x1a, 0x53, 0x6c,
+	0x67, 0x57, 0x6f, 0x72, 0x6c, 0x64, 0x53, 0x79, 0x6e, 0x63, 0x43, 0x69, 0x74, 0x79, 0x4d, 0x65,
+	0x74, 0x61, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01,
+	0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0x6a, 0x0a, 0x16, 0x53, 0x6c, 0x67, 0x57,
+	0x6f, 0x72, 0x6c, 0x64, 0x44, 0x69, 0x73, 0x70, 0x61, 0x74, 0x63, 0x68, 0x43, 0x6d, 0x64, 0x41,
+	0x73, 0x6b, 0x12, 0x1b, 0x0a, 0x09, 0x70, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x5f, 0x69, 0x64, 0x18,
+	0x01, 0x20, 0x01, 0x28, 0x03, 0x52, 0x08, 0x70, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x49, 0x64, 0x12,
+	0x19, 0x0a, 0x08, 0x63, 0x6d, 0x64, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28,
+	0x05, 0x52, 0x07, 0x63, 0x6d, 0x64, 0x54, 0x79, 0x70, 0x65, 0x12, 0x18, 0x0a, 0x07, 0x70, 0x61,
+	0x79, 0x6c, 0x6f, 0x61, 0x64, 0x18, 0x03, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x07, 0x70, 0x61, 0x79,
+	0x6c, 0x6f, 0x61, 0x64, 0x22, 0x64, 0x0a, 0x19, 0x53, 0x6c, 0x67, 0x57, 0x6f, 0x72, 0x6c, 0x64,
+	0x44, 0x69, 0x73, 0x70, 0x61, 0x74, 0x63, 0x68, 0x43, 0x6d, 0x64, 0x41, 0x6e, 0x73, 0x77, 0x65,
+	0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f,
+	0x6b, 0x12, 0x1d, 0x0a, 0x0a, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x5f, 0x63, 0x6f, 0x64, 0x65, 0x18,
+	0x02, 0x20, 0x01, 0x28, 0x05, 0x52, 0x09, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x43, 0x6f, 0x64, 0x65,
+	0x12, 0x18, 0x0a, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x18, 0x03, 0x20, 0x01, 0x28,
+	0x0c, 0x52, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x22, 0x2d, 0x0a, 0x14, 0x53, 0x6c,
+	0x67, 0x57, 0x6f, 0x72, 0x6c, 0x64, 0x4d, 0x61, 0x63, 0x72, 0x6f, 0x54, 0x69, 0x63, 0x6b, 0x41,
+	0x73, 0x6b, 0x12, 0x15, 0x0a, 0x06, 0x6e, 0x6f, 0x77, 0x5f, 0x6d, 0x73, 0x18, 0x01, 0x20, 0x01,
+	0x28, 0x03, 0x52, 0x05, 0x6e, 0x6f, 0x77, 0x4d, 0x73, 0x22, 0x29, 0x0a, 0x17, 0x53, 0x6c, 0x67,
+	0x57, 0x6f, 0x72, 0x6c, 0x64, 0x4d, 0x61, 0x63, 0x72, 0x6f, 0x54, 0x69, 0x63, 0x6b, 0x41, 0x6e,
+	0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08,
+	0x52, 0x02, 0x6f, 0x6b, 0x22, 0x15, 0x0a, 0x13, 0x53, 0x6c, 0x67, 0x57, 0x6f, 0x72, 0x6c, 0x64,
+	0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x73, 0x6b, 0x22, 0x28, 0x0a, 0x16, 0x53,
+	0x6c, 0x67, 0x57, 0x6f, 0x72, 0x6c, 0x64, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41,
+	0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28,
+	0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0x32, 0x0a, 0x10, 0x53, 0x6c, 0x67, 0x52, 0x65, 0x67, 0x69,
+	0x6f, 0x6e, 0x49, 0x6e, 0x69, 0x74, 0x41, 0x73, 0x6b, 0x12, 0x0e, 0x0a, 0x02, 0x72, 0x78, 0x18,
+	0x01, 0x20, 0x01, 0x28, 0x05, 0x52, 0x02, 0x72, 0x78, 0x12, 0x0e, 0x0a, 0x02, 0x72, 0x79, 0x18,
+	0x02, 0x20, 0x01, 0x28, 0x05, 0x52, 0x02, 0x72, 0x79, 0x22, 0x25, 0x0a, 0x13, 0x53, 0x6c, 0x67,
+	0x52, 0x65, 0x67, 0x69, 0x6f, 0x6e, 0x49, 0x6e, 0x69, 0x74, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72,
+	0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b,
+	0x22, 0x43, 0x0a, 0x0e, 0x53, 0x6c, 0x67, 0x52, 0x65, 0x67, 0x69, 0x6f, 0x6e, 0x4f, 0x70, 0x41,
+	0x73, 0x6b, 0x12, 0x17, 0x0a, 0x07, 0x6f, 0x70, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x18, 0x01, 0x20,
+	0x01, 0x28, 0x05, 0x52, 0x06, 0x6f, 0x70, 0x54, 0x79, 0x70, 0x65, 0x12, 0x18, 0x0a, 0x07, 0x70,
+	0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x07, 0x70, 0x61,
+	0x79, 0x6c, 0x6f, 0x61, 0x64, 0x22, 0x5c, 0x0a, 0x11, 0x53, 0x6c, 0x67, 0x52, 0x65, 0x67, 0x69,
+	0x6f, 0x6e, 0x4f, 0x70, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b,
+	0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x12, 0x1d, 0x0a, 0x0a, 0x65, 0x72,
+	0x72, 0x6f, 0x72, 0x5f, 0x63, 0x6f, 0x64, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x05, 0x52, 0x09,
+	0x65, 0x72, 0x72, 0x6f, 0x72, 0x43, 0x6f, 0x64, 0x65, 0x12, 0x18, 0x0a, 0x07, 0x70, 0x61, 0x79,
+	0x6c, 0x6f, 0x61, 0x64, 0x18, 0x03, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x07, 0x70, 0x61, 0x79, 0x6c,
+	0x6f, 0x61, 0x64, 0x22, 0x44, 0x0a, 0x10, 0x53, 0x6c, 0x67, 0x52, 0x65, 0x67, 0x69, 0x6f, 0x6e,
+	0x54, 0x69, 0x63, 0x6b, 0x41, 0x73, 0x6b, 0x12, 0x15, 0x0a, 0x06, 0x6e, 0x6f, 0x77, 0x5f, 0x6d,
+	0x73, 0x18, 0x01, 0x20, 0x01, 0x28, 0x03, 0x52, 0x05, 0x6e, 0x6f, 0x77, 0x4d, 0x73, 0x12, 0x19,
+	0x0a, 0x08, 0x66, 0x6c, 0x75, 0x73, 0x68, 0x5f, 0x64, 0x62, 0x18, 0x02, 0x20, 0x01, 0x28, 0x08,
+	0x52, 0x07, 0x66, 0x6c, 0x75, 0x73, 0x68, 0x44, 0x62, 0x22, 0x25, 0x0a, 0x13, 0x53, 0x6c, 0x67,
+	0x52, 0x65, 0x67, 0x69, 0x6f, 0x6e, 0x54, 0x69, 0x63, 0x6b, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72,
+	0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b,
+	0x22, 0x16, 0x0a, 0x14, 0x53, 0x6c, 0x67, 0x52, 0x65, 0x67, 0x69, 0x6f, 0x6e, 0x53, 0x68, 0x75,
+	0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x73, 0x6b, 0x22, 0x29, 0x0a, 0x17, 0x53, 0x6c, 0x67, 0x52,
+	0x65, 0x67, 0x69, 0x6f, 0x6e, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x6e, 0x73,
+	0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52,
+	0x02, 0x6f, 0x6b, 0x22, 0x42, 0x0a, 0x0d, 0x53, 0x6c, 0x67, 0x52, 0x61, 0x6c, 0x6c, 0x79, 0x4f,
+	0x70, 0x41, 0x73, 0x6b, 0x12, 0x17, 0x0a, 0x07, 0x6f, 0x70, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x18,
+	0x01, 0x20, 0x01, 0x28, 0x05, 0x52, 0x06, 0x6f, 0x70, 0x54, 0x79, 0x70, 0x65, 0x12, 0x18, 0x0a,
+	0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x07,
+	0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x22, 0x5b, 0x0a, 0x10, 0x53, 0x6c, 0x67, 0x52, 0x61,
+	0x6c, 0x6c, 0x79, 0x4f, 0x70, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f,
+	0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x12, 0x1d, 0x0a, 0x0a, 0x65,
+	0x72, 0x72, 0x6f, 0x72, 0x5f, 0x63, 0x6f, 0x64, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x05, 0x52,
+	0x09, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x43, 0x6f, 0x64, 0x65, 0x12, 0x18, 0x0a, 0x07, 0x70, 0x61,
+	0x79, 0x6c, 0x6f, 0x61, 0x64, 0x18, 0x03, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x07, 0x70, 0x61, 0x79,
+	0x6c, 0x6f, 0x61, 0x64, 0x22, 0x15, 0x0a, 0x13, 0x53, 0x6c, 0x67, 0x52, 0x61, 0x6c, 0x6c, 0x79,
+	0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x73, 0x6b, 0x22, 0x28, 0x0a, 0x16, 0x53,
+	0x6c, 0x67, 0x52, 0x61, 0x6c, 0x6c, 0x79, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41,
+	0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28,
+	0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0x43, 0x0a, 0x0e, 0x53, 0x6c, 0x67, 0x42, 0x61, 0x74, 0x74,
+	0x6c, 0x65, 0x4f, 0x70, 0x41, 0x73, 0x6b, 0x12, 0x17, 0x0a, 0x07, 0x6f, 0x70, 0x5f, 0x74, 0x79,
+	0x70, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28, 0x05, 0x52, 0x06, 0x6f, 0x70, 0x54, 0x79, 0x70, 0x65,
+	0x12, 0x18, 0x0a, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28,
+	0x0c, 0x52, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x22, 0x5c, 0x0a, 0x11, 0x53, 0x6c,
+	0x67, 0x42, 0x61, 0x74, 0x74, 0x6c, 0x65, 0x4f, 0x70, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12,
+	0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x12,
+	0x1d, 0x0a, 0x0a, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x5f, 0x63, 0x6f, 0x64, 0x65, 0x18, 0x02, 0x20,
+	0x01, 0x28, 0x05, 0x52, 0x09, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x43, 0x6f, 0x64, 0x65, 0x12, 0x18,
+	0x0a, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x18, 0x03, 0x20, 0x01, 0x28, 0x0c, 0x52,
+	0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x22, 0x16, 0x0a, 0x14, 0x53, 0x6c, 0x67, 0x42,
+	0x61, 0x74, 0x74, 0x6c, 0x65, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x73, 0x6b,
+	0x22, 0x29, 0x0a, 0x17, 0x53, 0x6c, 0x67, 0x42, 0x61, 0x74, 0x74, 0x6c, 0x65, 0x53, 0x68, 0x75,
+	0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f,
+	0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0x44, 0x0a, 0x0f, 0x53,
+	0x65, 0x72, 0x76, 0x65, 0x72, 0x52, 0x61, 0x6e, 0x6b, 0x4f, 0x70, 0x41, 0x73, 0x6b, 0x12, 0x17,
+	0x0a, 0x07, 0x6f, 0x70, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28, 0x05, 0x52,
+	0x06, 0x6f, 0x70, 0x54, 0x79, 0x70, 0x65, 0x12, 0x18, 0x0a, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f,
+	0x61, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61,
+	0x64, 0x22, 0x3e, 0x0a, 0x12, 0x53, 0x65, 0x72, 0x76, 0x65, 0x72, 0x52, 0x61, 0x6e, 0x6b, 0x4f,
+	0x70, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20,
+	0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x12, 0x18, 0x0a, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f,
+	0x61, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61,
+	0x64, 0x22, 0x17, 0x0a, 0x15, 0x53, 0x65, 0x72, 0x76, 0x65, 0x72, 0x52, 0x61, 0x6e, 0x6b, 0x53,
+	0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x73, 0x6b, 0x22, 0x2a, 0x0a, 0x18, 0x53, 0x65,
+	0x72, 0x76, 0x65, 0x72, 0x52, 0x61, 0x6e, 0x6b, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e,
+	0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01,
+	0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0x44, 0x0a, 0x0f, 0x53, 0x65, 0x72, 0x76, 0x65, 0x72,
+	0x43, 0x68, 0x61, 0x74, 0x4f, 0x70, 0x41, 0x73, 0x6b, 0x12, 0x17, 0x0a, 0x07, 0x6f, 0x70, 0x5f,
+	0x74, 0x79, 0x70, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28, 0x05, 0x52, 0x06, 0x6f, 0x70, 0x54, 0x79,
+	0x70, 0x65, 0x12, 0x18, 0x0a, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x18, 0x02, 0x20,
+	0x01, 0x28, 0x0c, 0x52, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x22, 0x3e, 0x0a, 0x12,
+	0x53, 0x65, 0x72, 0x76, 0x65, 0x72, 0x43, 0x68, 0x61, 0x74, 0x4f, 0x70, 0x41, 0x6e, 0x73, 0x77,
+	0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02,
+	0x6f, 0x6b, 0x12, 0x18, 0x0a, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x18, 0x02, 0x20,
+	0x01, 0x28, 0x0c, 0x52, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x22, 0x17, 0x0a, 0x15,
+	0x53, 0x65, 0x72, 0x76, 0x65, 0x72, 0x43, 0x68, 0x61, 0x74, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f,
+	0x77, 0x6e, 0x41, 0x73, 0x6b, 0x22, 0x2a, 0x0a, 0x18, 0x53, 0x65, 0x72, 0x76, 0x65, 0x72, 0x43,
+	0x68, 0x61, 0x74, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x6e, 0x73, 0x77, 0x65,
+	0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f,
+	0x6b, 0x22, 0x45, 0x0a, 0x10, 0x41, 0x6c, 0x6c, 0x69, 0x61, 0x6e, 0x63, 0x65, 0x4d, 0x67, 0x72,
+	0x4f, 0x70, 0x41, 0x73, 0x6b, 0x12, 0x17, 0x0a, 0x07, 0x6f, 0x70, 0x5f, 0x74, 0x79, 0x70, 0x65,
+	0x18, 0x01, 0x20, 0x01, 0x28, 0x05, 0x52, 0x06, 0x6f, 0x70, 0x54, 0x79, 0x70, 0x65, 0x12, 0x18,
+	0x0a, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0c, 0x52,
+	0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x22, 0x5e, 0x0a, 0x13, 0x41, 0x6c, 0x6c, 0x69,
+	0x61, 0x6e, 0x63, 0x65, 0x4d, 0x67, 0x72, 0x4f, 0x70, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12,
+	0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x12,
+	0x1d, 0x0a, 0x0a, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x5f, 0x63, 0x6f, 0x64, 0x65, 0x18, 0x02, 0x20,
+	0x01, 0x28, 0x05, 0x52, 0x09, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x43, 0x6f, 0x64, 0x65, 0x12, 0x18,
+	0x0a, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x18, 0x03, 0x20, 0x01, 0x28, 0x0c, 0x52,
+	0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x22, 0x18, 0x0a, 0x16, 0x41, 0x6c, 0x6c, 0x69,
+	0x61, 0x6e, 0x63, 0x65, 0x4d, 0x67, 0x72, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41,
+	0x73, 0x6b, 0x22, 0x2b, 0x0a, 0x19, 0x41, 0x6c, 0x6c, 0x69, 0x61, 0x6e, 0x63, 0x65, 0x4d, 0x67,
+	0x72, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12,
+	0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22,
+	0x47, 0x0a, 0x12, 0x41, 0x6c, 0x6c, 0x69, 0x61, 0x6e, 0x63, 0x65, 0x41, 0x63, 0x74, 0x6f, 0x72,
+	0x4f, 0x70, 0x41, 0x73, 0x6b, 0x12, 0x17, 0x0a, 0x07, 0x6f, 0x70, 0x5f, 0x74, 0x79, 0x70, 0x65,
+	0x18, 0x01, 0x20, 0x01, 0x28, 0x05, 0x52, 0x06, 0x6f, 0x70, 0x54, 0x79, 0x70, 0x65, 0x12, 0x18,
+	0x0a, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0c, 0x52,
+	0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x22, 0x60, 0x0a, 0x15, 0x41, 0x6c, 0x6c, 0x69,
+	0x61, 0x6e, 0x63, 0x65, 0x41, 0x63, 0x74, 0x6f, 0x72, 0x4f, 0x70, 0x41, 0x6e, 0x73, 0x77, 0x65,
+	0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f,
+	0x6b, 0x12, 0x1d, 0x0a, 0x0a, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x5f, 0x63, 0x6f, 0x64, 0x65, 0x18,
+	0x02, 0x20, 0x01, 0x28, 0x05, 0x52, 0x09, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x43, 0x6f, 0x64, 0x65,
+	0x12, 0x18, 0x0a, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x18, 0x03, 0x20, 0x01, 0x28,
+	0x0c, 0x52, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x22, 0x1a, 0x0a, 0x18, 0x41, 0x6c,
+	0x6c, 0x69, 0x61, 0x6e, 0x63, 0x65, 0x41, 0x63, 0x74, 0x6f, 0x72, 0x53, 0x68, 0x75, 0x74, 0x64,
+	0x6f, 0x77, 0x6e, 0x41, 0x73, 0x6b, 0x22, 0x2d, 0x0a, 0x1b, 0x41, 0x6c, 0x6c, 0x69, 0x61, 0x6e,
+	0x63, 0x65, 0x41, 0x63, 0x74, 0x6f, 0x72, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41,
+	0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28,
+	0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0x43, 0x0a, 0x0e, 0x43, 0x65, 0x6e, 0x74, 0x65, 0x72, 0x4b,
+	0x76, 0x6b, 0x4f, 0x70, 0x41, 0x73, 0x6b, 0x12, 0x17, 0x0a, 0x07, 0x6f, 0x70, 0x5f, 0x74, 0x79,
+	0x70, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28, 0x05, 0x52, 0x06, 0x6f, 0x70, 0x54, 0x79, 0x70, 0x65,
+	0x12, 0x18, 0x0a, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28,
+	0x0c, 0x52, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x22, 0x3d, 0x0a, 0x11, 0x43, 0x65,
+	0x6e, 0x74, 0x65, 0x72, 0x4b, 0x76, 0x6b, 0x4f, 0x70, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12,
+	0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x12,
+	0x18, 0x0a, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0c,
+	0x52, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x22, 0x16, 0x0a, 0x14, 0x43, 0x65, 0x6e,
+	0x74, 0x65, 0x72, 0x4b, 0x76, 0x6b, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x73,
+	0x6b, 0x22, 0x29, 0x0a, 0x17, 0x43, 0x65, 0x6e, 0x74, 0x65, 0x72, 0x4b, 0x76, 0x6b, 0x53, 0x68,
+	0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02,
+	0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0x44, 0x0a, 0x0f,
+	0x43, 0x65, 0x6e, 0x74, 0x65, 0x72, 0x4d, 0x61, 0x69, 0x6c, 0x4f, 0x70, 0x41, 0x73, 0x6b, 0x12,
+	0x17, 0x0a, 0x07, 0x6f, 0x70, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28, 0x05,
+	0x52, 0x06, 0x6f, 0x70, 0x54, 0x79, 0x70, 0x65, 0x12, 0x18, 0x0a, 0x07, 0x70, 0x61, 0x79, 0x6c,
+	0x6f, 0x61, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f,
+	0x61, 0x64, 0x22, 0x5d, 0x0a, 0x12, 0x43, 0x65, 0x6e, 0x74, 0x65, 0x72, 0x4d, 0x61, 0x69, 0x6c,
+	0x4f, 0x70, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01,
+	0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x12, 0x1d, 0x0a, 0x0a, 0x65, 0x72, 0x72, 0x6f,
+	0x72, 0x5f, 0x63, 0x6f, 0x64, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x05, 0x52, 0x09, 0x65, 0x72,
+	0x72, 0x6f, 0x72, 0x43, 0x6f, 0x64, 0x65, 0x12, 0x18, 0x0a, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f,
+	0x61, 0x64, 0x18, 0x03, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61,
+	0x64, 0x22, 0x17, 0x0a, 0x15, 0x43, 0x65, 0x6e, 0x74, 0x65, 0x72, 0x4d, 0x61, 0x69, 0x6c, 0x53,
+	0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x73, 0x6b, 0x22, 0x2a, 0x0a, 0x18, 0x43, 0x65,
+	0x6e, 0x74, 0x65, 0x72, 0x4d, 0x61, 0x69, 0x6c, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e,
+	0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01,
+	0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0x49, 0x0a, 0x14, 0x43, 0x65, 0x6e, 0x74, 0x65, 0x72,
+	0x43, 0x72, 0x6f, 0x73, 0x73, 0x43, 0x68, 0x61, 0x74, 0x4f, 0x70, 0x41, 0x73, 0x6b, 0x12, 0x17,
+	0x0a, 0x07, 0x6f, 0x70, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28, 0x05, 0x52,
+	0x06, 0x6f, 0x70, 0x54, 0x79, 0x70, 0x65, 0x12, 0x18, 0x0a, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f,
+	0x61, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61,
+	0x64, 0x22, 0x62, 0x0a, 0x17, 0x43, 0x65, 0x6e, 0x74, 0x65, 0x72, 0x43, 0x72, 0x6f, 0x73, 0x73,
+	0x43, 0x68, 0x61, 0x74, 0x4f, 0x70, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02,
+	0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x12, 0x1d, 0x0a, 0x0a,
+	0x65, 0x72, 0x72, 0x6f, 0x72, 0x5f, 0x63, 0x6f, 0x64, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x05,
+	0x52, 0x09, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x43, 0x6f, 0x64, 0x65, 0x12, 0x18, 0x0a, 0x07, 0x70,
+	0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x18, 0x03, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x07, 0x70, 0x61,
+	0x79, 0x6c, 0x6f, 0x61, 0x64, 0x22, 0x1c, 0x0a, 0x1a, 0x43, 0x65, 0x6e, 0x74, 0x65, 0x72, 0x43,
+	0x72, 0x6f, 0x73, 0x73, 0x43, 0x68, 0x61, 0x74, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e,
+	0x41, 0x73, 0x6b, 0x22, 0x2f, 0x0a, 0x1d, 0x43, 0x65, 0x6e, 0x74, 0x65, 0x72, 0x43, 0x72, 0x6f,
+	0x73, 0x73, 0x43, 0x68, 0x61, 0x74, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x6e,
+	0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08,
+	0x52, 0x02, 0x6f, 0x6b, 0x22, 0x49, 0x0a, 0x14, 0x43, 0x65, 0x6e, 0x74, 0x65, 0x72, 0x43, 0x72,
+	0x6f, 0x73, 0x73, 0x52, 0x61, 0x6e, 0x6b, 0x4f, 0x70, 0x41, 0x73, 0x6b, 0x12, 0x17, 0x0a, 0x07,
+	0x6f, 0x70, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28, 0x05, 0x52, 0x06, 0x6f,
+	0x70, 0x54, 0x79, 0x70, 0x65, 0x12, 0x18, 0x0a, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64,
+	0x18, 0x02, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x07, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64, 0x22,
+	0x43, 0x0a, 0x17, 0x43, 0x65, 0x6e, 0x74, 0x65, 0x72, 0x43, 0x72, 0x6f, 0x73, 0x73, 0x52, 0x61,
+	0x6e, 0x6b, 0x4f, 0x70, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b,
+	0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x12, 0x18, 0x0a, 0x07, 0x70, 0x61,
+	0x79, 0x6c, 0x6f, 0x61, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x07, 0x70, 0x61, 0x79,
+	0x6c, 0x6f, 0x61, 0x64, 0x22, 0x1c, 0x0a, 0x1a, 0x43, 0x65, 0x6e, 0x74, 0x65, 0x72, 0x43, 0x72,
+	0x6f, 0x73, 0x73, 0x52, 0x61, 0x6e, 0x6b, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41,
+	0x73, 0x6b, 0x22, 0x2f, 0x0a, 0x1d, 0x43, 0x65, 0x6e, 0x74, 0x65, 0x72, 0x43, 0x72, 0x6f, 0x73,
+	0x73, 0x52, 0x61, 0x6e, 0x6b, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x6e, 0x73,
+	0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52,
+	0x02, 0x6f, 0x6b, 0x42, 0x2f, 0x5a, 0x2d, 0x73, 0x69, 0x6d, 0x70, 0x6c, 0x65, 0x67, 0x6f, 0x61,
+	0x63, 0x74, 0x6f, 0x72, 0x2f, 0x73, 0x65, 0x72, 0x76, 0x65, 0x72, 0x2f, 0x63, 0x6f, 0x6d, 0x6d,
+	0x6f, 0x6e, 0x2f, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x2f, 0x72, 0x70, 0x63, 0x70, 0x62, 0x3b, 0x72,
+	0x70, 0x63, 0x70, 0x62, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
 })
 
 var (
@@ -2382,74 +6210,141 @@ func file_rpc_actor_internal_proto_rawDescGZIP() []byte {
 	return file_rpc_actor_internal_proto_rawDescData
 }
 
-var file_rpc_actor_internal_proto_msgTypes = make([]protoimpl.MessageInfo, 46)
+var file_rpc_actor_internal_proto_msgTypes = make([]protoimpl.MessageInfo, 118)
 var file_rpc_actor_internal_proto_goTypes = []any{
-	(*SessionConnectedAsk)(nil),            // 0: simplegoactor.rpc.SessionConnectedAsk
-	(*SessionConnectedAnswer)(nil),         // 1: simplegoactor.rpc.SessionConnectedAnswer
-	(*SessionClientMsgAsk)(nil),            // 2: simplegoactor.rpc.SessionClientMsgAsk
-	(*SessionClientMsgAnswer)(nil),         // 3: simplegoactor.rpc.SessionClientMsgAnswer
-	(*SessionSendMsgAsk)(nil),              // 4: simplegoactor.rpc.SessionSendMsgAsk
-	(*SessionSendMsgAnswer)(nil),           // 5: simplegoactor.rpc.SessionSendMsgAnswer
-	(*SessionBindAccountAsk)(nil),          // 6: simplegoactor.rpc.SessionBindAccountAsk
-	(*SessionBindAccountAnswer)(nil),       // 7: simplegoactor.rpc.SessionBindAccountAnswer
-	(*SessionKickCloseAsk)(nil),            // 8: simplegoactor.rpc.SessionKickCloseAsk
-	(*SessionKickCloseAnswer)(nil),         // 9: simplegoactor.rpc.SessionKickCloseAnswer
-	(*SessionDisconnectedAsk)(nil),         // 10: simplegoactor.rpc.SessionDisconnectedAsk
-	(*SessionDisconnectedAnswer)(nil),      // 11: simplegoactor.rpc.SessionDisconnectedAnswer
-	(*SessionShutdownAsk)(nil),             // 12: simplegoactor.rpc.SessionShutdownAsk
-	(*SessionShutdownAnswer)(nil),          // 13: simplegoactor.rpc.SessionShutdownAnswer
-	(*AccountLoginAsk)(nil),                // 14: simplegoactor.rpc.AccountLoginAsk
-	(*AccountLoginAnswer)(nil),             // 15: simplegoactor.rpc.AccountLoginAnswer
-	(*AccountClientMsgAsk)(nil),            // 16: simplegoactor.rpc.AccountClientMsgAsk
-	(*AccountClientMsgAnswer)(nil),         // 17: simplegoactor.rpc.AccountClientMsgAnswer
-	(*AccountKickAsk)(nil),                 // 18: simplegoactor.rpc.AccountKickAsk
-	(*AccountKickAnswer)(nil),              // 19: simplegoactor.rpc.AccountKickAnswer
-	(*AccountSessionClosedAsk)(nil),        // 20: simplegoactor.rpc.AccountSessionClosedAsk
-	(*AccountSessionClosedAnswer)(nil),     // 21: simplegoactor.rpc.AccountSessionClosedAnswer
-	(*AccountShutdownAsk)(nil),             // 22: simplegoactor.rpc.AccountShutdownAsk
-	(*AccountShutdownAnswer)(nil),          // 23: simplegoactor.rpc.AccountShutdownAnswer
-	(*PlayerLoginAsk)(nil),                 // 24: simplegoactor.rpc.PlayerLoginAsk
-	(*PlayerLoginAnswer)(nil),              // 25: simplegoactor.rpc.PlayerLoginAnswer
-	(*PlayerClientMsgAsk)(nil),             // 26: simplegoactor.rpc.PlayerClientMsgAsk
-	(*PlayerClientMsgAnswer)(nil),          // 27: simplegoactor.rpc.PlayerClientMsgAnswer
-	(*PlayerPushClientMsgAsk)(nil),         // 28: simplegoactor.rpc.PlayerPushClientMsgAsk
-	(*PlayerPushClientMsgAnswer)(nil),      // 29: simplegoactor.rpc.PlayerPushClientMsgAnswer
-	(*PlayerGomokuMatchSuccessAsk)(nil),    // 30: simplegoactor.rpc.PlayerGomokuMatchSuccessAsk
-	(*PlayerGomokuMatchSuccessAnswer)(nil), // 31: simplegoactor.rpc.PlayerGomokuMatchSuccessAnswer
-	(*PlayerGomokuSettleAsk)(nil),          // 32: simplegoactor.rpc.PlayerGomokuSettleAsk
-	(*PlayerGomokuSettleAnswer)(nil),       // 33: simplegoactor.rpc.PlayerGomokuSettleAnswer
-	(*PlayerSaveTickAsk)(nil),              // 34: simplegoactor.rpc.PlayerSaveTickAsk
-	(*PlayerSaveTickAnswer)(nil),           // 35: simplegoactor.rpc.PlayerSaveTickAnswer
-	(*PlayerLogoutAsk)(nil),                // 36: simplegoactor.rpc.PlayerLogoutAsk
-	(*PlayerLogoutAnswer)(nil),             // 37: simplegoactor.rpc.PlayerLogoutAnswer
-	(*PlayerShutdownAsk)(nil),              // 38: simplegoactor.rpc.PlayerShutdownAsk
-	(*PlayerShutdownAnswer)(nil),           // 39: simplegoactor.rpc.PlayerShutdownAnswer
-	(*RoomMgrRegisterRouteAsk)(nil),        // 40: simplegoactor.rpc.RoomMgrRegisterRouteAsk
-	(*RoomMgrRegisterRouteAnswer)(nil),     // 41: simplegoactor.rpc.RoomMgrRegisterRouteAnswer
-	(*CenterActorShutdownAsk)(nil),         // 42: simplegoactor.rpc.CenterActorShutdownAsk
-	(*CenterActorShutdownAnswer)(nil),      // 43: simplegoactor.rpc.CenterActorShutdownAnswer
-	(*RoomShutdownAsk)(nil),                // 44: simplegoactor.rpc.RoomShutdownAsk
-	(*RoomShutdownAnswer)(nil),             // 45: simplegoactor.rpc.RoomShutdownAnswer
-	(clientpb.LogoutReason)(0),             // 46: simplegoactor.client.LogoutReason
-	(clientpb.ErrorCode)(0),                // 47: simplegoactor.client.ErrorCode
-	(clientpb.GomokuColor)(0),              // 48: simplegoactor.client.GomokuColor
-	(clientpb.GomokuEndReason)(0),          // 49: simplegoactor.client.GomokuEndReason
-	(*clientpb.GomokuMovePoint)(nil),       // 50: simplegoactor.client.GomokuMovePoint
+	(*SessionConnectedAsk)(nil),                // 0: simplegoactor.rpc.SessionConnectedAsk
+	(*SessionConnectedAnswer)(nil),             // 1: simplegoactor.rpc.SessionConnectedAnswer
+	(*SessionRecvClientMsgAsk)(nil),            // 2: simplegoactor.rpc.SessionRecvClientMsgAsk
+	(*SessionRecvClientMsgAnswer)(nil),         // 3: simplegoactor.rpc.SessionRecvClientMsgAnswer
+	(*SessionSendMsgAsk)(nil),                  // 4: simplegoactor.rpc.SessionSendMsgAsk
+	(*SessionSendMsgAnswer)(nil),               // 5: simplegoactor.rpc.SessionSendMsgAnswer
+	(*SessionBindAuthAsk)(nil),                 // 6: simplegoactor.rpc.SessionBindAuthAsk
+	(*SessionBindAuthAnswer)(nil),              // 7: simplegoactor.rpc.SessionBindAuthAnswer
+	(*SessionDisconnectedAsk)(nil),             // 8: simplegoactor.rpc.SessionDisconnectedAsk
+	(*SessionDisconnectedAnswer)(nil),          // 9: simplegoactor.rpc.SessionDisconnectedAnswer
+	(*SessionForceCloseAsk)(nil),               // 10: simplegoactor.rpc.SessionForceCloseAsk
+	(*SessionForceCloseAnswer)(nil),            // 11: simplegoactor.rpc.SessionForceCloseAnswer
+	(*SessionShutdownAsk)(nil),                 // 12: simplegoactor.rpc.SessionShutdownAsk
+	(*SessionShutdownAnswer)(nil),              // 13: simplegoactor.rpc.SessionShutdownAnswer
+	(*AccountLoginInternalAsk)(nil),            // 14: simplegoactor.rpc.AccountLoginInternalAsk
+	(*AccountLoginInternalAnswer)(nil),         // 15: simplegoactor.rpc.AccountLoginInternalAnswer
+	(*AccountKickInternalAsk)(nil),             // 16: simplegoactor.rpc.AccountKickInternalAsk
+	(*AccountKickInternalAnswer)(nil),          // 17: simplegoactor.rpc.AccountKickInternalAnswer
+	(*AccountSessionClosedAsk)(nil),            // 18: simplegoactor.rpc.AccountSessionClosedAsk
+	(*AccountSessionClosedAnswer)(nil),         // 19: simplegoactor.rpc.AccountSessionClosedAnswer
+	(*AccountShutdownAsk)(nil),                 // 20: simplegoactor.rpc.AccountShutdownAsk
+	(*AccountShutdownAnswer)(nil),              // 21: simplegoactor.rpc.AccountShutdownAnswer
+	(*PlayerOnlineAsk)(nil),                    // 22: simplegoactor.rpc.PlayerOnlineAsk
+	(*PlayerOnlineAnswer)(nil),                 // 23: simplegoactor.rpc.PlayerOnlineAnswer
+	(*PlayerClientMsgAsk)(nil),                 // 24: simplegoactor.rpc.PlayerClientMsgAsk
+	(*PlayerClientMsgAnswer)(nil),              // 25: simplegoactor.rpc.PlayerClientMsgAnswer
+	(*PlayerOfflineAsk)(nil),                   // 26: simplegoactor.rpc.PlayerOfflineAsk
+	(*PlayerOfflineAnswer)(nil),                // 27: simplegoactor.rpc.PlayerOfflineAnswer
+	(*PlayerSaveTickAsk)(nil),                  // 28: simplegoactor.rpc.PlayerSaveTickAsk
+	(*PlayerSaveTickAnswer)(nil),               // 29: simplegoactor.rpc.PlayerSaveTickAnswer
+	(*PlayerQueueTickAsk)(nil),                 // 30: simplegoactor.rpc.PlayerQueueTickAsk
+	(*PlayerQueueTickAnswer)(nil),              // 31: simplegoactor.rpc.PlayerQueueTickAnswer
+	(*PlayerPushRawAsk)(nil),                   // 32: simplegoactor.rpc.PlayerPushRawAsk
+	(*PlayerPushRawAnswer)(nil),                // 33: simplegoactor.rpc.PlayerPushRawAnswer
+	(*PlayerAllianceNotifyInternalAsk)(nil),    // 34: simplegoactor.rpc.PlayerAllianceNotifyInternalAsk
+	(*PlayerAllianceNotifyInternalAnswer)(nil), // 35: simplegoactor.rpc.PlayerAllianceNotifyInternalAnswer
+	(*PlayerMarchReturnAsk)(nil),               // 36: simplegoactor.rpc.PlayerMarchReturnAsk
+	(*PlayerMarchReturnAnswer)(nil),            // 37: simplegoactor.rpc.PlayerMarchReturnAnswer
+	(*PlayerCityAttackedAsk)(nil),              // 38: simplegoactor.rpc.PlayerCityAttackedAsk
+	(*PlayerCityAttackedAnswer)(nil),           // 39: simplegoactor.rpc.PlayerCityAttackedAnswer
+	(*PlayerForceReturnKvkAsk)(nil),            // 40: simplegoactor.rpc.PlayerForceReturnKvkAsk
+	(*PlayerForceReturnKvkAnswer)(nil),         // 41: simplegoactor.rpc.PlayerForceReturnKvkAnswer
+	(*PlayerGmGrantInternalAsk)(nil),           // 42: simplegoactor.rpc.PlayerGmGrantInternalAsk
+	(*PlayerGmGrantInternalAnswer)(nil),        // 43: simplegoactor.rpc.PlayerGmGrantInternalAnswer
+	(*PlayerShutdownAsk)(nil),                  // 44: simplegoactor.rpc.PlayerShutdownAsk
+	(*PlayerShutdownAnswer)(nil),               // 45: simplegoactor.rpc.PlayerShutdownAnswer
+	(*SlgWorldEnsureCityAsk)(nil),              // 46: simplegoactor.rpc.SlgWorldEnsureCityAsk
+	(*SlgWorldEnsureCityAnswer)(nil),           // 47: simplegoactor.rpc.SlgWorldEnsureCityAnswer
+	(*SlgWorldRemoveCityAsk)(nil),              // 48: simplegoactor.rpc.SlgWorldRemoveCityAsk
+	(*SlgWorldRemoveCityAnswer)(nil),           // 49: simplegoactor.rpc.SlgWorldRemoveCityAnswer
+	(*SlgWorldSetShadowAsk)(nil),               // 50: simplegoactor.rpc.SlgWorldSetShadowAsk
+	(*SlgWorldSetShadowAnswer)(nil),            // 51: simplegoactor.rpc.SlgWorldSetShadowAnswer
+	(*SlgWorldRelocateCityAsk)(nil),            // 52: simplegoactor.rpc.SlgWorldRelocateCityAsk
+	(*SlgWorldRelocateCityAnswer)(nil),         // 53: simplegoactor.rpc.SlgWorldRelocateCityAnswer
+	(*SlgWorldSyncCityMetaAsk)(nil),            // 54: simplegoactor.rpc.SlgWorldSyncCityMetaAsk
+	(*SlgWorldSyncCityMetaAnswer)(nil),         // 55: simplegoactor.rpc.SlgWorldSyncCityMetaAnswer
+	(*SlgWorldDispatchCmdAsk)(nil),             // 56: simplegoactor.rpc.SlgWorldDispatchCmdAsk
+	(*SlgWorldDispatchCmdAnswer)(nil),          // 57: simplegoactor.rpc.SlgWorldDispatchCmdAnswer
+	(*SlgWorldMacroTickAsk)(nil),               // 58: simplegoactor.rpc.SlgWorldMacroTickAsk
+	(*SlgWorldMacroTickAnswer)(nil),            // 59: simplegoactor.rpc.SlgWorldMacroTickAnswer
+	(*SlgWorldShutdownAsk)(nil),                // 60: simplegoactor.rpc.SlgWorldShutdownAsk
+	(*SlgWorldShutdownAnswer)(nil),             // 61: simplegoactor.rpc.SlgWorldShutdownAnswer
+	(*SlgRegionInitAsk)(nil),                   // 62: simplegoactor.rpc.SlgRegionInitAsk
+	(*SlgRegionInitAnswer)(nil),                // 63: simplegoactor.rpc.SlgRegionInitAnswer
+	(*SlgRegionOpAsk)(nil),                     // 64: simplegoactor.rpc.SlgRegionOpAsk
+	(*SlgRegionOpAnswer)(nil),                  // 65: simplegoactor.rpc.SlgRegionOpAnswer
+	(*SlgRegionTickAsk)(nil),                   // 66: simplegoactor.rpc.SlgRegionTickAsk
+	(*SlgRegionTickAnswer)(nil),                // 67: simplegoactor.rpc.SlgRegionTickAnswer
+	(*SlgRegionShutdownAsk)(nil),               // 68: simplegoactor.rpc.SlgRegionShutdownAsk
+	(*SlgRegionShutdownAnswer)(nil),            // 69: simplegoactor.rpc.SlgRegionShutdownAnswer
+	(*SlgRallyOpAsk)(nil),                      // 70: simplegoactor.rpc.SlgRallyOpAsk
+	(*SlgRallyOpAnswer)(nil),                   // 71: simplegoactor.rpc.SlgRallyOpAnswer
+	(*SlgRallyShutdownAsk)(nil),                // 72: simplegoactor.rpc.SlgRallyShutdownAsk
+	(*SlgRallyShutdownAnswer)(nil),             // 73: simplegoactor.rpc.SlgRallyShutdownAnswer
+	(*SlgBattleOpAsk)(nil),                     // 74: simplegoactor.rpc.SlgBattleOpAsk
+	(*SlgBattleOpAnswer)(nil),                  // 75: simplegoactor.rpc.SlgBattleOpAnswer
+	(*SlgBattleShutdownAsk)(nil),               // 76: simplegoactor.rpc.SlgBattleShutdownAsk
+	(*SlgBattleShutdownAnswer)(nil),            // 77: simplegoactor.rpc.SlgBattleShutdownAnswer
+	(*ServerRankOpAsk)(nil),                    // 78: simplegoactor.rpc.ServerRankOpAsk
+	(*ServerRankOpAnswer)(nil),                 // 79: simplegoactor.rpc.ServerRankOpAnswer
+	(*ServerRankShutdownAsk)(nil),              // 80: simplegoactor.rpc.ServerRankShutdownAsk
+	(*ServerRankShutdownAnswer)(nil),           // 81: simplegoactor.rpc.ServerRankShutdownAnswer
+	(*ServerChatOpAsk)(nil),                    // 82: simplegoactor.rpc.ServerChatOpAsk
+	(*ServerChatOpAnswer)(nil),                 // 83: simplegoactor.rpc.ServerChatOpAnswer
+	(*ServerChatShutdownAsk)(nil),              // 84: simplegoactor.rpc.ServerChatShutdownAsk
+	(*ServerChatShutdownAnswer)(nil),           // 85: simplegoactor.rpc.ServerChatShutdownAnswer
+	(*AllianceMgrOpAsk)(nil),                   // 86: simplegoactor.rpc.AllianceMgrOpAsk
+	(*AllianceMgrOpAnswer)(nil),                // 87: simplegoactor.rpc.AllianceMgrOpAnswer
+	(*AllianceMgrShutdownAsk)(nil),             // 88: simplegoactor.rpc.AllianceMgrShutdownAsk
+	(*AllianceMgrShutdownAnswer)(nil),          // 89: simplegoactor.rpc.AllianceMgrShutdownAnswer
+	(*AllianceActorOpAsk)(nil),                 // 90: simplegoactor.rpc.AllianceActorOpAsk
+	(*AllianceActorOpAnswer)(nil),              // 91: simplegoactor.rpc.AllianceActorOpAnswer
+	(*AllianceActorShutdownAsk)(nil),           // 92: simplegoactor.rpc.AllianceActorShutdownAsk
+	(*AllianceActorShutdownAnswer)(nil),        // 93: simplegoactor.rpc.AllianceActorShutdownAnswer
+	(*CenterKvkOpAsk)(nil),                     // 94: simplegoactor.rpc.CenterKvkOpAsk
+	(*CenterKvkOpAnswer)(nil),                  // 95: simplegoactor.rpc.CenterKvkOpAnswer
+	(*CenterKvkShutdownAsk)(nil),               // 96: simplegoactor.rpc.CenterKvkShutdownAsk
+	(*CenterKvkShutdownAnswer)(nil),            // 97: simplegoactor.rpc.CenterKvkShutdownAnswer
+	(*CenterMailOpAsk)(nil),                    // 98: simplegoactor.rpc.CenterMailOpAsk
+	(*CenterMailOpAnswer)(nil),                 // 99: simplegoactor.rpc.CenterMailOpAnswer
+	(*CenterMailShutdownAsk)(nil),              // 100: simplegoactor.rpc.CenterMailShutdownAsk
+	(*CenterMailShutdownAnswer)(nil),           // 101: simplegoactor.rpc.CenterMailShutdownAnswer
+	(*CenterCrossChatOpAsk)(nil),               // 102: simplegoactor.rpc.CenterCrossChatOpAsk
+	(*CenterCrossChatOpAnswer)(nil),            // 103: simplegoactor.rpc.CenterCrossChatOpAnswer
+	(*CenterCrossChatShutdownAsk)(nil),         // 104: simplegoactor.rpc.CenterCrossChatShutdownAsk
+	(*CenterCrossChatShutdownAnswer)(nil),      // 105: simplegoactor.rpc.CenterCrossChatShutdownAnswer
+	(*CenterCrossRankOpAsk)(nil),               // 106: simplegoactor.rpc.CenterCrossRankOpAsk
+	(*CenterCrossRankOpAnswer)(nil),            // 107: simplegoactor.rpc.CenterCrossRankOpAnswer
+	(*CenterCrossRankShutdownAsk)(nil),         // 108: simplegoactor.rpc.CenterCrossRankShutdownAsk
+	(*CenterCrossRankShutdownAnswer)(nil),      // 109: simplegoactor.rpc.CenterCrossRankShutdownAnswer
+	nil,                                        // 110: simplegoactor.rpc.PlayerAllianceNotifyInternalAsk.TechLevelsEntry
+	nil,                                        // 111: simplegoactor.rpc.PlayerMarchReturnAsk.SurvivedTroopsEntry
+	nil,                                        // 112: simplegoactor.rpc.PlayerMarchReturnAsk.WoundedTroopsEntry
+	nil,                                        // 113: simplegoactor.rpc.PlayerMarchReturnAsk.RewardItemsEntry
+	nil,                                        // 114: simplegoactor.rpc.PlayerCityAttackedAsk.LootRequestEntry
+	nil,                                        // 115: simplegoactor.rpc.PlayerCityAttackedAnswer.ActualLootEntry
+	nil,                                        // 116: simplegoactor.rpc.PlayerGmGrantInternalAsk.ItemsEntry
+	nil,                                        // 117: simplegoactor.rpc.PlayerGmGrantInternalAsk.TroopsEntry
 }
 var file_rpc_actor_internal_proto_depIdxs = []int32{
-	46, // 0: simplegoactor.rpc.SessionKickCloseAsk.reason:type_name -> simplegoactor.client.LogoutReason
-	47, // 1: simplegoactor.rpc.AccountLoginAnswer.code:type_name -> simplegoactor.client.ErrorCode
-	46, // 2: simplegoactor.rpc.AccountKickAsk.reason:type_name -> simplegoactor.client.LogoutReason
-	47, // 3: simplegoactor.rpc.PlayerLoginAnswer.code:type_name -> simplegoactor.client.ErrorCode
-	48, // 4: simplegoactor.rpc.PlayerGomokuMatchSuccessAsk.my_color:type_name -> simplegoactor.client.GomokuColor
-	49, // 5: simplegoactor.rpc.PlayerGomokuSettleAsk.reason:type_name -> simplegoactor.client.GomokuEndReason
-	48, // 6: simplegoactor.rpc.PlayerGomokuSettleAsk.winner_color:type_name -> simplegoactor.client.GomokuColor
-	50, // 7: simplegoactor.rpc.PlayerGomokuSettleAsk.winning_line:type_name -> simplegoactor.client.GomokuMovePoint
-	8,  // [8:8] is the sub-list for method output_type
-	8,  // [8:8] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	110, // 0: simplegoactor.rpc.PlayerAllianceNotifyInternalAsk.tech_levels:type_name -> simplegoactor.rpc.PlayerAllianceNotifyInternalAsk.TechLevelsEntry
+	111, // 1: simplegoactor.rpc.PlayerMarchReturnAsk.survived_troops:type_name -> simplegoactor.rpc.PlayerMarchReturnAsk.SurvivedTroopsEntry
+	112, // 2: simplegoactor.rpc.PlayerMarchReturnAsk.wounded_troops:type_name -> simplegoactor.rpc.PlayerMarchReturnAsk.WoundedTroopsEntry
+	113, // 3: simplegoactor.rpc.PlayerMarchReturnAsk.reward_items:type_name -> simplegoactor.rpc.PlayerMarchReturnAsk.RewardItemsEntry
+	114, // 4: simplegoactor.rpc.PlayerCityAttackedAsk.loot_request:type_name -> simplegoactor.rpc.PlayerCityAttackedAsk.LootRequestEntry
+	115, // 5: simplegoactor.rpc.PlayerCityAttackedAnswer.actual_loot:type_name -> simplegoactor.rpc.PlayerCityAttackedAnswer.ActualLootEntry
+	116, // 6: simplegoactor.rpc.PlayerGmGrantInternalAsk.items:type_name -> simplegoactor.rpc.PlayerGmGrantInternalAsk.ItemsEntry
+	117, // 7: simplegoactor.rpc.PlayerGmGrantInternalAsk.troops:type_name -> simplegoactor.rpc.PlayerGmGrantInternalAsk.TroopsEntry
+	8,   // [8:8] is the sub-list for method output_type
+	8,   // [8:8] is the sub-list for method input_type
+	8,   // [8:8] is the sub-list for extension type_name
+	8,   // [8:8] is the sub-list for extension extendee
+	0,   // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_rpc_actor_internal_proto_init() }
@@ -2463,7 +6358,7 @@ func file_rpc_actor_internal_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_rpc_actor_internal_proto_rawDesc), len(file_rpc_actor_internal_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   46,
+			NumMessages:   118,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -1,72 +1,108 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { onMounted } from 'vue';
 import { useGameStore } from '../stores/gameStore';
 
 const store = useGameStore();
-const accountInput = ref('player_a');
+const quickAccounts = ['alice', 'bob', 'charlie', 'david'];
 
-function handleSubmit() {
-  store.loginWithAccount(accountInput.value);
-}
+onMounted(() => {
+  void store.loadSectors();
+});
 
-function quickFill(name: string) {
-  accountInput.value = name;
-}
-
-function randomAccount() {
-  const suffix = Math.floor(1000 + Math.random() * 9000);
-  accountInput.value = `go_player_${suffix}`;
+function selectQuick(acc: string) {
+  store.account = acc;
+  void store.loadSectors(acc);
 }
 </script>
 
 <template>
   <div class="login-page">
     <div class="login-card">
-      <div class="brand-badge">Go Actor 分布式架构 · 经典五子棋</div>
-      <h1 class="brand-title">SimpleGoActor</h1>
-      <p class="brand-subtitle">
-        Portal 网关轮询 · RSA/AES 全帧加密 · etcd 服务发现 · 纯内存断线重连
-      </p>
+      <div class="brand-header">
+        <div class="brand-badge">SimpleGoActor · 一服一进程 SLG</div>
+        <h1>帝国苍穹 · 分布式 SLG 战区</h1>
+        <p class="subtitle">
+          600×600 大地图 · 36 Region 并行空间分块 · 1Hz 实时团战 · 独立联盟服 · 1服/2服迁服与 S1001 KvK 同构切换
+        </p>
+      </div>
 
-      <form class="login-form" @submit.prevent="handleSubmit">
-        <label class="field-label" for="account-input">调试账号</label>
-        <input
-          id="account-input"
-          v-model="accountInput"
-          type="text"
-          maxlength="64"
-          autocomplete="off"
-          placeholder="请输入任意调试账号名，如 player_a"
-          :disabled="store.connecting"
-          class="text-input"
-        />
+      <div class="account-row">
+        <div class="field">
+          <label>调试账号</label>
+          <input
+            v-model="store.account"
+            placeholder="输入账号（如 alice / bob）"
+            @keyup.enter="store.loadSectors()"
+          />
+        </div>
+        <div class="field">
+          <label>首次创角昵称（可选）</label>
+          <input v-model="store.nickname" placeholder="留空自动生成领主名" />
+        </div>
+        <button class="slg-btn query-btn" :disabled="store.loading" @click="store.loadSectors()">
+          {{ store.loading ? '查询中...' : '刷新区服' }}
+        </button>
+      </div>
 
-        <div class="quick-accounts">
-          <button type="button" class="chip-btn" :disabled="store.connecting" @click="quickFill('player_a')">
-            账号 player_a
-          </button>
-          <button type="button" class="chip-btn" :disabled="store.connecting" @click="quickFill('player_b')">
-            账号 player_b
-          </button>
-          <button type="button" class="chip-btn" :disabled="store.connecting" @click="randomAccount">
-            随机账号
+      <div class="quick-bar">
+        <span>快捷测试账号：</span>
+        <button
+          v-for="acc in quickAccounts"
+          :key="acc"
+          class="chip-btn"
+          :class="{ active: store.account === acc }"
+          @click="selectQuick(acc)"
+        >
+          {{ acc }}
+        </button>
+        <span class="cluster-pill" :class="store.clusterReady ? 'ok' : 'warn'">
+          {{ store.clusterReady ? '● 8容器集群在线' : '○ 集群检测中' }}
+        </span>
+      </div>
+
+      <div class="sector-grid">
+        <div
+          v-for="s in store.sectors"
+          :key="s.sectorId"
+          class="sector-card"
+          :class="{ offline: !s.healthy, kvk: s.inKvk }"
+        >
+          <div class="sector-top">
+            <div>
+              <div class="sector-name">{{ s.name }}</div>
+              <div class="sector-url">{{ s.connectWsUrl || '节点离线' }}</div>
+            </div>
+            <span class="status-tag" :class="s.healthy ? (s.inKvk ? 'tag-kvk' : 'tag-ok') : 'tag-off'">
+              {{ !s.healthy ? '维护中' : s.inKvk ? '⚔️ KvK战场中' : '畅通' }}
+            </span>
+          </div>
+
+          <div class="role-box" v-if="s.hasRole">
+            <div class="role-line">
+              <strong>{{ s.nickname || '领主' }}</strong>
+              <span>主城 Lv.{{ s.castleLevel || 1 }}</span>
+            </div>
+            <div class="role-line dim">
+              <span>战力 {{ (s.power || 0).toLocaleString() }}</span>
+              <span>当前所在：S{{ s.currentServerId }}</span>
+            </div>
+          </div>
+          <div class="role-box empty" v-else>
+            尚未在此服建角，点击直接落地新主城
+          </div>
+
+          <button
+            class="slg-btn enter-btn"
+            :disabled="!s.healthy || store.loading"
+            @click="store.enterSector(s)"
+          >
+            {{ s.inKvk ? `直连 KvK 战场 (S${s.currentServerId})` : s.hasRole ? `进入 ${s.name}` : `创角并进入 ${s.name}` }}
           </button>
         </div>
-
-        <button type="submit" class="primary-btn" :disabled="store.connecting">
-          {{ store.connecting ? '连接登录中...' : '进入经典五子棋 1 服' }}
-        </button>
-      </form>
-
-      <div v-if="store.statusBanner" class="status-box info">
-        {{ store.statusBanner }}
-      </div>
-      <div v-if="store.errorMessage" class="status-box error">
-        {{ store.errorMessage }}
       </div>
 
-      <div class="tips-block">
-        <div>联机提示：可打开两个浏览器标签页（分别用 <code>player_a</code> 和 <code>player_b</code>）体验跨节点匹配对战、断线重连与同账号互踢。</div>
+      <div class="footer-tip">
+        提示：打开两个浏览器标签页分别登录 <code>alice</code>（1服）与 <code>bob</code>（2服），即可完整体验联盟互助、大地图 1Hz 实操交战、永久迁服与 KvK 跨服王座战。
       </div>
     </div>
   </div>
@@ -74,153 +110,232 @@ function randomAccount() {
 
 <style scoped>
 .login-page {
-  min-height: 100vh;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle at 20% 20%, rgba(229, 185, 99, 0.16), transparent 55%),
+    radial-gradient(circle at 80% 80%, rgba(56, 189, 248, 0.14), transparent 55%),
+    #0b0f17;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px;
+  overflow-y: auto;
 }
 
 .login-card {
-  width: 100%;
-  max-width: 460px;
-  background: rgba(255, 253, 248, 0.96);
-  border: 1px solid #e5d8c0;
-  border-radius: 20px;
-  padding: 36px 32px;
-  box-shadow: 0 20px 50px rgba(74, 52, 24, 0.14);
+  width: min(860px, 96vw);
+  background: rgba(18, 24, 36, 0.94);
+  border: 1px solid var(--border-gold);
+  border-radius: 18px;
+  padding: 28px 32px;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
+}
+
+.brand-header {
+  text-align: center;
+  margin-bottom: 24px;
 }
 
 .brand-badge {
   display: inline-block;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: rgba(229, 185, 99, 0.16);
+  border: 1px solid var(--border-gold);
+  color: var(--gold-bright);
   font-size: 12px;
   font-weight: 600;
-  color: #8b5a2b;
-  background: #f5ead6;
-  padding: 4px 12px;
-  border-radius: 999px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
-.brand-title {
-  margin: 0;
-  font-size: 32px;
-  color: #2b2118;
-  letter-spacing: -0.5px;
+.brand-header h1 {
+  font-size: 28px;
+  color: var(--gold-bright);
+  margin-bottom: 8px;
 }
 
-.brand-subtitle {
-  margin: 8px 0 24px;
+.subtitle {
   font-size: 13px;
-  color: #6e5c49;
-  line-height: 1.5;
+  color: var(--text-dim);
 }
 
-.login-form {
+.account-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field label {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.query-btn {
+  height: 36px;
+}
+
+.quick-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.chip-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: rgba(30, 41, 59, 0.9);
+  color: var(--text-main);
+  border: 1px solid var(--border-subtle);
+}
+
+.chip-btn.active {
+  border-color: var(--gold);
+  color: var(--gold-bright);
+  background: rgba(229, 185, 99, 0.18);
+}
+
+.cluster-pill {
+  margin-left: auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.cluster-pill.ok {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+}
+
+.cluster-pill.warn {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+}
+
+.sector-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.sector-card {
+  background: rgba(26, 34, 49, 0.9);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.field-label {
-  font-size: 13px;
-  font-weight: 600;
-  color: #4a3a2a;
+.sector-card.kvk {
+  border-color: rgba(249, 115, 22, 0.65);
+  box-shadow: 0 0 24px rgba(249, 115, 22, 0.14);
 }
 
-.text-input {
-  width: 100%;
-  padding: 12px 14px;
-  border: 1.5px solid #d9c7aa;
-  border-radius: 10px;
-  font-size: 15px;
-  background: #fff;
-  color: #2b2118;
-  outline: none;
-  transition: border-color 0.2s, box-shadow 0.2s;
-}
-
-.text-input:focus {
-  border-color: #9c6632;
-  box-shadow: 0 0 0 3px rgba(156, 102, 50, 0.15);
-}
-
-.quick-accounts {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.chip-btn {
-  padding: 6px 12px;
-  font-size: 12px;
-  border: 1px solid #dccbb0;
-  background: #faf4e8;
-  color: #6b4c2e;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-
-.chip-btn:hover:not(:disabled) {
-  background: #f1e3ca;
-}
-
-.primary-btn {
-  margin-top: 6px;
-  padding: 13px 16px;
-  font-size: 15px;
-  font-weight: 600;
-  color: #fff;
-  background: linear-gradient(135deg, #3a2d21 0%, #6b4728 100%);
-  border: none;
-  border-radius: 12px;
-  cursor: pointer;
-  transition: transform 0.1s, opacity 0.2s;
-}
-
-.primary-btn:hover:not(:disabled) {
-  opacity: 0.94;
-}
-
-.primary-btn:disabled {
+.sector-card.offline {
   opacity: 0.6;
-  cursor: not-allowed;
 }
 
-.status-box {
-  margin-top: 16px;
-  padding: 10px 14px;
+.sector-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.sector-name {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+
+.sector-url {
+  font-size: 11px;
+  color: var(--text-dim);
+  font-family: Consolas, monospace;
+  margin-top: 2px;
+}
+
+.status-tag {
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.tag-ok {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+}
+
+.tag-kvk {
+  background: rgba(249, 115, 22, 0.22);
+  color: #fdba74;
+}
+
+.tag-off {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+
+.role-box {
+  background: rgba(15, 23, 42, 0.65);
   border-radius: 10px;
+  padding: 10px 12px;
   font-size: 13px;
-  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
-.status-box.info {
-  background: #eef6ff;
-  color: #1f5080;
-  border: 1px solid #c5dff8;
-}
-
-.status-box.error {
-  background: #fff0f0;
-  color: #a62626;
-  border: 1px solid #f4c2c2;
-}
-
-.tips-block {
-  margin-top: 22px;
-  padding-top: 16px;
-  border-top: 1px dashed #e0d2ba;
+.role-box.empty {
+  color: var(--text-dim);
   font-size: 12px;
-  color: #7c6a55;
+  text-align: center;
+  padding: 14px 12px;
+}
+
+.role-line {
+  display: flex;
+  justify-content: space-between;
+}
+
+.role-line.dim {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.enter-btn {
+  width: 100%;
+  padding: 10px;
+  font-size: 14px;
+}
+
+.footer-tip {
+  font-size: 12px;
+  color: var(--text-dim);
+  text-align: center;
   line-height: 1.6;
 }
 
-.tips-block code {
-  background: #f3e8d4;
-  padding: 1px 5px;
+.footer-tip code {
+  color: var(--gold-bright);
+  background: rgba(229, 185, 99, 0.14);
+  padding: 1px 6px;
   border-radius: 4px;
-  color: #5b3b1e;
 }
 </style>

@@ -4,6 +4,7 @@ import { CryptClientCodec } from './cryptClientCodec';
 const ClientMsg = simplegoactor.client.ClientMsg;
 const MsgId = simplegoactor.client.MsgId;
 const HeartReq = simplegoactor.client.HeartReq;
+const HeartResp = simplegoactor.client.HeartResp;
 
 interface PendingRequest {
   resolve: (body: Uint8Array) => void;
@@ -13,9 +14,10 @@ interface PendingRequest {
 
 export type PushListener = (msgId: number, body: Uint8Array) => void;
 export type DisconnectListener = (reason: string) => void;
+export type ServerTimeListener = (serverTimeMs: number) => void;
 
 /**
- * 封装加密 WebSocket 连接、RSA/AES 首帧握手、按 Resp MsgId 匹配响应、推送分发与 10 秒心跳保活
+ * 封装加密 WebSocket 连接、RSA/AES 首帧握手、按 Resp MsgId 匹配响应、推送分发、直连/切服重连与 10 秒心跳保活
  */
 export class GameSocket {
   private ws: WebSocket | null = null;
@@ -23,8 +25,10 @@ export class GameSocket {
   private pendingByRespMsgId = new Map<number, PendingRequest[]>();
   private pushListeners = new Set<PushListener>();
   private disconnectListeners = new Set<DisconnectListener>();
+  private serverTimeListeners = new Set<ServerTimeListener>();
   private heartbeatTimer: number | null = null;
   private connectedUrl = '';
+  private seqCounter = 1;
 
   public onPush(listener: PushListener): () => void {
     this.pushListeners.add(listener);
@@ -36,6 +40,11 @@ export class GameSocket {
     return () => this.disconnectListeners.delete(listener);
   }
 
+  public onServerTime(listener: ServerTimeListener): () => void {
+    this.serverTimeListeners.add(listener);
+    return () => this.serverTimeListeners.delete(listener);
+  }
+
   public isConnected(): boolean {
     return this.ws !== null && this.ws.readyState === WebSocket.OPEN && this.codec.isReady();
   }
@@ -45,10 +54,16 @@ export class GameSocket {
   }
 
   public connect(host: string, port: number): Promise<void> {
+    const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+    return this.connectUrl(`${protocol}://${host}:${port}/ws`);
+  }
+
+  /**
+   * 按完整 WS URL 连接（支持 Portal 直连及 SlgServerRedirectPush 同构切服无缝重连）
+   */
+  public connectUrl(url: string): Promise<void> {
     this.disconnect('reconnect');
 
-    const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
-    const url = `${protocol}://${host}:${port}/ws`;
     this.connectedUrl = url;
     this.codec = new CryptClientCodec();
 
@@ -62,7 +77,7 @@ export class GameSocket {
         if (!handshakeSettled) {
           handshakeSettled = true;
           ws.close();
-          reject(new Error('连接游戏服务器加密握手超时'));
+          reject(new Error(`连接游戏服 ${url} 加密握手超时`));
         }
       }, 10_000);
 
@@ -155,13 +170,15 @@ export class GameSocket {
     this.rejectAllPending('主动断开连接');
   }
 
-  public request(reqMsgId: number, respMsgId: number, body: Uint8Array, timeoutMs = 10_000): Promise<Uint8Array> {
+  public request(reqMsgId: number, respMsgId: number, body: Uint8Array, timeoutMs = 12_000): Promise<Uint8Array> {
     if (!this.isConnected() || !this.ws) {
       return Promise.reject(new Error('尚未连接到游戏服务器'));
     }
+    const seq = this.seqCounter++;
     const payload = ClientMsg.encode(
       ClientMsg.create({
         msg_id: reqMsgId,
+        seq,
         body,
       }),
     ).finish();
@@ -225,9 +242,19 @@ export class GameSocket {
       const reqBytes = HeartReq.encode(
         HeartReq.create({ client_time: Date.now() }),
       ).finish();
-      this.request(MsgId.HEART_REQ, MsgId.HEART_RESP, reqBytes, 8_000).catch(() => {
-        // 心跳超时由底层断连回调统一处理
-      });
+      this.request(MsgId.HEART_REQ, MsgId.HEART_RESP, reqBytes, 8_000)
+        .then((respBytes) => {
+          const resp = HeartResp.decode(respBytes);
+          const serverTime = Number(resp.server_time || 0);
+          if (serverTime > 0) {
+            for (const listener of this.serverTimeListeners) {
+              listener(serverTime);
+            }
+          }
+        })
+        .catch(() => {
+          // 心跳超时由底层断连回调统一处理
+        });
     }, 10_000);
   }
 

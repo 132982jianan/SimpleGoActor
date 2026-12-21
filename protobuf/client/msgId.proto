@@ -8,42 +8,160 @@ option go_package = "simplegoactor/server/common/proto/clientpb;clientpb";
 enum MsgId {
   MSG_ID_NONE                 = 0;     // 占位值
 
-  // ==================== 登录与基础（1001 - 1999） ====================
-  HEART_REQ                   = 1001;  // 心跳请求
-  HEART_RESP                  = 1002;  // 心跳响应
-  ACCOUNT_LOGIN_REQ           = 1003;  // 账号登录请求
-  ACCOUNT_LOGIN_RESP          = 1004;  // 账号登录响应
-  SECTOR_LIST_REQ             = 1005;  // 区服列表请求
-  SECTOR_LIST_RESP            = 1006;  // 区服列表响应
-  PLAYER_LOGIN_REQ            = 1007;  // 角色登录请求
-  PLAYER_LOGIN_RESP           = 1008;  // 角色登录响应
-  DAILY_CLAIM_REQ             = 1009;  // 每日领豆请求
-  DAILY_CLAIM_RESP            = 1010;  // 每日领豆响应
+  // ==================== 登录与基础（101 - 149） ====================
+  HEART_REQ                   = 101;   // 心跳请求
+  HEART_RESP                  = 102;   // 心跳响应
+  PLAYER_LOGIN_REQ            = 103;   // 角色登录请求（常规/创角/切服票据登录）
+  PLAYER_LOGIN_RESP           = 104;   // 角色登录响应
 
-  ACCOUNT_LOGOUT_PUSH         = 1100;  // 账号登出/被踢推送
-  ACCOUNT_FAIL_PUSH           = 1102;  // 账号登录失败推送
-  PLAYER_INFO_PUSH            = 1104;  // 玩家档案信息推送
-  PLAYER_LOGIN_FINISH_PUSH    = 1106;  // 角色登录完成推送
+  PLAYER_INFO_PUSH            = 130;   // 玩家主档摘要推送
+  ACCOUNT_KICKED_PUSH         = 132;   // 账号被顶号/停服踢下线推送
+  SLG_SERVER_REDIRECT_PUSH    = 134;   // 同构切服/迁服/KvK 自动重连重定向推送
+  CLOCK_SYNC_PUSH             = 136;   // 分布式逻辑时钟同步推送
 
-  // ==================== 五子棋业务（2001 - 2999） ====================
-  GOMOKU_MATCH_START_REQ      = 2001;  // 五子棋开始匹配请求
-  GOMOKU_MATCH_START_RESP     = 2002;  // 五子棋开始匹配响应
-  GOMOKU_MATCH_CANCEL_REQ     = 2003;  // 五子棋取消匹配请求
-  GOMOKU_MATCH_CANCEL_RESP    = 2004;  // 五子棋取消匹配响应
-  GOMOKU_MOVE_REQ             = 2005;  // 五子棋落子请求
-  GOMOKU_MOVE_RESP            = 2006;  // 五子棋落子响应
-  GOMOKU_RESIGN_REQ           = 2007;  // 五子棋认输请求
-  GOMOKU_RESIGN_RESP          = 2008;  // 五子棋认输响应
-  GOMOKU_DRAW_OFFER_REQ       = 2009;  // 五子棋发起求和请求
-  GOMOKU_DRAW_OFFER_RESP      = 2010;  // 五子棋发起求和响应
-  GOMOKU_DRAW_RESPOND_REQ     = 2011;  // 五子棋回应求和请求
-  GOMOKU_DRAW_RESPOND_RESP    = 2012;  // 五子棋回应求和响应
+  // ==================== 背包与道具（201 - 249） ====================
+  BAG_INFO_REQ                = 201;   // 查询背包全量道具请求
+  BAG_INFO_RESP               = 202;   // 查询背包全量道具响应
+  ITEM_USE_REQ                = 203;   // 使用背包道具请求
+  ITEM_USE_RESP               = 204;   // 使用背包道具响应
 
-  GOMOKU_MATCH_SUCCESS_PUSH   = 2100;  // 五子棋匹配成功推送
-  GOMOKU_ROOM_SNAPSHOT_PUSH   = 2102;  // 五子棋房间全量快照推送
-  GOMOKU_MOVE_PUSH            = 2104;  // 五子棋落子广播推送
-  GOMOKU_DRAW_OFFER_PUSH      = 2106;  // 五子棋求和邀请推送
-  GOMOKU_DRAW_RESULT_PUSH     = 2108;  // 五子棋求和回应结果推送
-  GOMOKU_PLAYER_STATUS_PUSH   = 2110;  // 五子棋玩家在线状态推送
-  GOMOKU_GAME_OVER_PUSH       = 2112;  // 五子棋终局结算推送
+  BAG_UPDATE_PUSH             = 230;   // 背包道具增量变动推送
+
+  // ==================== SLG 内城养成（1001 - 1099） ====================
+  SLG_CITY_INFO_REQ           = 1001;  // 拉取内城完整快照请求
+  SLG_CITY_INFO_RESP          = 1002;  // 拉取内城完整快照响应
+  SLG_RESOURCE_COLLECT_REQ    = 1003;  // 一键收取内城资源建筑产出请求
+  SLG_RESOURCE_COLLECT_RESP   = 1004;  // 一键收取内城资源建筑产出响应
+  SLG_BUILD_UPGRADE_REQ       = 1005;  // 升级内城建筑请求
+  SLG_BUILD_UPGRADE_RESP      = 1006;  // 升级内城建筑响应
+  SLG_QUEUE_SPEEDUP_REQ       = 1007;  // 使用加速卡缩短队列耗时请求
+  SLG_QUEUE_SPEEDUP_RESP      = 1008;  // 使用加速卡缩短队列耗时响应
+  SLG_TECH_RESEARCH_REQ       = 1009;  // 研究学院科技请求
+  SLG_TECH_RESEARCH_RESP      = 1010;  // 研究学院科技响应
+  SLG_TRAIN_TROOP_REQ         = 1011;  // 兵营训练士兵请求
+  SLG_TRAIN_TROOP_RESP        = 1012;  // 兵营训练士兵响应
+  SLG_HEAL_WOUNDED_REQ        = 1013;  // 医院治疗重伤兵请求
+  SLG_HEAL_WOUNDED_RESP       = 1014;  // 医院治疗重伤兵响应
+  SLG_HERO_RECRUIT_REQ        = 1015;  // 招募新英雄请求
+  SLG_HERO_RECRUIT_RESP       = 1016;  // 招募新英雄响应
+  SLG_HERO_UPGRADE_REQ        = 1017;  // 英雄使用经验书升级请求
+  SLG_HERO_UPGRADE_RESP       = 1018;  // 英雄使用经验书升级响应
+  SLG_HERO_STAR_UP_REQ        = 1019;  // 英雄升星突破请求
+  SLG_HERO_STAR_UP_RESP       = 1020;  // 英雄升星突破响应
+  SLG_HERO_SKILL_UP_REQ       = 1021;  // 英雄技能升级请求
+  SLG_HERO_SKILL_UP_RESP      = 1022;  // 英雄技能升级响应
+  SLG_FORMATION_SAVE_REQ      = 1023;  // 保存英雄带兵预设编队请求
+  SLG_FORMATION_SAVE_RESP     = 1024;  // 保存英雄带兵预设编队响应
+
+  SLG_CITY_UPDATE_PUSH        = 1080;  // 内城状态变动实时推送
+  SLG_QUEUE_FINISH_PUSH       = 1082;  // 内城队列完工推送
+  SLG_ATTR_UPDATE_PUSH        = 1084;  // 分来源属性与综合战力变化推送
+
+  // ==================== SLG 大地图、集结与实时战斗（1101 - 1199） ====================
+  SLG_VIEWPORT_SUBSCRIBE_REQ  = 1101;  // 订阅或更新大地图视口与缩放LOD请求
+  SLG_VIEWPORT_SUBSCRIBE_RESP = 1102;  // 订阅或更新大地图视口与缩放LOD响应
+  SLG_OBJ_DETAIL_REQ          = 1103;  // 查询单个大地图实体详情请求
+  SLG_OBJ_DETAIL_RESP         = 1104;  // 查询单个大地图实体详情响应
+  SLG_MAP_SEARCH_REQ          = 1105;  // 雷达搜索周边野怪/矿点/Boss/遗迹请求
+  SLG_MAP_SEARCH_RESP         = 1106;  // 雷达搜索周边野怪/矿点/Boss/遗迹响应
+  SLG_MARCH_CREATE_REQ        = 1107;  // 派兵出征（14种行军统一入口）请求
+  SLG_MARCH_CREATE_RESP       = 1108;  // 派兵出征响应
+  SLG_MARCH_REDIRECT_REQ      = 1109;  // 自由行军改道/战中拉扯换目标请求
+  SLG_MARCH_REDIRECT_RESP     = 1110;  // 自由行军改道/战中拉扯换目标响应
+  SLG_MARCH_SPEEDUP_REQ       = 1111;  // 行军加速请求
+  SLG_MARCH_SPEEDUP_RESP      = 1112;  // 行军加速响应
+  SLG_MARCH_RECALL_REQ        = 1113;  // 部队撤军回城或脱战请求
+  SLG_MARCH_RECALL_RESP       = 1114;  // 部队撤军回城或脱战响应
+  SLG_SCOUT_REQ               = 1115;  // 派出高速斥候侦查请求
+  SLG_SCOUT_RESP              = 1116;  // 派出高速斥候侦查响应
+  SLG_CITY_RELOCATE_REQ       = 1117;  // 主城随机/定点/新手迁城请求
+  SLG_CITY_RELOCATE_RESP      = 1118;  // 主城随机/定点/新手迁城响应
+  SLG_PEACE_SHIELD_REQ        = 1119;  // 开启主城和平护盾请求
+  SLG_PEACE_SHIELD_RESP       = 1120;  // 开启主城和平护盾响应
+  SLG_BOOKMARK_OP_REQ         = 1121;  // 坐标书签增删查请求
+  SLG_BOOKMARK_OP_RESP        = 1122;  // 坐标书签增删查响应
+  SLG_RALLY_LIST_REQ          = 1123;  // 查询本联盟活跃集结列表请求
+  SLG_RALLY_LIST_RESP         = 1124;  // 查询本联盟活跃集结列表响应
+  SLG_RALLY_CREATE_REQ        = 1125;  // 发起联盟集结请求
+  SLG_RALLY_CREATE_RESP       = 1126;  // 发起联盟集结响应
+  SLG_RALLY_JOIN_REQ          = 1127;  // 加入联盟集结请求
+  SLG_RALLY_JOIN_RESP         = 1128;  // 加入联盟集结响应
+  SLG_RALLY_KICK_CANCEL_REQ   = 1129;  // 集结踢人或解散集结请求
+  SLG_RALLY_KICK_CANCEL_RESP  = 1130;  // 集结踢人或解散集结响应
+  SLG_WONDER_INFO_REQ         = 1131;  // 查询王座与关隘圣坛归属请求
+  SLG_WONDER_INFO_RESP        = 1132;  // 查询王座与关隘圣坛归属响应
+  SLG_MONSTER_SIEGE_START_REQ = 1133;  // 触发兽潮攻城反向行军防守请求
+  SLG_MONSTER_SIEGE_START_RESP = 1134; // 触发兽潮攻城反向行军防守响应
+
+  SLG_VIEWPORT_SNAPSHOT_PUSH  = 1180;  // 视口全量视野快照推送
+  SLG_MAP_DELTA_PUSH          = 1182;  // 2Hz 大地图 AOI 实体与穿格行军线差量推送
+  SLG_BATTLE_FRAME_PUSH       = 1184;  // 1Hz 大地图实时战斗战拍帧推送
+  SLG_ATTACK_WARN_PUSH        = 1186;  // 敌袭攻城/抢矿/兽潮红光告警推送
+  SLG_MACRO_MAP_PUSH          = 1188;  // 远景穿云战略沙盘宏观摘要推送
+
+  // ==================== SLG 永久迁服与 KvK 跨服战场（1201 - 1299） ====================
+  SLG_MIGRATE_PREVIEW_REQ     = 1201;  // 永久迁服前置校验与可选目标服预检请求
+  SLG_MIGRATE_PREVIEW_RESP    = 1202;  // 永久迁服前置校验与可选目标服预检响应
+  SLG_MIGRATE_SERVER_REQ      = 1203;  // 执行永久迁服（1服<->2服）请求
+  SLG_MIGRATE_SERVER_RESP     = 1204;  // 执行永久迁服响应
+  SLG_KVK_INFO_REQ            = 1205;  // 查询 KvK 赛程阶段与阵营积分请求
+  SLG_KVK_INFO_RESP           = 1206;  // 查询 KvK 赛程阶段与阵营积分响应
+  SLG_KVK_ENTER_REQ           = 1207;  // 进入跨服 KvK 战场请求
+  SLG_KVK_ENTER_RESP          = 1208;  // 进入跨服 KvK 战场响应
+  SLG_KVK_EXIT_REQ            = 1209;  // 离开跨服 KvK 战场返回本服请求
+  SLG_KVK_EXIT_RESP           = 1210;  // 离开跨服 KvK 战场返回本服响应
+
+  SLG_KVK_STATE_PUSH          = 1280;  // KvK 阶段变更与实时公告推送
+
+  // ==================== 独立联盟系统（1301 - 1399） ====================
+  ALLIANCE_LIST_REQ           = 1301;  // 查询本服联盟列表请求
+  ALLIANCE_LIST_RESP          = 1302;  // 查询本服联盟列表响应
+  ALLIANCE_INFO_REQ           = 1303;  // 查询我的联盟详情请求
+  ALLIANCE_INFO_RESP          = 1304;  // 查询我的联盟详情响应
+  ALLIANCE_CREATE_REQ         = 1305;  // 创建联盟请求
+  ALLIANCE_CREATE_RESP        = 1306;  // 创建联盟响应
+  ALLIANCE_APPLY_REQ          = 1307;  // 申请加入联盟请求
+  ALLIANCE_APPLY_RESP         = 1308;  // 申请加入联盟响应
+  ALLIANCE_APPROVE_REQ        = 1309;  // 审批入盟申请请求
+  ALLIANCE_APPROVE_RESP       = 1310;  // 审批入盟申请响应
+  ALLIANCE_LEAVE_KICK_REQ     = 1311;  // 退出联盟或踢出成员请求
+  ALLIANCE_LEAVE_KICK_RESP    = 1312;  // 退出联盟或踢出成员响应
+  ALLIANCE_SET_RANK_REQ       = 1313;  // 设置成员职级(R1-R5)或官职请求
+  ALLIANCE_SET_RANK_RESP      = 1314;  // 设置成员职级或官职响应
+  ALLIANCE_HELP_LIST_REQ      = 1315;  // 查询盟友待帮助队列请求
+  ALLIANCE_HELP_LIST_RESP     = 1316;  // 查询盟友待帮助队列响应
+  ALLIANCE_HELP_REQUEST_REQ   = 1317;  // 发起己方队列联盟求助请求
+  ALLIANCE_HELP_REQUEST_RESP  = 1318;  // 发起己方队列联盟求助响应
+  ALLIANCE_HELP_CLICK_REQ     = 1319;  // 一键帮助全部盟友请求
+  ALLIANCE_HELP_CLICK_RESP    = 1320;  // 一键帮助全部盟友响应
+  ALLIANCE_TECH_DONATE_REQ    = 1321;  // 联盟科技捐献请求
+  ALLIANCE_TECH_DONATE_RESP   = 1322;  // 联盟科技捐献响应
+  ALLIANCE_FLAG_BUILD_REQ     = 1323;  // 放置联盟领地旗帜或要塞请求
+  ALLIANCE_FLAG_BUILD_RESP    = 1324;  // 放置联盟领地旗帜或要塞响应
+
+  ALLIANCE_UPDATE_PUSH        = 1380;  // 联盟状态变更主动通知推送
+
+  // ==================== 战报与系统邮件（1401 - 1499） ====================
+  MAIL_LIST_REQ               = 1401;  // 查询邮箱邮件列表请求
+  MAIL_LIST_RESP              = 1402;  // 查询邮箱邮件列表响应
+  MAIL_READ_REQ               = 1403;  // 标记邮件已读请求
+  MAIL_READ_RESP              = 1404;  // 标记邮件已读响应
+  MAIL_CLAIM_REQ              = 1405;  // 领取邮件附件奖励请求
+  MAIL_CLAIM_RESP             = 1406;  // 领取邮件附件奖励响应
+  MAIL_DELETE_REQ             = 1407;  // 删除邮件请求
+  MAIL_DELETE_RESP            = 1408;  // 删除邮件响应
+
+  MAIL_NEW_PUSH               = 1480;  // 新邮件到达实时推送
+
+  // ==================== 本服与跨服排行榜（1501 - 1549） ====================
+  RANK_LIST_REQ               = 1501;  // 查询本服或KvK排行榜请求
+  RANK_LIST_RESP              = 1502;  // 查询本服或KvK排行榜响应
+
+  // ==================== 本服/联盟/跨服聊天（1551 - 1599） ====================
+  CHAT_HISTORY_REQ            = 1551;  // 拉取聊天频道历史记录请求
+  CHAT_HISTORY_RESP           = 1552;  // 拉取聊天频道历史记录响应
+  CHAT_SEND_REQ               = 1553;  // 发送聊天消息请求
+  CHAT_SEND_RESP              = 1554;  // 发送聊天消息响应
+
+  CHAT_MSG_PUSH               = 1580;  // 实时聊天消息推送
 }

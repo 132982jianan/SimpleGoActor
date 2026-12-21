@@ -16,27 +16,33 @@ import (
 
 var protoMessageType = reflect.TypeOf((*proto.Message)(nil)).Elem()
 
+/*
+客户端上行 MsgId 对应的消息类型、路由域与处理函数元数据
+*/
 type clientHandlerEntry struct {
-	ownerType reflect.Type
-	msgID     clientpb.MsgId
-	invoke    func(ownerAny any, body []byte)
+	ownerType reflect.Type                    //客户端协议归属路由域（Session/Account/Player）
+	msgID     clientpb.MsgId                  //客户端协议消息号枚举值
+	invoke    func(ownerAny any, body []byte) //封装具体业务消息处理函数的统一闭包
 }
 
-// ClientMsgDispatcher 框架层客户端协议注册与分发器（零业务耦合、无全局状态）
-// 仅负责 MsgId -> (OwnerType, Handler) 映射、Protobuf 自动反序列化与按 Owner 类型匹配触发，
-// 不感知任何业务 Actor 类型（Session / Account / Player）或会话路由状态。
+/*
+框架层客户端协议注册与分发器（零业务耦合、无全局状态） 仅负责 MsgId -> (OwnerType, Handler) 映射、Protobuf 自动反序列化与按 Owner 类型匹配触发， 不感知任何业务 Actor 类型（Session / Account / Player）或会话路由状态。
+*/
 type ClientMsgDispatcher struct {
-	mu             sync.RWMutex
-	msgID2EntryMap map[clientpb.MsgId]*clientHandlerEntry
+	mu             sync.RWMutex                           //保护内部并发结构读写的互斥锁或读写锁
+	msgID2EntryMap map[clientpb.MsgId]*clientHandlerEntry //客户端 MsgId 到对应处理器元数据的只读路由表
 }
 
-// PostInject 在容器完成全部字段注入后，强制校验全部奇数客户端请求协议（*_REQ）均已完成绑定
+/*
+功能: PostInject 在容器完成全部字段注入后，强制校验全部奇数客户端请求协议（*_REQ）均已完成绑定
+*/
 func (clientMsgDispatcher *ClientMsgDispatcher) PostInject(_ *di.Container) error {
 	return clientMsgDispatcher.ValidateAllRequestsRegistered()
 }
 
-// BindHandlers 统一将全部客户端协议处理器注册进 DI 容器（参与 `inject:""` 自动注入）并绑定至分发器
-// 每个 handler 必须为非 nil 结构体指针且定义 `Handle(owner OwnerT, request ReqProto)` 方法。
+/*
+功能: BindHandlers 统一将全部客户端协议处理器注册进 DI 容器（参与 `inject:""` 自动注入）并绑定至分发器 每个 handler 必须为非 nil 结构体指针且定义 `Handle(owner OwnerT, request ReqProto)` 方法。
+*/
 func BindHandlers(
 	container *di.Container,
 	clientMsgDispatcher *ClientMsgDispatcher,
@@ -67,6 +73,9 @@ func BindHandlers(
 	}
 }
 
+/*
+功能: bindSingleHandler 通过反射解析客户端 Handler 签名并注册到 MsgId 分发表
+*/
 func bindSingleHandler(clientMsgDispatcher *ClientMsgDispatcher, msgID clientpb.MsgId, handler any) {
 	handlerValue := reflect.ValueOf(handler)
 	methodValue := handlerValue.MethodByName("Handle")
@@ -117,7 +126,9 @@ func bindSingleHandler(clientMsgDispatcher *ClientMsgDispatcher, msgID clientpb.
 	clientMsgDispatcher.msgID2EntryMap[msgID] = entry
 }
 
-// Dispatch 按 Owner 类型精确匹配并分发客户端消息；若该 MsgId 未注册或归属其他 Owner 类型则返回 false
+/*
+功能: Dispatch 按 Owner 类型精确匹配并分发客户端消息；若该 MsgId 未注册或归属其他 Owner 类型则返回 false
+*/
 func Dispatch[OwnerT any](
 	clientMsgDispatcher *ClientMsgDispatcher,
 	owner OwnerT,
@@ -138,7 +149,9 @@ func Dispatch[OwnerT any](
 	return true
 }
 
-// ValidateAllRequestsRegistered 启动期校验所有奇数客户端请求协议（*_REQ）均已注册处理器
+/*
+功能: ValidateAllRequestsRegistered 启动期校验所有奇数客户端请求协议（*_REQ）均已注册处理器
+*/
 func (clientMsgDispatcher *ClientMsgDispatcher) ValidateAllRequestsRegistered() error {
 	clientMsgDispatcher.mu.RLock()
 	defer clientMsgDispatcher.mu.RUnlock()

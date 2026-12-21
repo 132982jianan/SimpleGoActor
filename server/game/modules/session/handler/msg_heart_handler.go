@@ -6,12 +6,16 @@ import (
 	sessionactor "simplegoactor/server/game/modules/session/actor"
 )
 
-// MsgHeartHandler 客户端心跳请求处理器
+/*
+客户端心跳消息处理器
+*/
 type MsgHeartHandler struct {
-	sessionService *session.SessionService `inject:""`
+	sessionService *session.SessionService `inject:""` //处理客户端心跳并回传服务端逻辑时间戳
 }
 
-// 功能：（Client -> SessionActor）处理客户端心跳请求
+/*
+功能: Handle 响应客户端心跳并同步服务端当前逻辑时间戳
+*/
 func (msgHeartHandler *MsgHeartHandler) Handle(sessionActor *sessionactor.SessionActor, _ *clientpb.HeartReq) {
 	msgHeartHandler.sessionService.HandleHeartBeat(sessionActor)
 }

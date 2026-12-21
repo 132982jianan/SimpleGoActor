@@ -13,25 +13,33 @@ import (
 	"simplegoactor/server/portal/modules/gateway/controller"
 )
 
-// GatewayService Portal HTTP 网关服务，实现统一 Lifecycle 接口
+/*
+Portal HTTP 网关服务，实现统一 Lifecycle 接口
+*/
 type GatewayService struct {
-	appConfig      *config.AppConfig          `inject:""`
-	gameController *controller.GameController `inject:""`
+	appConfig      *config.AppConfig          `inject:""` //读取当前节点配置、业务服号、监听端口与运行模式
+	gameController *controller.GameController `inject:""` //处理 Portal 选服列表查询与 GM 调试 HTTP API 请求
 
-	httpServer *http.Server
+	httpServer *http.Server //Go 标准库 HTTP 或 WebSocket 监听服务器实例
 }
 
-// Name 返回服务名称
+/*
+功能: Name 返回服务名称
+*/
 func (gatewayService *GatewayService) Name() string {
 	return "PortalGatewayService"
 }
 
-// Order 返回网关层启动优先级（最后启动、最先停止）
+/*
+功能: Order 返回网关层启动优先级（最后启动、最先停止）
+*/
 func (gatewayService *GatewayService) Order() int {
 	return di.OrderGateway
 }
 
-// Init 初始化 HTTP 路由与服务器实例
+/*
+功能: Init 初始化 HTTP 路由与服务器实例
+*/
 func (gatewayService *GatewayService) Init() error {
 	serveMux := http.NewServeMux()
 	gatewayService.gameController.RegisterRoutes(serveMux)
@@ -44,7 +52,9 @@ func (gatewayService *GatewayService) Init() error {
 	return nil
 }
 
-// Start 启动 Portal HTTP 监听
+/*
+功能: Start 启动 Portal HTTP 监听
+*/
 func (gatewayService *GatewayService) Start() error {
 	slog.Info("portal http server listening", "addr", gatewayService.httpServer.Addr)
 	go func() {
@@ -55,7 +65,9 @@ func (gatewayService *GatewayService) Start() error {
 	return nil
 }
 
-// Stop 优雅关闭 Portal HTTP 服务
+/*
+功能: Stop 优雅关闭 Portal HTTP 服务
+*/
 func (gatewayService *GatewayService) Stop() error {
 	if gatewayService.httpServer == nil {
 		return nil

@@ -16,36 +16,46 @@ import (
 	"simplegoactor/server/common/proto/clientpb"
 )
 
-// WSConnectionHandler WebSocket 连接生命周期事件处理接口（由 SessionService 自动按接口注入）
+/*
+WebSocket 连接生命周期事件处理接口（由 SessionService 自动按接口注入）
+*/
 type WSConnectionHandler interface {
 	NotifySessionConnected(wsConn *WSConnection)
 	NotifyClientMsg(sessionID int64, clientMsg *clientpb.ClientMsg)
 	NotifySessionDisconnected(sessionID int64, reason string)
 }
 
-// WSServerService Game 节点 WebSocket 长连接网关服务，实现统一 Lifecycle 接口
+/*
+Game 节点 WebSocket 长连接网关服务，实现统一 Lifecycle 接口
+*/
 type WSServerService struct {
-	appConfig *config.AppConfig   `inject:""`
-	handler   WSConnectionHandler `inject:""`
+	appConfig           *config.AppConfig   `inject:""` //读取当前节点配置、业务服号、监听端口与运行模式
+	wsConnectionHandler WSConnectionHandler `inject:""` //将底层 WebSocket 建连、收帧与断线事件桥接至 SessionService
 
-	readTimeout  time.Duration
-	writeTimeout time.Duration
-	httpServer   *http.Server
-	upgrader     websocket.Upgrader
-	sessionIDSeq atomic.Int64
+	readTimeout  time.Duration      //连接读取超时时间
+	writeTimeout time.Duration      //连接写入超时时间
+	httpServer   *http.Server       //Go 标准库 HTTP 或 WebSocket 监听服务器实例
+	upgrader     websocket.Upgrader //gorilla WebSocket HTTP 协议升级器配置
+	sessionIDSeq atomic.Int64       //会话 ID 原子递增发号器
 }
 
-// Name 返回服务名称
+/*
+功能: Name 返回服务名称
+*/
 func (wsServerService *WSServerService) Name() string {
 	return "GameWSServerService"
 }
 
-// Order 返回网关层启动优先级（最后启动、最先停止拒绝新连接）
+/*
+功能: Order 返回网关层启动优先级（最后启动、最先停止拒绝新连接）
+*/
 func (wsServerService *WSServerService) Order() int {
 	return di.OrderGateway
 }
 
-// Init 读取超时配置、初始化 WebSocket 升级器与 /ws 端点
+/*
+功能: Init 读取超时配置、初始化 WebSocket 升级器与 /ws 端点
+*/
 func (wsServerService *WSServerService) Init() error {
 	globalCfg := config.Global()
 	readTimeoutSec := int(globalCfg.WsReadTimeoutSec)
@@ -81,7 +91,9 @@ func (wsServerService *WSServerService) Init() error {
 	return nil
 }
 
-// Start 启动 WebSocket 监听
+/*
+功能: Start 启动 WebSocket 监听
+*/
 func (wsServerService *WSServerService) Start() error {
 	slog.Info("game websocket server listening", "addr", wsServerService.httpServer.Addr, "path", "/ws")
 	go func() {
@@ -92,7 +104,9 @@ func (wsServerService *WSServerService) Start() error {
 	return nil
 }
 
-// Stop 优雅停止接收新的 WebSocket 连接
+/*
+功能: Stop 优雅停止接收新的 WebSocket 连接
+*/
 func (wsServerService *WSServerService) Stop() error {
 	if wsServerService.httpServer == nil {
 		return nil
@@ -102,6 +116,9 @@ func (wsServerService *WSServerService) Stop() error {
 	return wsServerService.httpServer.Shutdown(shutdownCtx)
 }
 
+/*
+功能: handleWSUpgrade 将客户端 HTTP 请求升级为 WebSocket 长连接并拉起 Session 读循环
+*/
 func (wsServerService *WSServerService) handleWSUpgrade(writer http.ResponseWriter, request *http.Request) {
 	rawConn, err := wsServerService.upgrader.Upgrade(writer, request, nil)
 	if err != nil {
@@ -115,6 +132,9 @@ func (wsServerService *WSServerService) handleWSUpgrade(writer http.ResponseWrit
 	go wsServerService.serveConnection(wsConn)
 }
 
+/*
+功能: serveConnection 循环读取单个客户端 WebSocket 帧，完成首帧密钥交换与后续密文解包分发
+*/
 func (wsServerService *WSServerService) serveConnection(wsConn *WSConnection) {
 	if err := wsConn.PerformHandshake(); err != nil {
 		slog.Warn("websocket RSA/AES handshake failed",
@@ -127,11 +147,11 @@ func (wsServerService *WSServerService) serveConnection(wsConn *WSConnection) {
 	}
 
 	wsConn.StartWriteLoop()
-	wsServerService.handler.NotifySessionConnected(wsConn)
+	wsServerService.wsConnectionHandler.NotifySessionConnected(wsConn)
 
 	disconnectReason := wsConn.ReadLoop(func(clientMsg *clientpb.ClientMsg) {
-		wsServerService.handler.NotifyClientMsg(wsConn.SessionID(), clientMsg)
+		wsServerService.wsConnectionHandler.NotifyClientMsg(wsConn.SessionID(), clientMsg)
 	})
 
-	wsServerService.handler.NotifySessionDisconnected(wsConn.SessionID(), disconnectReason)
+	wsServerService.wsConnectionHandler.NotifySessionDisconnected(wsConn.SessionID(), disconnectReason)
 }

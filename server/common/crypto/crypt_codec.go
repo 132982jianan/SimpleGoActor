@@ -25,7 +25,9 @@ var (
 	ErrInvalidCiphertext = errors.New("invalid AES-ECB ciphertext or padding")
 )
 
-// GenerateAES128Key 随机生成 128-bit（16 字节）AES 会话密钥
+/*
+功能: GenerateAES128Key 随机生成 128-bit（16 字节）AES 会话密钥
+*/
 func GenerateAES128Key() ([]byte, error) {
 	aesKey := make([]byte, AESKeySizeBytes)
 	if _, err := rand.Read(aesKey); err != nil {
@@ -34,7 +36,9 @@ func GenerateAES128Key() ([]byte, error) {
 	return aesKey, nil
 }
 
-// EncryptWithClientRSAPublicKey 使用客户端上传的 X.509 SPKI DER 公钥按 RSA/ECB/PKCS1Padding 加密数据
+/*
+功能: EncryptWithClientRSAPublicKey 使用客户端上传的 X.509 SPKI DER 公钥按 RSA/ECB/PKCS1Padding 加密数据
+*/
 func EncryptWithClientRSAPublicKey(x509PublicKeyDER []byte, plaintext []byte) ([]byte, error) {
 	parsedKey, err := x509.ParsePKIXPublicKey(x509PublicKeyDER)
 	if err != nil {
@@ -51,12 +55,16 @@ func EncryptWithClientRSAPublicKey(x509PublicKeyDER []byte, plaintext []byte) ([
 	return ciphertext, nil
 }
 
-// AESECBCodec 提供与 SimpleKtActor 完全兼容的 AES-128/ECB/PKCS5Padding 全帧加解密能力
+/*
+提供与 SimpleKtActor 完全兼容的 AES-128/ECB/PKCS5Padding 全帧加解密能力
+*/
 type AESECBCodec struct {
-	cipherBlock cipher.Block
+	cipherBlock cipher.Block //Go 标准库 AES 对称加密块实例
 }
 
-// NewAESECBCodec 基于 16 字节 AES 密钥构造编解码器
+/*
+功能: NewAESECBCodec 基于 16 字节 AES 密钥构造编解码器
+*/
 func NewAESECBCodec(aesKey []byte) (*AESECBCodec, error) {
 	if len(aesKey) != AESKeySizeBytes {
 		return nil, ErrInvalidAESKey
@@ -68,7 +76,9 @@ func NewAESECBCodec(aesKey []byte) (*AESECBCodec, error) {
 	return &AESECBCodec{cipherBlock: cipherBlock}, nil
 }
 
-// Encrypt 使用 AES-128/ECB/PKCS5Padding 加密明文
+/*
+功能: Encrypt 使用 AES-128/ECB/PKCS5Padding 加密明文
+*/
 func (aesECBCodec *AESECBCodec) Encrypt(plaintext []byte) []byte {
 	blockSize := aesECBCodec.cipherBlock.BlockSize()
 	paddedBytes := pkcs5Pad(plaintext, blockSize)
@@ -79,7 +89,9 @@ func (aesECBCodec *AESECBCodec) Encrypt(plaintext []byte) []byte {
 	return ciphertext
 }
 
-// Decrypt 使用 AES-128/ECB/PKCS5Padding 解密密文
+/*
+功能: Decrypt 使用 AES-128/ECB/PKCS5Padding 解密密文
+*/
 func (aesECBCodec *AESECBCodec) Decrypt(ciphertext []byte) ([]byte, error) {
 	blockSize := aesECBCodec.cipherBlock.BlockSize()
 	if len(ciphertext) == 0 || len(ciphertext)%blockSize != 0 {
@@ -92,6 +104,9 @@ func (aesECBCodec *AESECBCodec) Decrypt(ciphertext []byte) ([]byte, error) {
 	return pkcs5Unpad(decryptedBytes, blockSize)
 }
 
+/*
+功能: pkcs5Pad 对明文字节切片执行 PKCS5 块对齐填充
+*/
 func pkcs5Pad(data []byte, blockSize int) []byte {
 	paddingLen := blockSize - (len(data) % blockSize)
 	paddingBytes := bytes.Repeat([]byte{byte(paddingLen)}, paddingLen)
@@ -101,6 +116,9 @@ func pkcs5Pad(data []byte, blockSize int) []byte {
 	return paddedResult
 }
 
+/*
+功能: pkcs5Unpad 校验并移除解密后字节切片末尾的 PKCS5 填充字节
+*/
 func pkcs5Unpad(data []byte, blockSize int) ([]byte, error) {
 	if len(data) == 0 || len(data)%blockSize != 0 {
 		return nil, ErrInvalidCiphertext

@@ -6,7 +6,9 @@ import (
 	"simplegoactor/server/portal/modules/gateway/controller"
 )
 
-// RegisterPortal 统一注册 Portal 入口服全部单例到 DI 容器
+/*
+功能: RegisterPortal 统一注册 Portal 入口服全部单例到 DI 容器
+*/
 func RegisterPortal(container *di.Container) {
 	container.Provide(
 		&controller.GameController{},

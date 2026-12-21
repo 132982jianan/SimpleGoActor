@@ -19,26 +19,41 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	GameRpcService_KickAccount_FullMethodName        = "/simplegoactor.rpc.GameRpcService/KickAccount"
-	GameRpcService_PushClientMsg_FullMethodName      = "/simplegoactor.rpc.GameRpcService/PushClientMsg"
-	GameRpcService_GomokuMatchSuccess_FullMethodName = "/simplegoactor.rpc.GameRpcService/GomokuMatchSuccess"
-	GameRpcService_GomokuSettle_FullMethodName       = "/simplegoactor.rpc.GameRpcService/GomokuSettle"
+	GameRpcService_KickAccount_FullMethodName      = "/simplegoactor.rpc.GameRpcService/KickAccount"
+	GameRpcService_TransferPlayerIn_FullMethodName = "/simplegoactor.rpc.GameRpcService/TransferPlayerIn"
+	GameRpcService_SetCrossShadow_FullMethodName   = "/simplegoactor.rpc.GameRpcService/SetCrossShadow"
+	GameRpcService_ForceKvkReturn_FullMethodName   = "/simplegoactor.rpc.GameRpcService/ForceKvkReturn"
+	GameRpcService_PushClientMsg_FullMethodName    = "/simplegoactor.rpc.GameRpcService/PushClientMsg"
+	GameRpcService_AllianceNotify_FullMethodName   = "/simplegoactor.rpc.GameRpcService/AllianceNotify"
+	GameRpcService_SyncClockOffset_FullMethodName  = "/simplegoactor.rpc.GameRpcService/SyncClockOffset"
+	GameRpcService_GetNodeStats_FullMethodName     = "/simplegoactor.rpc.GameRpcService/GetNodeStats"
+	GameRpcService_GmGrantPlayer_FullMethodName    = "/simplegoactor.rpc.GameRpcService/GmGrantPlayer"
 )
 
 // GameRpcServiceClient is the client API for GameRpcService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// Game 逻辑服对外提供的 gRPC 服务
+// Game 逻辑服对外跨进程 gRPC 服务（常规服 1/2 与 KvK 1001 同构共用）
 type GameRpcServiceClient interface {
-	// 跨服互踢账号
+	// 跨服同账号互踢（确保旧服刷盘并释放连接）
 	KickAccount(ctx context.Context, in *GameKickAccountAsk, opts ...grpc.CallOption) (*GameKickAccountAnswer, error)
-	// 向指定玩家下行推送客户端消息
+	// 同构切服接收（永久迁服 / 进 KvK / 离 KvK 返乡）
+	TransferPlayerIn(ctx context.Context, in *GameTransferPlayerInAsk, opts ...grpc.CallOption) (*GameTransferPlayerInAnswer, error)
+	// 设置或解除本服主城跨服虚影保护态（CROSS_WAR_SHADOW）
+	SetCrossShadow(ctx context.Context, in *GameSetCrossShadowAsk, opts ...grpc.CallOption) (*GameSetCrossShadowAnswer, error)
+	// 赛终节流强制返乡指令（Center -> game1001）
+	ForceKvkReturn(ctx context.Context, in *GameForceKvkReturnAsk, opts ...grpc.CallOption) (*GameForceKvkReturnAnswer, error)
+	// 向本节点指定在线玩家或全服在线玩家下行推送客户端消息
 	PushClientMsg(ctx context.Context, in *GamePushClientMsgAsk, opts ...grpc.CallOption) (*GamePushClientMsgAnswer, error)
-	// 通知玩家五子棋匹配成功并绑定房间路由
-	GomokuMatchSuccess(ctx context.Context, in *GameGomokuMatchSuccessAsk, opts ...grpc.CallOption) (*GameGomokuMatchSuccessAnswer, error)
-	// 回调在线玩家进行五子棋终局结算与推送
-	GomokuSettle(ctx context.Context, in *GameGomokuSettleAsk, opts ...grpc.CallOption) (*GameGomokuSettleAnswer, error)
+	// 联盟服主动通知玩家当前所在游戏服（帮助减时 / 科技升级 / 成员变动 / 联盟聊天）
+	AllianceNotify(ctx context.Context, in *GameAllianceNotifyAsk, opts ...grpc.CallOption) (*GameAllianceNotifyAnswer, error)
+	// 同步集群逻辑时钟偏移量
+	SyncClockOffset(ctx context.Context, in *GameSyncClockOffsetAsk, opts ...grpc.CallOption) (*GameSyncClockOffsetAnswer, error)
+	// 查询本游戏服实时运行指标（Portal GM 集群状态）
+	GetNodeStats(ctx context.Context, in *GameGetNodeStatsAsk, opts ...grpc.CallOption) (*GameGetNodeStatsAnswer, error)
+	// GM 给指定玩家发放资源/道具/兵力
+	GmGrantPlayer(ctx context.Context, in *GameGmGrantPlayerAsk, opts ...grpc.CallOption) (*GameGmGrantPlayerAnswer, error)
 }
 
 type gameRpcServiceClient struct {
@@ -59,6 +74,36 @@ func (c *gameRpcServiceClient) KickAccount(ctx context.Context, in *GameKickAcco
 	return out, nil
 }
 
+func (c *gameRpcServiceClient) TransferPlayerIn(ctx context.Context, in *GameTransferPlayerInAsk, opts ...grpc.CallOption) (*GameTransferPlayerInAnswer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GameTransferPlayerInAnswer)
+	err := c.cc.Invoke(ctx, GameRpcService_TransferPlayerIn_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *gameRpcServiceClient) SetCrossShadow(ctx context.Context, in *GameSetCrossShadowAsk, opts ...grpc.CallOption) (*GameSetCrossShadowAnswer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GameSetCrossShadowAnswer)
+	err := c.cc.Invoke(ctx, GameRpcService_SetCrossShadow_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *gameRpcServiceClient) ForceKvkReturn(ctx context.Context, in *GameForceKvkReturnAsk, opts ...grpc.CallOption) (*GameForceKvkReturnAnswer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GameForceKvkReturnAnswer)
+	err := c.cc.Invoke(ctx, GameRpcService_ForceKvkReturn_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *gameRpcServiceClient) PushClientMsg(ctx context.Context, in *GamePushClientMsgAsk, opts ...grpc.CallOption) (*GamePushClientMsgAnswer, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GamePushClientMsgAnswer)
@@ -69,20 +114,40 @@ func (c *gameRpcServiceClient) PushClientMsg(ctx context.Context, in *GamePushCl
 	return out, nil
 }
 
-func (c *gameRpcServiceClient) GomokuMatchSuccess(ctx context.Context, in *GameGomokuMatchSuccessAsk, opts ...grpc.CallOption) (*GameGomokuMatchSuccessAnswer, error) {
+func (c *gameRpcServiceClient) AllianceNotify(ctx context.Context, in *GameAllianceNotifyAsk, opts ...grpc.CallOption) (*GameAllianceNotifyAnswer, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GameGomokuMatchSuccessAnswer)
-	err := c.cc.Invoke(ctx, GameRpcService_GomokuMatchSuccess_FullMethodName, in, out, cOpts...)
+	out := new(GameAllianceNotifyAnswer)
+	err := c.cc.Invoke(ctx, GameRpcService_AllianceNotify_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *gameRpcServiceClient) GomokuSettle(ctx context.Context, in *GameGomokuSettleAsk, opts ...grpc.CallOption) (*GameGomokuSettleAnswer, error) {
+func (c *gameRpcServiceClient) SyncClockOffset(ctx context.Context, in *GameSyncClockOffsetAsk, opts ...grpc.CallOption) (*GameSyncClockOffsetAnswer, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GameGomokuSettleAnswer)
-	err := c.cc.Invoke(ctx, GameRpcService_GomokuSettle_FullMethodName, in, out, cOpts...)
+	out := new(GameSyncClockOffsetAnswer)
+	err := c.cc.Invoke(ctx, GameRpcService_SyncClockOffset_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *gameRpcServiceClient) GetNodeStats(ctx context.Context, in *GameGetNodeStatsAsk, opts ...grpc.CallOption) (*GameGetNodeStatsAnswer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GameGetNodeStatsAnswer)
+	err := c.cc.Invoke(ctx, GameRpcService_GetNodeStats_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *gameRpcServiceClient) GmGrantPlayer(ctx context.Context, in *GameGmGrantPlayerAsk, opts ...grpc.CallOption) (*GameGmGrantPlayerAnswer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GameGmGrantPlayerAnswer)
+	err := c.cc.Invoke(ctx, GameRpcService_GmGrantPlayer_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -93,16 +158,26 @@ func (c *gameRpcServiceClient) GomokuSettle(ctx context.Context, in *GameGomokuS
 // All implementations must embed UnimplementedGameRpcServiceServer
 // for forward compatibility.
 //
-// Game 逻辑服对外提供的 gRPC 服务
+// Game 逻辑服对外跨进程 gRPC 服务（常规服 1/2 与 KvK 1001 同构共用）
 type GameRpcServiceServer interface {
-	// 跨服互踢账号
+	// 跨服同账号互踢（确保旧服刷盘并释放连接）
 	KickAccount(context.Context, *GameKickAccountAsk) (*GameKickAccountAnswer, error)
-	// 向指定玩家下行推送客户端消息
+	// 同构切服接收（永久迁服 / 进 KvK / 离 KvK 返乡）
+	TransferPlayerIn(context.Context, *GameTransferPlayerInAsk) (*GameTransferPlayerInAnswer, error)
+	// 设置或解除本服主城跨服虚影保护态（CROSS_WAR_SHADOW）
+	SetCrossShadow(context.Context, *GameSetCrossShadowAsk) (*GameSetCrossShadowAnswer, error)
+	// 赛终节流强制返乡指令（Center -> game1001）
+	ForceKvkReturn(context.Context, *GameForceKvkReturnAsk) (*GameForceKvkReturnAnswer, error)
+	// 向本节点指定在线玩家或全服在线玩家下行推送客户端消息
 	PushClientMsg(context.Context, *GamePushClientMsgAsk) (*GamePushClientMsgAnswer, error)
-	// 通知玩家五子棋匹配成功并绑定房间路由
-	GomokuMatchSuccess(context.Context, *GameGomokuMatchSuccessAsk) (*GameGomokuMatchSuccessAnswer, error)
-	// 回调在线玩家进行五子棋终局结算与推送
-	GomokuSettle(context.Context, *GameGomokuSettleAsk) (*GameGomokuSettleAnswer, error)
+	// 联盟服主动通知玩家当前所在游戏服（帮助减时 / 科技升级 / 成员变动 / 联盟聊天）
+	AllianceNotify(context.Context, *GameAllianceNotifyAsk) (*GameAllianceNotifyAnswer, error)
+	// 同步集群逻辑时钟偏移量
+	SyncClockOffset(context.Context, *GameSyncClockOffsetAsk) (*GameSyncClockOffsetAnswer, error)
+	// 查询本游戏服实时运行指标（Portal GM 集群状态）
+	GetNodeStats(context.Context, *GameGetNodeStatsAsk) (*GameGetNodeStatsAnswer, error)
+	// GM 给指定玩家发放资源/道具/兵力
+	GmGrantPlayer(context.Context, *GameGmGrantPlayerAsk) (*GameGmGrantPlayerAnswer, error)
 	mustEmbedUnimplementedGameRpcServiceServer()
 }
 
@@ -116,14 +191,29 @@ type UnimplementedGameRpcServiceServer struct{}
 func (UnimplementedGameRpcServiceServer) KickAccount(context.Context, *GameKickAccountAsk) (*GameKickAccountAnswer, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method KickAccount not implemented")
 }
+func (UnimplementedGameRpcServiceServer) TransferPlayerIn(context.Context, *GameTransferPlayerInAsk) (*GameTransferPlayerInAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TransferPlayerIn not implemented")
+}
+func (UnimplementedGameRpcServiceServer) SetCrossShadow(context.Context, *GameSetCrossShadowAsk) (*GameSetCrossShadowAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetCrossShadow not implemented")
+}
+func (UnimplementedGameRpcServiceServer) ForceKvkReturn(context.Context, *GameForceKvkReturnAsk) (*GameForceKvkReturnAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ForceKvkReturn not implemented")
+}
 func (UnimplementedGameRpcServiceServer) PushClientMsg(context.Context, *GamePushClientMsgAsk) (*GamePushClientMsgAnswer, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method PushClientMsg not implemented")
 }
-func (UnimplementedGameRpcServiceServer) GomokuMatchSuccess(context.Context, *GameGomokuMatchSuccessAsk) (*GameGomokuMatchSuccessAnswer, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GomokuMatchSuccess not implemented")
+func (UnimplementedGameRpcServiceServer) AllianceNotify(context.Context, *GameAllianceNotifyAsk) (*GameAllianceNotifyAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AllianceNotify not implemented")
 }
-func (UnimplementedGameRpcServiceServer) GomokuSettle(context.Context, *GameGomokuSettleAsk) (*GameGomokuSettleAnswer, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GomokuSettle not implemented")
+func (UnimplementedGameRpcServiceServer) SyncClockOffset(context.Context, *GameSyncClockOffsetAsk) (*GameSyncClockOffsetAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SyncClockOffset not implemented")
+}
+func (UnimplementedGameRpcServiceServer) GetNodeStats(context.Context, *GameGetNodeStatsAsk) (*GameGetNodeStatsAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetNodeStats not implemented")
+}
+func (UnimplementedGameRpcServiceServer) GmGrantPlayer(context.Context, *GameGmGrantPlayerAsk) (*GameGmGrantPlayerAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GmGrantPlayer not implemented")
 }
 func (UnimplementedGameRpcServiceServer) mustEmbedUnimplementedGameRpcServiceServer() {}
 func (UnimplementedGameRpcServiceServer) testEmbeddedByValue()                        {}
@@ -164,6 +254,60 @@ func _GameRpcService_KickAccount_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _GameRpcService_TransferPlayerIn_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GameTransferPlayerInAsk)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GameRpcServiceServer).TransferPlayerIn(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GameRpcService_TransferPlayerIn_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GameRpcServiceServer).TransferPlayerIn(ctx, req.(*GameTransferPlayerInAsk))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _GameRpcService_SetCrossShadow_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GameSetCrossShadowAsk)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GameRpcServiceServer).SetCrossShadow(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GameRpcService_SetCrossShadow_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GameRpcServiceServer).SetCrossShadow(ctx, req.(*GameSetCrossShadowAsk))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _GameRpcService_ForceKvkReturn_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GameForceKvkReturnAsk)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GameRpcServiceServer).ForceKvkReturn(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GameRpcService_ForceKvkReturn_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GameRpcServiceServer).ForceKvkReturn(ctx, req.(*GameForceKvkReturnAsk))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _GameRpcService_PushClientMsg_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GamePushClientMsgAsk)
 	if err := dec(in); err != nil {
@@ -182,38 +326,74 @@ func _GameRpcService_PushClientMsg_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
-func _GameRpcService_GomokuMatchSuccess_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GameGomokuMatchSuccessAsk)
+func _GameRpcService_AllianceNotify_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GameAllianceNotifyAsk)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(GameRpcServiceServer).GomokuMatchSuccess(ctx, in)
+		return srv.(GameRpcServiceServer).AllianceNotify(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: GameRpcService_GomokuMatchSuccess_FullMethodName,
+		FullMethod: GameRpcService_AllianceNotify_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(GameRpcServiceServer).GomokuMatchSuccess(ctx, req.(*GameGomokuMatchSuccessAsk))
+		return srv.(GameRpcServiceServer).AllianceNotify(ctx, req.(*GameAllianceNotifyAsk))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _GameRpcService_GomokuSettle_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GameGomokuSettleAsk)
+func _GameRpcService_SyncClockOffset_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GameSyncClockOffsetAsk)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(GameRpcServiceServer).GomokuSettle(ctx, in)
+		return srv.(GameRpcServiceServer).SyncClockOffset(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: GameRpcService_GomokuSettle_FullMethodName,
+		FullMethod: GameRpcService_SyncClockOffset_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(GameRpcServiceServer).GomokuSettle(ctx, req.(*GameGomokuSettleAsk))
+		return srv.(GameRpcServiceServer).SyncClockOffset(ctx, req.(*GameSyncClockOffsetAsk))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _GameRpcService_GetNodeStats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GameGetNodeStatsAsk)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GameRpcServiceServer).GetNodeStats(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GameRpcService_GetNodeStats_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GameRpcServiceServer).GetNodeStats(ctx, req.(*GameGetNodeStatsAsk))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _GameRpcService_GmGrantPlayer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GameGmGrantPlayerAsk)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GameRpcServiceServer).GmGrantPlayer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GameRpcService_GmGrantPlayer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GameRpcServiceServer).GmGrantPlayer(ctx, req.(*GameGmGrantPlayerAsk))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -230,16 +410,36 @@ var GameRpcService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _GameRpcService_KickAccount_Handler,
 		},
 		{
+			MethodName: "TransferPlayerIn",
+			Handler:    _GameRpcService_TransferPlayerIn_Handler,
+		},
+		{
+			MethodName: "SetCrossShadow",
+			Handler:    _GameRpcService_SetCrossShadow_Handler,
+		},
+		{
+			MethodName: "ForceKvkReturn",
+			Handler:    _GameRpcService_ForceKvkReturn_Handler,
+		},
+		{
 			MethodName: "PushClientMsg",
 			Handler:    _GameRpcService_PushClientMsg_Handler,
 		},
 		{
-			MethodName: "GomokuMatchSuccess",
-			Handler:    _GameRpcService_GomokuMatchSuccess_Handler,
+			MethodName: "AllianceNotify",
+			Handler:    _GameRpcService_AllianceNotify_Handler,
 		},
 		{
-			MethodName: "GomokuSettle",
-			Handler:    _GameRpcService_GomokuSettle_Handler,
+			MethodName: "SyncClockOffset",
+			Handler:    _GameRpcService_SyncClockOffset_Handler,
+		},
+		{
+			MethodName: "GetNodeStats",
+			Handler:    _GameRpcService_GetNodeStats_Handler,
+		},
+		{
+			MethodName: "GmGrantPlayer",
+			Handler:    _GameRpcService_GmGrantPlayer_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

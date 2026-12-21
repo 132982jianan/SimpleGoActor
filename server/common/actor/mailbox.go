@@ -5,23 +5,29 @@ import (
 	"sync/atomic"
 )
 
+/*
+无锁 MPSC 无界队列单向链表节点
+*/
 type unboundedMailboxNode[T any] struct {
-	next  atomic.Pointer[unboundedMailboxNode[T]]
-	value T
+	next  atomic.Pointer[unboundedMailboxNode[T]] //链表下一节点原子指针
+	value T                                       //节点承载的实际数据值
 }
 
-// UnboundedMailbox 基于 Dmitry Vyukov MPSC 无锁链表实现的无界邮箱
-// 多生产者并发 Push 无锁且永不阻塞，单消费者串行 Pop 搭配 1 缓冲 notifyCh 唤醒。
+/*
+基于 Dmitry Vyukov MPSC 无锁链表实现的无界邮箱 多生产者并发 Push 无锁且永不阻塞，单消费者串行 Pop 搭配 1 缓冲 notifyCh 唤醒。
+*/
 type UnboundedMailbox[T any] struct {
-	head       atomic.Pointer[unboundedMailboxNode[T]]
-	tail       *unboundedMailboxNode[T]
-	stub       unboundedMailboxNode[T]
-	notifyCh   chan struct{}
-	closed     atomic.Bool
-	activePush atomic.Int64
+	head       atomic.Pointer[unboundedMailboxNode[T]] //无锁 MPSC 队列或跳表的头哨兵节点指针
+	tail       *unboundedMailboxNode[T]                //无锁 MPSC 队列尾节点原子指针
+	stub       unboundedMailboxNode[T]                 //无锁 MPSC 队列尾节点占位哨兵
+	notifyCh   chan struct{}                           //1 缓冲通道用于非阻塞唤醒休眠中的 Actor 消费协程
+	closed     atomic.Bool                             //标记邮箱、连接或 Actor 是否已关闭
+	activePush atomic.Int64                            //是否开启主动实时推送标记
 }
 
-// NewUnboundedMailbox 创建一个新的无锁无界邮箱
+/*
+功能: NewUnboundedMailbox 创建一个新的无锁无界邮箱
+*/
 func NewUnboundedMailbox[T any]() *UnboundedMailbox[T] {
 	unboundedMailbox := &UnboundedMailbox[T]{
 		notifyCh: make(chan struct{}, 1),
@@ -31,7 +37,9 @@ func NewUnboundedMailbox[T any]() *UnboundedMailbox[T] {
 	return unboundedMailbox
 }
 
-// Push 无锁入队，若邮箱已关闭则返回 false
+/*
+功能: Push 无锁入队，若邮箱已关闭则返回 false
+*/
 func (unboundedMailbox *UnboundedMailbox[T]) Push(value T) bool {
 	if unboundedMailbox.closed.Load() {
 		return false
@@ -51,7 +59,9 @@ func (unboundedMailbox *UnboundedMailbox[T]) Push(value T) bool {
 	return true
 }
 
-// Pop 由单消费者调用，取出队首元素；若当前为空返回 (zero, false)
+/*
+功能: Pop 由单消费者调用，取出队首元素；若当前为空返回 (zero, false)
+*/
 func (unboundedMailbox *UnboundedMailbox[T]) Pop() (T, bool) {
 	var zero T
 	tailNode := unboundedMailbox.tail
@@ -108,19 +118,25 @@ func (unboundedMailbox *UnboundedMailbox[T]) Pop() (T, bool) {
 	return value, true
 }
 
-// Notify 返回唤醒信号通道，供单消费者 select 等待
+/*
+功能: Notify 返回唤醒信号通道，供单消费者 select 等待
+*/
 func (unboundedMailbox *UnboundedMailbox[T]) Notify() <-chan struct{} {
 	return unboundedMailbox.notifyCh
 }
 
-// Close 标记邮箱关闭，拒绝后续新的 Push
+/*
+功能: Close 标记邮箱关闭，拒绝后续新的 Push
+*/
 func (unboundedMailbox *UnboundedMailbox[T]) Close() {
 	if unboundedMailbox.closed.CompareAndSwap(false, true) {
 		unboundedMailbox.signal()
 	}
 }
 
-// Drain 等待所有进行中的 Push 完成后，排空邮箱中所有剩余元素
+/*
+功能: Drain 等待所有进行中的 Push 完成后，排空邮箱中所有剩余元素
+*/
 func (unboundedMailbox *UnboundedMailbox[T]) Drain() []T {
 	unboundedMailbox.Close()
 	for unboundedMailbox.activePush.Load() > 0 {
@@ -137,6 +153,9 @@ func (unboundedMailbox *UnboundedMailbox[T]) Drain() []T {
 	return remainingItems
 }
 
+/*
+功能: signal 以非阻塞方式向 1 缓冲唤醒通道发送信号唤醒 Actor 消费循环
+*/
 func (unboundedMailbox *UnboundedMailbox[T]) signal() {
 	select {
 	case unboundedMailbox.notifyCh <- struct{}{}:

@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+package simplegoactor.client;
+
+option go_package = "simplegoactor/server/common/proto/clientpb;clientpb";
+
+import "client/error.proto";
+
+// 拉取聊天频道历史记录请求
+message ChatHistoryReq {
+  ChatChannel channel = 1;  // 聊天频道（1本服世界 2联盟 3跨服战区）
+}
+// 拉取聊天频道历史记录响应
+message ChatHistoryResp {
+  ErrorCode            code     = 1;  // 错误码
+  ChatChannel          channel  = 2;  // 聊天频道
+  repeated ChatMessage messages = 3;  // 历史消息列表
+}
+
+// 发送聊天消息请求
+message ChatSendReq {
+  ChatChannel channel = 1;  // 聊天频道
+  string      content = 2;  // 消息内容
+}
+// 发送聊天消息响应
+message ChatSendResp {
+  ErrorCode   code    = 1;  // 错误码
+  ChatMessage message = 2;  // 发送成功的消息回执
+}
+
+// 实时聊天消息推送
+message ChatMsgPush {
+  ChatMessage message = 1;  // 推送的新聊天消息
+}
+
+//////////下面是一些结构//////////
+
+// 聊天频道枚举
+enum ChatChannel {
+  CHAT_CHANNEL_UNKNOWN  = 0;  // 未知频道
+  CHAT_CHANNEL_WORLD    = 1;  // 本服世界频道
+  CHAT_CHANNEL_ALLIANCE = 2;  // 联盟频道（支持本服与KvK跨服互通）
+  CHAT_CHANNEL_CROSS    = 3;  // 跨服战区频道（1服+2服+KvK互通）
+}
+
+// 聊天消息结构
+message ChatMessage {
+  string      msg_id          = 1;  // 消息唯一ID
+  ChatChannel channel         = 2;  // 所属频道
+  int64       sender_id       = 3;  // 发送者玩家ID
+  string      sender_name     = 4;  // 发送者昵称
+  int32       sender_sector   = 5;  // 发送者归属区服ID
+  string      alliance_tag    = 6;  // 发送者联盟简称
+  string      content         = 7;  // 消息正文
+  int64       sent_at_ms      = 8;  // 发送逻辑时间戳（毫秒）
+}

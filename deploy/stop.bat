@@ -16,14 +16,14 @@ echo ==================================================
 docker compose stop -t 20 portal
 
 echo ==================================================
-echo [2/4] 优雅停止逻辑服 game1 / game2（等待玩家刷盘并释放账号占位）...
+echo [2/4] 优雅停止同构游戏服 game1 / game2 / game1001（等待大地图与玩家全量刷盘）...
 echo ==================================================
-docker compose stop -t 25 game1 game2
+docker compose stop -t 25 game1 game2 game1001
 
 echo ==================================================
-echo [3/4] 优雅停止对局服 room1 / room2 与中心服 center...
+echo [3/4] 优雅停止独立联盟服 alliance 与跨服协调服 center...
 echo ==================================================
-docker compose stop -t 20 room1 room2 center
+docker compose stop -t 20 alliance center
 
 echo ==================================================
 echo [4/4] 停止基础设施 mongodb 与 etcd 并清理容器...
@@ -32,7 +32,7 @@ docker compose down
 
 popd
 echo ==================================================
-echo SimpleGoActor 集群已按依赖逆序优雅停止！
+echo SimpleGoActor SLG 8 容器集群已按依赖逆序优雅停止！
 echo ==================================================
 echo.
 if not defined NO_PAUSE pause

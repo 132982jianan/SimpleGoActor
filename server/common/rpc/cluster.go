@@ -20,39 +20,51 @@ import (
 
 const postLaneCount = 64
 
+/*
+异步保序 RPC 投递任务单元
+*/
 type postTask struct {
-	label string
-	run   func()
+	label string //异步 RPC 任务日志标识标签
+	run   func() //异步通道执行的具体闭包任务函数
 }
 
+/*
+异步保序 RPC 的单分片串行消费队列通道
+*/
 type postLane struct {
-	mailbox *actor.UnboundedMailbox[postTask]
-	doneCh  chan struct{}
+	mailbox *actor.UnboundedMailbox[postTask] //Actor 专属无锁 MPSC 无界消息邮箱指针
+	doneCh  chan struct{}                     //后台任务或协程退出完成信号通道
 }
 
-// Cluster 跨进程 gRPC 框架层通用门面（零业务依赖）
-// - CallNode / CallAny：同步等待远端返回（自动附加默认超时）
-// - PostNode / PostAny：通过 64 分片无锁串行通道池按目标节点保序异步投递，绝不阻塞调用方 Actor，且停服时优雅排空在途投递。
+/*
+跨进程 gRPC 框架层通用门面（零业务依赖） - CallNode / CallAny：同步等待远端返回（自动附加默认超时） - PostNode / PostAny：通过 64 分片无锁串行通道池按目标节点保序异步投递，绝不阻塞调用方 Actor，且停服时优雅排空在途投递。
+*/
 type Cluster struct {
-	subscriber *NodeSubscriber `inject:""`
+	nodeSubscriber *NodeSubscriber `inject:""` //维护集群健康节点列表与复用的 gRPC 长连接池
 
-	defaultTimeout time.Duration
-	lanes          [postLaneCount]*postLane
-	closing        atomic.Bool
-	workerGroup    sync.WaitGroup
+	defaultTimeout time.Duration            //跨进程 gRPC 出站调用默认超时时间
+	lanes          [postLaneCount]*postLane //固定 64 分片保序异步 RPC 消费通道数组
+	closing        atomic.Bool              //标记优雅停服流程是否已进入关闭阶段
+	workerGroup    sync.WaitGroup           //等待后台工作协程优雅退出的 WaitGroup
 }
 
-// Name 返回服务名称
+/*
+功能: Name 返回服务名称
+*/
 func (cluster *Cluster) Name() string {
 	return "Cluster"
 }
 
-// Order 返回跨进程 RPC 门面启动优先级（在 NodeSubscriber 之后启动、在业务服务之后关闭）
+/*
+功能: Order 返回跨进程 RPC 门面启动优先级（在 NodeSubscriber 之后启动、在业务服务之后关闭）
+*/
 func (cluster *Cluster) Order() int {
 	return di.OrderCluster
 }
 
-// Init 读取超时配置、初始化 64 分片异步投递通道池并绑定全局快捷调用句柄
+/*
+功能: Init 读取超时配置、初始化 64 分片异步投递通道池并绑定全局快捷调用句柄
+*/
 func (cluster *Cluster) Init() error {
 	callTimeoutSec := int(config.Global().RpcCallTimeoutSec)
 	if callTimeoutSec <= 0 {
@@ -69,7 +81,9 @@ func (cluster *Cluster) Init() error {
 	return nil
 }
 
-// Start 启动 64 个分片串行消费 goroutine
+/*
+功能: Start 启动 64 个分片串行消费 goroutine
+*/
 func (cluster *Cluster) Start() error {
 	for i := 0; i < postLaneCount; i++ {
 		lane := cluster.lanes[i]
@@ -79,7 +93,9 @@ func (cluster *Cluster) Start() error {
 	return nil
 }
 
-// Stop 关闭投递入口并在关闭 gRPC 连接池前尽量排空所有在途异步 Post
+/*
+功能: Stop 关闭投递入口并在关闭 gRPC 连接池前尽量排空所有在途异步 Post
+*/
 func (cluster *Cluster) Stop() error {
 	if !cluster.closing.CompareAndSwap(false, true) {
 		return nil
@@ -107,6 +123,9 @@ func (cluster *Cluster) Stop() error {
 	return nil
 }
 
+/*
+功能: runLane 异步 RPC 单个保序通道的专属后台串行消费协程
+*/
 func (cluster *Cluster) runLane(lane *postLane) {
 	defer func() {
 		close(lane.doneCh)
@@ -129,6 +148,9 @@ func (cluster *Cluster) runLane(lane *postLane) {
 	}
 }
 
+/*
+功能: executePostTask 安全执行单个异步 RPC 投递任务并捕获异常日志
+*/
 func (cluster *Cluster) executePostTask(task postTask) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -142,6 +164,9 @@ func (cluster *Cluster) executePostTask(task postTask) {
 	task.run()
 }
 
+/*
+功能: enqueueLane 按分片键将异步 RPC 任务投递至固定保序消费通道
+*/
 func (cluster *Cluster) enqueueLane(shardKey string, task postTask) {
 	if cluster.closing.Load() {
 		return
@@ -157,31 +182,42 @@ func (cluster *Cluster) enqueueLane(shardKey string, task postTask) {
 	lane.mailbox.Push(task)
 }
 
+/*
+功能: newCallContext 构造带默认超时控制的 gRPC 出站调用上下文
+*/
 func (cluster *Cluster) newCallContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), cluster.defaultTimeout)
 }
 
-// PostAsync 向指定分片键投递异步保序任务（绝不阻塞调用方 Actor）
+/*
+功能: PostAsync 向指定分片键投递异步保序任务（绝不阻塞调用方 Actor）
+*/
 func (cluster *Cluster) PostAsync(label string, task func()) {
 	cluster.enqueueLane(label, postTask{label: label, run: task})
 }
 
-// PickHealthyNode 轮询选取指定 NodeKind 的一个健康节点元数据
+/*
+功能: PickHealthyNode 轮询选取指定 NodeKind 的一个健康节点元数据
+*/
 func (cluster *Cluster) PickHealthyNode(nodeKind etcd.NodeKind) (etcd.NodeInfo, error) {
-	return cluster.subscriber.PickHealthyNodeInfo(nodeKind)
+	return cluster.nodeSubscriber.PickHealthyNodeInfo(nodeKind)
 }
 
-// HasHealthyNodes 检查给定全部 NodeKind 是否均存在至少一个健康在线节点
+/*
+功能: HasHealthyNodes 检查给定全部 NodeKind 是否均存在至少一个健康在线节点
+*/
 func (cluster *Cluster) HasHealthyNodes(nodeKinds ...etcd.NodeKind) bool {
 	for _, nodeKind := range nodeKinds {
-		if len(cluster.subscriber.ListHealthyNodes(nodeKind)) == 0 {
+		if len(cluster.nodeSubscriber.ListHealthyNodes(nodeKind)) == 0 {
 			return false
 		}
 	}
 	return true
 }
 
-// CallNode 向指定 (NodeKind, NodeID) 发起强类型同步 gRPC 调用
+/*
+功能: CallNode 向指定 (NodeKind, NodeID) 发起强类型同步 gRPC 调用
+*/
 func CallNode[Client any, Resp any](
 	cluster *Cluster,
 	nodeKind etcd.NodeKind,
@@ -190,7 +226,7 @@ func CallNode[Client any, Resp any](
 	invoke func(callCtx context.Context, client Client) (Resp, error),
 ) (Resp, error) {
 	var zero Resp
-	grpcConn, err := cluster.subscriber.GetConn(nodeKind, nodeID)
+	grpcConn, err := cluster.nodeSubscriber.GetConn(nodeKind, nodeID)
 	if err != nil {
 		return zero, err
 	}
@@ -199,7 +235,9 @@ func CallNode[Client any, Resp any](
 	return invoke(callCtx, newClient(grpcConn))
 }
 
-// CallAny 轮询选取指定 NodeKind 的健康节点发起强类型同步 gRPC 调用
+/*
+功能: CallAny 轮询选取指定 NodeKind 的健康节点发起强类型同步 gRPC 调用
+*/
 func CallAny[Client any, Resp any](
 	cluster *Cluster,
 	nodeKind etcd.NodeKind,
@@ -207,7 +245,7 @@ func CallAny[Client any, Resp any](
 	invoke func(callCtx context.Context, client Client) (Resp, error),
 ) (Resp, error) {
 	var zero Resp
-	_, grpcConn, err := cluster.subscriber.PickConn(nodeKind)
+	_, grpcConn, err := cluster.nodeSubscriber.PickConn(nodeKind)
 	if err != nil {
 		return zero, err
 	}
@@ -216,7 +254,9 @@ func CallAny[Client any, Resp any](
 	return invoke(callCtx, newClient(grpcConn))
 }
 
-// PostNode 向指定 (NodeKind, NodeID) 发起保序异步 fire-and-forget gRPC 投递
+/*
+功能: PostNode 向指定 (NodeKind, NodeID) 发起保序异步 fire-and-forget gRPC 投递
+*/
 func PostNode[Client any](
 	cluster *Cluster,
 	label string,
@@ -229,7 +269,7 @@ func PostNode[Client any](
 	cluster.enqueueLane(shardKey, postTask{
 		label: label,
 		run: func() {
-			grpcConn, err := cluster.subscriber.GetConn(nodeKind, nodeID)
+			grpcConn, err := cluster.nodeSubscriber.GetConn(nodeKind, nodeID)
 			if err != nil {
 				slog.Warn("cluster post node skipped: node unavailable",
 					"label", label,
@@ -253,7 +293,9 @@ func PostNode[Client any](
 	})
 }
 
-// PostAny 轮询选取指定 NodeKind 的健康节点发起异步 fire-and-forget gRPC 投递
+/*
+功能: PostAny 轮询选取指定 NodeKind 的健康节点发起异步 fire-and-forget gRPC 投递
+*/
 func PostAny[Client any](
 	cluster *Cluster,
 	label string,
@@ -264,7 +306,7 @@ func PostAny[Client any](
 	cluster.enqueueLane(string(nodeKind)+":"+label, postTask{
 		label: label,
 		run: func() {
-			nodeInfo, grpcConn, err := cluster.subscriber.PickConn(nodeKind)
+			nodeInfo, grpcConn, err := cluster.nodeSubscriber.PickConn(nodeKind)
 			if err != nil {
 				slog.Warn("cluster post any skipped: no healthy node",
 					"label", label,

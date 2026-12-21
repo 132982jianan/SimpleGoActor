@@ -1,38 +1,29 @@
-package config_test
+package config
 
-import (
-	"testing"
+import "testing"
 
-	"simplegoactor/server/common/config"
-)
-
-func TestLoadLubanGlobalConfig(t *testing.T) {
-	configService := config.NewConfigService("")
-	if err := configService.Load(); err != nil {
-		t.Fatalf("load luban global config failed: %v", err)
+func TestLoadAllSlgLubanTables(t *testing.T) {
+	service := NewConfigService("")
+	if err := service.Load(); err != nil {
+		t.Fatalf("ConfigService.Load failed: %v", err)
 	}
 
-	globalCfg := config.Global()
-	if globalCfg.InitBeans != 1000 {
-		t.Fatalf("unexpected InitBeans: got %d want 1000", globalCfg.InitBeans)
+	globalCfg := Global()
+	if globalCfg.SlgMapSize != 600 || globalCfg.SlgRegionGridCount != 6 {
+		t.Fatalf("unexpected map config: size=%d grid=%d", globalCfg.SlgMapSize, globalCfg.SlgRegionGridCount)
 	}
-	if globalCfg.InitScore != 1000 {
-		t.Fatalf("unexpected InitScore: got %d want 1000", globalCfg.InitScore)
+	if globalCfg.SlgKvkServerId != 1001 {
+		t.Fatalf("expected kvk server id 1001, got %d", globalCfg.SlgKvkServerId)
 	}
-	if globalCfg.DailyClaimBeans != 200 {
-		t.Fatalf("unexpected DailyClaimBeans: got %d want 200", globalCfg.DailyClaimBeans)
+
+	tables := Tables()
+	if len(tables.TbSlgHeroConfig.GetDataList()) != 8 {
+		t.Fatalf("expected 8 SLG heroes, got %d", len(tables.TbSlgHeroConfig.GetDataList()))
 	}
-	if globalCfg.MatchEntryFee != 50 {
-		t.Fatalf("unexpected MatchEntryFee: got %d want 50", globalCfg.MatchEntryFee)
+	if len(tables.TbSlgUnitConfig.GetDataList()) != 16 {
+		t.Fatalf("expected 16 SLG unit tiers (4x4), got %d", len(tables.TbSlgUnitConfig.GetDataList()))
 	}
-	if globalCfg.ScoreWinDelta != 10 || globalCfg.ScoreLoseDelta != 10 {
-		t.Fatalf("unexpected score deltas: win=%d lose=%d", globalCfg.ScoreWinDelta, globalCfg.ScoreLoseDelta)
-	}
-	if globalCfg.PlayerSaveIntervalSec != 300 || globalCfg.StaleAccountExpireSec != 60 {
-		t.Fatalf("unexpected intervals: save=%d stale=%d", globalCfg.PlayerSaveIntervalSec, globalCfg.StaleAccountExpireSec)
-	}
-	if globalCfg.WsReadTimeoutSec != 30 || globalCfg.WsWriteTimeoutSec != 20 || globalCfg.RpcCallTimeoutSec != 10 {
-		t.Fatalf("unexpected timeouts: wsRead=%d wsWrite=%d rpc=%d",
-			globalCfg.WsReadTimeoutSec, globalCfg.WsWriteTimeoutSec, globalCfg.RpcCallTimeoutSec)
+	if tables.TbItemConfig.Get(1001) == nil || tables.TbItemConfig.Get(50401) == nil {
+		t.Fatalf("expected core SLG items 1001 and 50401 present")
 	}
 }

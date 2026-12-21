@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package simplegoactor.client;
+
+option go_package = "simplegoactor/server/common/proto/clientpb;clientpb";
+
+import "client/error.proto";
+
+// 查询本服或跨服 KvK 排行榜请求
+message RankListReq {
+  RankType rank_type = 1;  // 榜单类型
+  int32    top_n     = 2;  // 拉取前 N 名（默认50，上限100）
+}
+// 查询本服或跨服 KvK 排行榜响应
+message RankListResp {
+  ErrorCode          code      = 1;  // 错误码
+  RankType           rank_type = 2;  // 榜单类型
+  repeated RankEntry entries   = 3;  // Top-N 榜单条目
+  RankEntry          my_entry  = 4;  // 当前玩家/所属联盟/所属区服自身排名
+}
+
+//////////下面是一些结构//////////
+
+// 排行榜类型枚举（本服榜归 game 跳表，KvK 跨服榜归 center 跳表）
+enum RankType {
+  RANK_TYPE_UNKNOWN            = 0;  // 未知榜单
+  RANK_TYPE_SLG_POWER          = 1;  // 本服个人战力榜
+  RANK_TYPE_SLG_KILL           = 2;  // 本服个人击杀榜
+  RANK_TYPE_SLG_ALLIANCE_POWER = 3;  // 本服联盟战力榜
+  RANK_TYPE_KVK_PLAYER_SCORE   = 4;  // KvK 跨服个人积分榜
+  RANK_TYPE_KVK_ALLIANCE_SCORE = 5;  // KvK 跨服联盟积分榜
+  RANK_TYPE_KVK_SECTOR_SCORE   = 6;  // KvK 跨服阵营区服总分榜
+}
+
+// 排行榜条目
+message RankEntry {
+  int32  rank        = 1;  // 排名（从1开始，0表示未上榜）
+  int64  entity_id   = 2;  // 实体ID（playerId / allianceId / sectorId）
+  string name        = 3;  // 展示名称
+  string tag         = 4;  // 联盟简称或区服标签
+  int32  sector_id   = 5;  // 所属区服ID
+  int64  score       = 6;  // 排序分值（战力/击杀/积分）
+  int64  updated_at  = 7;  // 分值更新时间戳
+}

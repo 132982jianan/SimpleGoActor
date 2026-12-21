@@ -1,403 +1,290 @@
 package manager
 
 import (
+	"fmt"
 	"log/slog"
-	"time"
+	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"google.golang.org/protobuf/proto"
 
+	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
-	"simplegoactor/server/common/etcd"
 	"simplegoactor/server/common/id"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 	"simplegoactor/server/common/rpc"
 	accountactor "simplegoactor/server/game/modules/account/actor"
-	"simplegoactor/server/game/modules/network"
 	"simplegoactor/server/game/modules/player"
 	"simplegoactor/server/game/modules/session"
+	"simplegoactor/server/game/modules/slgtransfer"
 )
 
-// AccountManager 负责在 AccountActor 邮箱内串行处理账号原子占位、跨服互踢、1服选服与下线释放
+/*
+负责在 AccountActor 邮箱内串行处理直连登录、同服/跨服账号互踢与切服票据无缝接管
+*/
 type AccountManager struct {
-	appConfig      *config.AppConfig            `inject:""`
-	etcdService    *etcd.EtcdService            `inject:""`
-	dispatcher     *network.ClientMsgDispatcher `inject:""`
-	idService      *id.IDService                `inject:""`
-	sessionService *session.SessionService      `inject:""`
-	playerService  *player.PlayerService        `inject:""`
+	appConfig          *config.AppConfig               `inject:""` //读取当前节点配置、业务服号、监听端口与运行模式
+	idService          *id.IDService                   `inject:""` //生成全局唯一的玩家、联盟、邮件、部队、战局等雪花 ID
+	sessionService     *session.SessionService         `inject:""` //向在线客户端 Session 下发加密协议帧或执行强制断线
+	playerService      *player.PlayerService           `inject:""` //调度 PlayerActor 回发客户端消息、更新数据与持久化主档
+	slgTransferService *slgtransfer.SlgTransferService `inject:""` //处理永久迁服、KvK 跨服进出与目标服接档签发 Token 流程
 }
 
-// 功能：在 AccountActor 邮箱内执行同服互踢或 MongoDB db_account 原子占位，冲突时触发跨服互踢或清理失联过期占位
+/*
+功能: HandleAccountLogin 在 AccountActor 邮箱内串行执行常规登录/创角/跨服互踢与切服 transferToken 接管
+*/
 func (accountManager *AccountManager) HandleAccountLogin(
-	accountActor *accountactor.AccountActor,
-	accountLoginAsk *rpcpb.AccountLoginAsk,
-	spawning bool,
-) (*rpcpb.AccountLoginAnswer, error) {
-	accountName := accountLoginAsk.GetAccount()
-	sessionID := accountLoginAsk.GetSessionId()
+	accActor *accountactor.AccountActor,
+	ask *rpcpb.AccountLoginInternalAsk,
+) (*rpcpb.AccountLoginInternalAnswer, error) {
+	accountName := accActor.ID.Account
+	selfServerID := accountManager.appConfig.Node.EffectiveServerID()
+	isKvk := accountManager.appConfig.Node.IsKvkMode()
+	nowMs := clock.NowMillis()
 
-	// 同服已存在 AccountActor：直接在邮箱内同步踢出旧连接、刷盘登出并释放占位
-	if !spawning {
-		slog.Info("same-game account relogin kick",
-			"account", accountActor.State.Account,
-			"oldSessionId", accountActor.State.SessionID,
-			"newSessionId", sessionID,
-		)
-		_, _ = accountManager.HandleAccountKick(accountActor, &rpcpb.AccountKickAsk{
-			Reason:  clientpb.LogoutReason_LOGOUT_OTHER_LOGIN,
-			Message: "您的账号已在其他设备登录",
+	sendFail := func(code clientpb.ErrorCode) (*rpcpb.AccountLoginInternalAnswer, error) {
+		accountManager.sessionService.NotifySendProto(ask.GetSessionId(), clientpb.MsgId_PLAYER_LOGIN_RESP, &clientpb.PlayerLoginResp{
+			Code:            code,
+			CurrentServerId: selfServerID,
+			IsKvkServer:     isKvk,
+			ServerTimeMs:    nowMs,
 		})
-		return &rpcpb.AccountLoginAnswer{Code: clientpb.ErrorCode_LOGIN_ALREADY_LOGIN}, nil
+		return &rpcpb.AccountLoginInternalAnswer{Ok: false, Code: int32(code)}, nil
 	}
 
-	nowMillis := time.Now().UnixMilli()
-
-	dbAccount, claimed, err := accountManager.claimAccount(accountName, nowMillis)
-	if err != nil {
-		slog.Error("claim account in mongodb failed", "account", accountName, "error", err)
-		accountActor.Close()
-		return &rpcpb.AccountLoginAnswer{Code: clientpb.ErrorCode_ERROR_CODE_SERVICE_UNAVAILABLE}, nil
+	// 1. 同服顶号互踢：若本节点已有旧会话登录同一账号，先踢掉旧连接
+	if accActor.State.SessionID > 0 && accActor.State.SessionID != ask.GetSessionId() {
+		oldSessionID := accActor.State.SessionID
+		accActor.State.SessionID = 0
+		accountManager.sessionService.NotifyForceClose(oldSessionID, clientpb.LogoutReason_LOGOUT_OTHER_LOGIN, "账号在其他设备登录")
 	}
 
-	if !claimed {
-		accountManager.handleClaimConflict(accountName, dbAccount, nowMillis)
-		accountActor.Close()
-		return &rpcpb.AccountLoginAnswer{Code: clientpb.ErrorCode_LOGIN_ALREADY_LOGIN}, nil
-	}
+	var playerID int64
+	homeSectorID := ask.GetHomeSectorId()
+	fromTransfer := false
 
-	accountActor.State.Account = accountName
-	accountActor.State.SessionID = sessionID
-	accountActor.State.PlayerID = dbAccount.PlayerID
-	accountActor.State.ClaimedInDB = true
+	// 2. 分支 A：切服一次性票据登录（30s TTL，秒级接管新服 PlayerActor）
+	if token := strings.TrimSpace(ask.GetTransferToken()); token != "" {
+		entry, ok := accountManager.slgTransferService.ConsumeTransferToken(token)
+		if !ok || (accountName != "" && entry.Account != accountName) {
+			return sendFail(clientpb.ErrorCode_LOGIN_TRANSFER_TOKEN_INVALID)
+		}
+		accountName = entry.Account
+		playerID = entry.PlayerID
+		homeSectorID = entry.HomeSectorID
+		fromTransfer = true
+	} else {
+		// 分支 B：常规选服直连登录
+		if homeSectorID <= 0 {
+			homeSectorID = selfServerID
+		}
+		if !isKvk && homeSectorID != selfServerID {
+			return sendFail(clientpb.ErrorCode_LOGIN_SECTOR_NOT_FOUND)
+		}
 
-	// 注册兜底 OnClose 钩子：确保先保存 PlayerActor 数据，再释放 db_account 占位
-	accountActor.OnClose(func() {
-		if accountActor.State.PlayerID > 0 {
-			if logoutErr := accountManager.playerService.RequestPlayerLogout(accountActor.State.PlayerID, "account_closed"); logoutErr != nil {
-				slog.Warn("logout player during account close failed", "playerId", accountActor.State.PlayerID, "error", logoutErr)
+		// 查询或创建 global.db_account，并处理跨服在线互踢
+		var dbAcc *db.DbAccount
+		if mongo.Db.DbAccount != nil {
+			loaded, err := mongo.Db.DbAccount.FindOne(accountName)
+			if err != nil {
+				return sendFail(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)
 			}
-			accountActor.State.PlayerID = 0
-		}
-		if accountActor.State.ClaimedInDB {
-			if releaseErr := accountManager.releaseAccount(accountActor.State.Account); releaseErr != nil {
-				slog.Error("release account in mongodb failed", "account", accountActor.State.Account, "error", releaseErr)
+			dbAcc = loaded
+			if dbAcc == nil {
+				if isKvk {
+					return sendFail(clientpb.ErrorCode_LOGIN_KVK_DIRECT_FORBIDDEN)
+				}
+				dbAcc = &db.DbAccount{
+					Account:   accountName,
+					CreatedAt: nowMs,
+					UpdatedAt: nowMs,
+				}
+				_, _ = mongo.Db.DbAccount.Insert(dbAcc)
 			}
-			accountActor.State.ClaimedInDB = false
-		}
-	})
 
-	slog.Info("account login claimed successfully", "account", accountName, "sessionId", sessionID, "gameNodeId", accountManager.appConfig.Node.ID)
-	return &rpcpb.AccountLoginAnswer{Code: clientpb.ErrorCode_ERROR_CODE_OK}, nil
-}
-
-// 功能：在 AccountActor 邮箱内分发客户端上行请求（归属 AccountActor 的请求本层执行，其余校验已登录后转发至 PlayerActor）
-func (accountManager *AccountManager) HandleAccountClientMsg(
-	accountActor *accountactor.AccountActor,
-	accountClientMsgAsk *rpcpb.AccountClientMsgAsk,
-) (*rpcpb.AccountClientMsgAnswer, error) {
-	if accountClientMsgAsk.GetSessionId() != accountActor.State.SessionID {
-		return &rpcpb.AccountClientMsgAnswer{}, nil
-	}
-	msgID := clientpb.MsgId(accountClientMsgAsk.GetMsgId())
-	if network.Dispatch(accountManager.dispatcher, accountActor, msgID, accountClientMsgAsk.GetBody()) {
-		return &rpcpb.AccountClientMsgAnswer{}, nil
-	}
-	if accountActor.State.PlayerID <= 0 {
-		slog.Warn("reject player request before player login",
-			"account", accountActor.State.Account,
-			"sessionId", accountActor.State.SessionID,
-			"msgId", msgID.String(),
-		)
-		return &rpcpb.AccountClientMsgAnswer{}, nil
-	}
-	accountManager.playerService.NotifyPlayerClientMsg(
-		accountActor.State.PlayerID,
-		accountActor.State.SessionID,
-		accountClientMsgAsk.GetMsgId(),
-		accountClientMsgAsk.GetSeq(),
-		accountClientMsgAsk.GetBody(),
-	)
-	return &rpcpb.AccountClientMsgAnswer{}, nil
-}
-
-// 功能：在 AccountActor 邮箱内处理固定 1 服区服列表请求
-func (accountManager *AccountManager) HandleSectorList(accountActor *accountactor.AccountActor) {
-	globalCfg := config.Global()
-	accountManager.sessionService.NotifySendProto(
-		accountActor.State.SessionID,
-		clientpb.MsgId_SECTOR_LIST_RESP,
-		&clientpb.SectorListResp{
-			Code: clientpb.ErrorCode_ERROR_CODE_OK,
-			Sectors: []*clientpb.SectorInfo{
-				{
-					SectorId: globalCfg.DefaultSectorId,
-					Name:     globalCfg.DefaultSectorName,
-					Status:   1,
-				},
-			},
-		},
-	)
-}
-
-// 功能：在 AccountActor 邮箱内进入固定 1 服，查找或分配角色 ID 并创建初始化 PlayerActor
-func (accountManager *AccountManager) HandlePlayerLogin(
-	accountActor *accountactor.AccountActor,
-	playerLoginReq *clientpb.PlayerLoginReq,
-) {
-	defaultSectorID := config.Global().DefaultSectorId
-	if playerLoginReq.GetSectorId() != defaultSectorID {
-		accountManager.sessionService.NotifySendProto(
-			accountActor.State.SessionID,
-			clientpb.MsgId_PLAYER_LOGIN_RESP,
-			&clientpb.PlayerLoginResp{Code: clientpb.ErrorCode_LOGIN_SECTOR_NOT_FOUND},
-		)
-		return
-	}
-
-	// 查找或分配 1 服唯一角色 ID
-	playerID := accountActor.State.PlayerID
-	if playerID <= 0 {
-		existingPlayer, err := mongo.Db.DbPlayer.FindFirst(bson.M{
-			"account":   accountActor.State.Account,
-			"sector_id": defaultSectorID,
-		})
-		if err != nil {
-			slog.Error("find player by account failed", "account", accountActor.State.Account, "error", err)
-			accountManager.sessionService.NotifySendProto(
-				accountActor.State.SessionID,
-				clientpb.MsgId_PLAYER_LOGIN_RESP,
-				&clientpb.PlayerLoginResp{Code: clientpb.ErrorCode_ERROR_CODE_SERVICE_UNAVAILABLE},
-			)
-			return
-		}
-		if existingPlayer != nil {
-			playerID = existingPlayer.PlayerID
-		} else {
-			newPlayerID, allocateErr := accountManager.idService.NextPlayerID()
-			if allocateErr != nil {
-				slog.Error("allocate playerId failed", "account", accountActor.State.Account, "error", allocateErr)
-				accountManager.sessionService.NotifySendProto(
-					accountActor.State.SessionID,
-					clientpb.MsgId_PLAYER_LOGIN_RESP,
-					&clientpb.PlayerLoginResp{Code: clientpb.ErrorCode_ERROR_CODE_SERVICE_UNAVAILABLE},
+			// 跨服互踢：若该账号正在另一台 game 节点在线，先同步 CallGame 踢掉旧服并等其刷盘释放！
+			if dbAcc.OnlineServerID > 0 && dbAcc.OnlineServerID != selfServerID {
+				slog.Info("triggering cross-server kick for account",
+					"account", accountName,
+					"oldServerId", dbAcc.OnlineServerID,
+					"newServerId", selfServerID,
 				)
-				return
+				_, _ = rpc.CallGame(dbAcc.OnlineServerID, rpcpb.GameRpcServiceClient.KickAccount, &rpcpb.GameKickAccountAsk{
+					Account: accountName,
+					Reason:  fmt.Sprintf("账号已在 %d 服登录", selfServerID),
+				})
 			}
-			playerID = newPlayerID
+
+			// 查本服角色或首次创角
+			if role := dbAcc.FindRoleByHomeSector(homeSectorID); role != nil {
+				if isKvk && role.CurrentServerID != selfServerID {
+					return sendFail(clientpb.ErrorCode_LOGIN_KVK_DIRECT_FORBIDDEN)
+				}
+				playerID = role.PlayerID
+			} else {
+				if isKvk {
+					return sendFail(clientpb.ErrorCode_LOGIN_KVK_DIRECT_FORBIDDEN)
+				}
+				newPID, err := accountManager.idService.NextPlayerID()
+				if err != nil {
+					return sendFail(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)
+				}
+				playerID = newPID
+				nick := strings.TrimSpace(ask.GetNickname())
+				if nick == "" {
+					nick = fmt.Sprintf("%s_%d", accountName, homeSectorID)
+				}
+				newRole := db.DbAccountRole{
+					PlayerID:        playerID,
+					HomeSectorID:    homeSectorID,
+					CurrentServerID: selfServerID,
+					Nickname:        nick,
+					CastleLevel:     1,
+					Power:           5000,
+				}
+				_, _ = mongo.Db.DbAccount.UpdateOne(
+					bson.M{"_id": accountName},
+					bson.M{
+						"$push": bson.M{"players": newRole},
+						"$set":  bson.M{"updated_at": nowMs},
+					},
+				)
+				if mongo.Db.DbSector != nil {
+					_, _ = mongo.Db.DbSector.UpdateOne(
+						bson.M{"_id": homeSectorID},
+						bson.M{"$inc": bson.M{"registered_count": int32(1)}},
+					)
+				}
+			}
+		} else {
+			// 纯单元测试无 MongoDB 兜底
+			playerID, _ = accountManager.idService.NextPlayerID()
 		}
-		accountActor.State.PlayerID = playerID
+	}
+
+	// 3. 更新全局账号在线归属占位
+	if mongo.Db.DbAccount != nil {
 		_, _ = mongo.Db.DbAccount.UpdateOne(
-			bson.M{"_id": accountActor.State.Account},
-			bson.M{"$set": bson.M{"player_id": playerID}},
+			bson.M{"_id": accountName},
+			bson.M{"$set": bson.M{
+				"online_server_id": selfServerID,
+				"online_player_id": playerID,
+				"login_at":         nowMs,
+				"updated_at":       nowMs,
+			}},
 		)
 	}
 
-	// 先在 Session 上绑定 playerId，再同步回复 PlayerLoginResp，并启动 PlayerActor 完成初始化与重连检查
-	accountManager.sessionService.NotifyBindAccount(accountActor.State.SessionID, accountActor.State.Account, playerID)
-	accountManager.sessionService.NotifySendProto(
-		accountActor.State.SessionID,
-		clientpb.MsgId_PLAYER_LOGIN_RESP,
-		&clientpb.PlayerLoginResp{
-			Code:     clientpb.ErrorCode_ERROR_CODE_OK,
-			PlayerId: playerID,
-		},
-	)
-
-	if _, err := accountManager.playerService.RequestPlayerLogin(playerID, accountActor.State.Account, accountActor.State.SessionID, defaultSectorID); err != nil {
-		slog.Error("spawn PlayerActor failed", "account", accountActor.State.Account, "playerId", playerID, "error", err)
-	}
-}
-
-// 功能：处理同服或跨服账号互踢（先关闭 PlayerActor 刷盘、释放 DB 占位，再踢断旧连接并销毁 AccountActor）
-func (accountManager *AccountManager) HandleAccountKick(
-	accountActor *accountactor.AccountActor,
-	accountKickAsk *rpcpb.AccountKickAsk,
-) (*rpcpb.AccountKickAnswer, error) {
-	slog.Info("kicking local account actor",
-		"account", accountActor.State.Account,
-		"sessionId", accountActor.State.SessionID,
-		"reason", accountKickAsk.GetReason().String(),
-	)
-
-	// 1. 先同步登出 PlayerActor，确保玩家脏数据刷入 MongoDB 且排队/在房状态处理完毕
-	if accountActor.State.PlayerID > 0 {
-		if err := accountManager.playerService.RequestPlayerLogout(accountActor.State.PlayerID, "account_kicked"); err != nil {
-			slog.Warn("logout player during account kick failed", "playerId", accountActor.State.PlayerID, "error", err)
-		}
-		accountActor.State.PlayerID = 0
-	}
-
-	// 2. 立即释放 db_account 占位，确保客户端重试登录时无释放竞态
-	if accountActor.State.ClaimedInDB {
-		if err := accountManager.releaseAccount(accountActor.State.Account); err != nil {
-			slog.Error("release account during kick failed", "account", accountActor.State.Account, "error", err)
-		}
-		accountActor.State.ClaimedInDB = false
-	}
-
-	// 3. 向旧会话下发 AccountLogoutPush 并关闭旧连接
-	if accountActor.State.SessionID > 0 {
-		accountManager.sessionService.NotifyKickClose(accountActor.State.SessionID, accountKickAsk.GetReason(), accountKickAsk.GetMessage())
-	}
-
-	accountActor.Close()
-	return &rpcpb.AccountKickAnswer{Kicked: true}, nil
-}
-
-// 功能：底层会话断开时同步下线 PlayerActor 并释放账号占位
-func (accountManager *AccountManager) HandleAccountSessionClosed(
-	accountActor *accountactor.AccountActor,
-	accountSessionClosedAsk *rpcpb.AccountSessionClosedAsk,
-) (*rpcpb.AccountSessionClosedAnswer, error) {
-	if accountSessionClosedAsk.GetSessionId() != accountActor.State.SessionID {
-		return &rpcpb.AccountSessionClosedAnswer{}, nil
-	}
-	slog.Info("account session closed, releasing account", "account", accountActor.State.Account, "sessionId", accountSessionClosedAsk.GetSessionId())
-	if accountActor.State.PlayerID > 0 {
-		_ = accountManager.playerService.RequestPlayerLogout(accountActor.State.PlayerID, "session_disconnected")
-		accountActor.State.PlayerID = 0
-	}
-	if accountActor.State.ClaimedInDB {
-		_ = accountManager.releaseAccount(accountActor.State.Account)
-		accountActor.State.ClaimedInDB = false
-	}
-	accountActor.Close()
-	return &rpcpb.AccountSessionClosedAnswer{}, nil
-}
-
-// 功能：停服时先保存玩家主档，再释放 db_account 占位并关闭 AccountActor
-func (accountManager *AccountManager) HandleAccountShutdown(
-	accountActor *accountactor.AccountActor,
-) (*rpcpb.AccountShutdownAnswer, error) {
-	if accountActor.State.PlayerID > 0 {
-		_ = accountManager.playerService.RequestPlayerLogout(accountActor.State.PlayerID, "server_shutdown")
-		accountActor.State.PlayerID = 0
-	}
-	if accountActor.State.ClaimedInDB {
-		_ = accountManager.releaseAccount(accountActor.State.Account)
-		accountActor.State.ClaimedInDB = false
-	}
-	accountActor.Close()
-	return &rpcpb.AccountShutdownAnswer{}, nil
-}
-
-func (accountManager *AccountManager) claimAccount(accountName string, nowMillis int64) (*db.DbAccount, bool, error) {
-	// 1. 尝试原子抢占已存在且空闲（game_node_id == 0）的账号记录
-	updatedAccount, err := mongo.Db.DbAccount.FindOneAndUpdate(
-		bson.M{"_id": accountName, "game_node_id": int32(0)},
-		bson.M{"$set": bson.M{
-			"game_node_id": accountManager.appConfig.Node.ID,
-			"login_at":     nowMillis,
-		}},
-		false,
-	)
-	if err != nil {
-		return nil, false, err
-	}
-	if updatedAccount != nil {
-		return updatedAccount, true, nil
-	}
-
-	// 2. 若文档不存在则尝试原子插入新账号占位
-	newDbAccount := &db.DbAccount{
-		Account:    accountName,
-		GameNodeID: accountManager.appConfig.Node.ID,
-		PlayerID:   0,
-		LoginAt:    nowMillis,
-	}
-	inserted, err := mongo.Db.DbAccount.Insert(newDbAccount)
-	if err != nil {
-		return nil, false, err
-	}
-	if inserted {
-		return newDbAccount, true, nil
-	}
-
-	// 3. 主键冲突说明文档存在且 game_node_id != 0，读取最新占用信息供跨服互踢使用
-	existingAccount, err := mongo.Db.DbAccount.FindOne(accountName)
-	if err != nil {
-		return nil, false, err
-	}
-	return existingAccount, false, nil
-}
-
-func (accountManager *AccountManager) clearStaleAccount(accountName string, expectedNodeID int32, expectedLoginAt int64) (bool, error) {
-	modifiedCount, err := mongo.Db.DbAccount.UpdateOne(
-		bson.M{
-			"_id":          accountName,
-			"game_node_id": expectedNodeID,
-			"login_at":     expectedLoginAt,
-		},
-		bson.M{"$set": bson.M{"game_node_id": int32(0)}},
-	)
-	if err != nil {
-		return false, err
-	}
-	return modifiedCount > 0, nil
-}
-
-func (accountManager *AccountManager) releaseAccount(accountName string) error {
-	_, err := mongo.Db.DbAccount.UpdateOne(
-		bson.M{"_id": accountName, "game_node_id": accountManager.appConfig.Node.ID},
-		bson.M{"$set": bson.M{"game_node_id": int32(0)}},
-	)
-	return err
-}
-
-func (accountManager *AccountManager) handleClaimConflict(
-	accountName string,
-	existingAccount *db.DbAccount,
-	nowMillis int64,
-) {
-	if existingAccount == nil || existingAccount.GameNodeID <= 0 {
-		return
-	}
-
-	staleExpireMs := int64(config.Global().StaleAccountExpireSec) * 1000
-	if staleExpireMs <= 0 {
-		staleExpireMs = 60_000
-	}
-
-	// 若占用记录指向本节点但本地并无 AccountActor（说明本节点曾异常崩溃重启），原子清理过期占位
-	if existingAccount.GameNodeID == accountManager.appConfig.Node.ID {
-		if existingAccount.LoginAt < accountManager.etcdService.SelfInfo().StartInstant || (nowMillis-existingAccount.LoginAt) > staleExpireMs {
-			cleared, err := accountManager.clearStaleAccount(accountName, existingAccount.GameNodeID, existingAccount.LoginAt)
-			slog.Warn("cleared stale self-node account lock", "account", accountName, "cleared", cleared, "error", err)
-		}
-		return
-	}
-
-	// 跨服互踢目标 Game 节点
-	kickAnswer, err := rpc.CallGame(existingAccount.GameNodeID, rpcpb.GameRpcServiceClient.KickAccount, &rpcpb.GameKickAccountAsk{
-		Account: accountName,
-		Reason:  clientpb.LogoutReason_LOGOUT_OTHER_LOGIN,
-		Message: "您的账号已在其他设备登录",
+	// 4. 启动/接管 PlayerActor（自动加载主档、同步联盟科技、幂等自愈主城、结算到期队列）
+	onlineAns, err := accountManager.playerService.RequestPlayerOnline(playerID, &rpcpb.PlayerOnlineAsk{
+		SessionId:    ask.GetSessionId(),
+		Account:      accountName,
+		HomeSectorId: homeSectorID,
+		Nickname:     ask.GetNickname(),
+		FromTransfer: fromTransfer,
 	})
-	if err == nil {
-		if !kickAnswer.GetKicked() {
-			// 目标节点在线但本地已无该 AccountActor（异常残留占位），直接原子清理
-			_, _ = accountManager.clearStaleAccount(accountName, existingAccount.GameNodeID, existingAccount.LoginAt)
+	if err != nil || onlineAns == nil || !onlineAns.GetOk() {
+		code := clientpb.ErrorCode_ERROR_CODE_UNKNOWN
+		if onlineAns != nil && onlineAns.GetCode() > 0 {
+			code = clientpb.ErrorCode(onlineAns.GetCode())
 		}
+		return sendFail(code)
+	}
+
+	accActor.State.Account = accountName
+	accActor.State.SessionID = ask.GetSessionId()
+	accActor.State.PlayerID = playerID
+	accActor.State.ClaimedInDB = true
+
+	// 5. 绑定 SessionActor 身份并下发 PlayerLoginResp + PlayerInfoPush + ClockSyncPush
+	accountManager.sessionService.NotifyBindAuth(ask.GetSessionId(), accountName, playerID)
+
+	var brief clientpb.PlayerBrief
+	_ = proto.Unmarshal(onlineAns.GetBriefRaw(), &brief)
+
+	accountManager.sessionService.NotifySendProto(ask.GetSessionId(), clientpb.MsgId_PLAYER_LOGIN_RESP, &clientpb.PlayerLoginResp{
+		Code:            clientpb.ErrorCode_ERROR_CODE_OK,
+		Brief:           &brief,
+		CurrentServerId: selfServerID,
+		IsKvkServer:     isKvk,
+		ServerTimeMs:    clock.NowMillis(),
+	})
+	accountManager.sessionService.NotifySendProto(ask.GetSessionId(), clientpb.MsgId_PLAYER_INFO_PUSH, &clientpb.PlayerInfoPush{
+		Brief:        &brief,
+		ServerTimeMs: clock.NowMillis(),
+	})
+	accountManager.sessionService.NotifySendProto(ask.GetSessionId(), clientpb.MsgId_CLOCK_SYNC_PUSH, &clientpb.ClockSyncPush{
+		ServerTimeMs: clock.NowMillis(),
+		OffsetMs:     clock.OffsetMillis(),
+	})
+
+	return &rpcpb.AccountLoginInternalAnswer{
+		Ok:       true,
+		Code:     int32(clientpb.ErrorCode_ERROR_CODE_OK),
+		PlayerId: playerID,
+	}, nil
+}
+
+/*
+功能: HandleAccountKick 跨服互踢回调：踢掉本节点旧连接、强制刷盘释放 PlayerActor、释放账号占位
+*/
+func (accountManager *AccountManager) HandleAccountKick(
+	accActor *accountactor.AccountActor,
+	ask *rpcpb.AccountKickInternalAsk,
+) (*rpcpb.AccountKickInternalAnswer, error) {
+	if accActor.State.SessionID > 0 {
+		accountManager.sessionService.NotifyForceClose(accActor.State.SessionID, clientpb.LogoutReason_LOGOUT_OTHER_LOGIN, ask.GetReason())
+		accActor.State.SessionID = 0
+	}
+	if accActor.State.PlayerID > 0 {
+		accountManager.playerService.RequestPlayerOffline(accActor.State.PlayerID, 0, "kicked_by_other_server")
+		accActor.State.PlayerID = 0
+	}
+	accountManager.releaseAccountOnlineClaim(accActor.ID.Account)
+	accActor.Close()
+	return &rpcpb.AccountKickInternalAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandleSessionClosed 底层 WS 会话断开回调：释放对应 PlayerActor 并清理本服在线占位
+*/
+func (accountManager *AccountManager) HandleSessionClosed(
+	accActor *accountactor.AccountActor,
+	ask *rpcpb.AccountSessionClosedAsk,
+) (*rpcpb.AccountSessionClosedAnswer, error) {
+	if accActor.State.SessionID != ask.GetSessionId() {
+		return &rpcpb.AccountSessionClosedAnswer{Ok: true}, nil
+	}
+	if accActor.State.PlayerID > 0 {
+		accountManager.playerService.RequestPlayerOffline(accActor.State.PlayerID, ask.GetSessionId(), "session_closed")
+	}
+	accountManager.releaseAccountOnlineClaim(accActor.ID.Account)
+	accActor.Close()
+	return &rpcpb.AccountSessionClosedAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandleAccountShutdown 停服清理在线账号占位
+*/
+func (accountManager *AccountManager) HandleAccountShutdown(accActor *accountactor.AccountActor) (*rpcpb.AccountShutdownAnswer, error) {
+	accountManager.releaseAccountOnlineClaim(accActor.ID.Account)
+	accActor.Close()
+	return &rpcpb.AccountShutdownAnswer{Ok: true}, nil
+}
+
+/*
+功能: releaseAccountOnlineClaim 玩家下线或切服时释放全局账号表中的本服在线占位标记
+*/
+func (accountManager *AccountManager) releaseAccountOnlineClaim(accountName string) {
+	if mongo.Db.DbAccount == nil || accountName == "" {
 		return
 	}
-
-	slog.Warn("cross-node kick rpc failed",
-		"account", accountName,
-		"targetGameNodeId", existingAccount.GameNodeID,
-		"error", err,
+	selfServerID := accountManager.appConfig.Node.EffectiveServerID()
+	_, _ = mongo.Db.DbAccount.UpdateOne(
+		bson.M{"_id": accountName, "online_server_id": selfServerID},
+		bson.M{"$set": bson.M{"online_server_id": int32(0), "online_player_id": int64(0)}},
 	)
-
-	// 目标 Game 失联且 loginAt 物理时间超过 1 分钟，原子清空过期占位以便重试成功
-	if (nowMillis - existingAccount.LoginAt) > staleExpireMs {
-		cleared, clearErr := accountManager.clearStaleAccount(accountName, existingAccount.GameNodeID, existingAccount.LoginAt)
-		slog.Warn("cleared unreachable node stale account lock",
-			"account", accountName,
-			"targetGameNodeId", existingAccount.GameNodeID,
-			"cleared", cleared,
-			"error", clearErr,
-		)
-	}
 }

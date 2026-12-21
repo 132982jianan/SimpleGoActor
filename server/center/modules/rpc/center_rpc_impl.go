@@ -2,54 +2,218 @@ package rpc
 
 import (
 	"context"
+	"log/slog"
 
 	"google.golang.org/grpc"
+	"google.golang.org/protobuf/proto"
 
-	"simplegoactor/server/center/modules/gomokumatch"
-	"simplegoactor/server/center/modules/gomokuroommgr"
+	"simplegoactor/server/center/modules/crosschat"
+	"simplegoactor/server/center/modules/crossrank"
+	"simplegoactor/server/center/modules/mail"
+	"simplegoactor/server/center/modules/slgkvk"
+	"simplegoactor/server/common/clock"
+	"simplegoactor/server/common/db"
+	"simplegoactor/server/common/mongo"
+	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
+	commonrpc "simplegoactor/server/common/rpc"
 )
 
-// CenterRpcImpl Center 中心服对外 gRPC 服务实现（实现 di.GRPCRegistrar）
+const globalClockDocID = "cluster_clock"
+
+/*
+Center 跨服协调服对外 gRPC 服务实现（含全局逻辑时钟持久化与集群广播）
+*/
 type CenterRpcImpl struct {
-	rpcpb.UnimplementedCenterRpcServiceServer
-	matchService   *gomokumatch.GomokuMatchService     `inject:""`
-	roomMgrService *gomokuroommgr.GomokuRoomMgrService `inject:""`
+	rpcpb.UnimplementedCenterRpcServiceServer //gRPC 生成的默认未实现中心服接口内嵌基类
+
+	slgKvkService    *slgkvk.SlgKvkService       `inject:""` //协调 KvK 赛季 5 阶段流转、积分统计与节流返乡
+	mailService      *mail.MailService           `inject:""` //处理玩家跨服邮件发送、查询、已读、领奖与删除
+	crossChatService *crosschat.CrossChatService `inject:""` //处理跨服战区聊天与联盟跨服成员消息转发
+	crossRankService *crossrank.CrossRankService `inject:""` //维护 KvK 跨服个人、联盟与区服内存跳表三榜
 }
 
-// RegisterGRPC 自动挂载 CenterRpcService 到节点 gRPC Server
+/*
+功能: Name 实现 lifecycle.IService 以便启动时加载持久化的逻辑时钟偏移
+*/
+func (centerRpcImpl *CenterRpcImpl) Name() string { return "CenterClockBootstrap" }
+
+/*
+功能: Init 从 global.db_global_clock 恢复上次持久化的逻辑时钟偏移
+*/
+func (centerRpcImpl *CenterRpcImpl) Init() error {
+	if mongo.Db.DbGlobalClock != nil {
+		if doc, err := mongo.Db.DbGlobalClock.FindOne(globalClockDocID); err == nil && doc != nil {
+			clock.SetOffsetMillis(doc.OffsetMillis)
+			slog.Info("restored distributed logical clock offset", "offsetMs", doc.OffsetMillis)
+		}
+	}
+	return nil
+}
+
+/*
+功能: Start 启动服务（空实现）
+*/
+func (centerRpcImpl *CenterRpcImpl) Start() error { return nil }
+
+/*
+功能: Stop 停止服务（空实现）
+*/
+func (centerRpcImpl *CenterRpcImpl) Stop() error { return nil }
+
+/*
+功能: RegisterGRPC 自动挂载 CenterRpcService 到 GRPCServer
+*/
 func (centerRpcImpl *CenterRpcImpl) RegisterGRPC(grpcServer *grpc.Server) {
 	rpcpb.RegisterCenterRpcServiceServer(grpcServer, centerRpcImpl)
 }
 
-// 功能：接收 Game 请求将玩家加入五子棋匹配队列
-func (centerRpcImpl *CenterRpcImpl) GomokuMatchStart(
-	_ context.Context,
-	centerGomokuMatchStartAsk *rpcpb.CenterGomokuMatchStartAsk,
-) (*rpcpb.CenterGomokuMatchStartAnswer, error) {
-	return centerRpcImpl.matchService.RequestMatchStart(centerGomokuMatchStartAsk)
+/*
+功能: KvkGetInfo 查询当前 KvK 赛季阶段与阵营积分
+*/
+func (centerRpcImpl *CenterRpcImpl) KvkGetInfo(_ context.Context, req *rpcpb.CenterKvkGetInfoAsk) (*rpcpb.CenterKvkGetInfoAnswer, error) {
+	return centerRpcImpl.slgKvkService.GetInfo(req.GetPlayerId())
 }
 
-// 功能：接收 Game 请求移出玩家匹配队列并返回 removed 状态
-func (centerRpcImpl *CenterRpcImpl) GomokuMatchCancel(
-	_ context.Context,
-	centerGomokuMatchCancelAsk *rpcpb.CenterGomokuMatchCancelAsk,
-) (*rpcpb.CenterGomokuMatchCancelAnswer, error) {
-	return centerRpcImpl.matchService.RequestMatchCancel(centerGomokuMatchCancelAsk)
+/*
+功能: KvkReportScore 上报 KvK 个人、联盟与阵营积分
+*/
+func (centerRpcImpl *CenterRpcImpl) KvkReportScore(_ context.Context, req *rpcpb.CenterKvkReportScoreAsk) (*rpcpb.CenterKvkReportScoreAnswer, error) {
+	total, err := centerRpcImpl.crossRankService.ReportScore(req)
+	if err != nil {
+		return &rpcpb.CenterKvkReportScoreAnswer{Ok: false}, nil
+	}
+	return &rpcpb.CenterKvkReportScoreAnswer{Ok: true, TotalScore: total}, nil
 }
 
-// 功能：接收 Game 查询玩家当前活跃房间路由
-func (centerRpcImpl *CenterRpcImpl) GomokuQueryRoute(
-	_ context.Context,
-	centerGomokuQueryRouteAsk *rpcpb.CenterGomokuQueryRouteAsk,
-) (*rpcpb.CenterGomokuQueryRouteAnswer, error) {
-	return centerRpcImpl.roomMgrService.RequestQueryRoute(centerGomokuQueryRouteAsk)
+/*
+功能: KvkAdminAdvancePhase GM 推进或切换 KvK 赛程阶段
+*/
+func (centerRpcImpl *CenterRpcImpl) KvkAdminAdvancePhase(_ context.Context, req *rpcpb.CenterKvkAdminAdvanceAsk) (*rpcpb.CenterKvkAdminAdvanceAnswer, error) {
+	return centerRpcImpl.slgKvkService.AdminAdvancePhase(req.GetTargetPhase())
 }
 
-// 功能：接收 Room 通知销毁已终局的房间路由
-func (centerRpcImpl *CenterRpcImpl) GomokuRemoveRoute(
-	_ context.Context,
-	centerGomokuRemoveRouteAsk *rpcpb.CenterGomokuRemoveRouteAsk,
-) (*rpcpb.CenterGomokuRemoveRouteAnswer, error) {
-	return centerRpcImpl.roomMgrService.RequestRemoveRoute(centerGomokuRemoveRouteAsk)
+/*
+功能: SendMail 发送跨服战报、侦查、采集或系统邮件
+*/
+func (centerRpcImpl *CenterRpcImpl) SendMail(_ context.Context, req *rpcpb.CenterSendMailAsk) (*rpcpb.CenterSendMailAnswer, error) {
+	return centerRpcImpl.mailService.SendMail(req)
+}
+
+/*
+功能: ListMail 查询玩家跨服邮箱列表
+*/
+func (centerRpcImpl *CenterRpcImpl) ListMail(_ context.Context, req *rpcpb.CenterListMailAsk) (*rpcpb.CenterListMailAnswer, error) {
+	return centerRpcImpl.mailService.ListMail(req)
+}
+
+/*
+功能: ReadMail 标记邮件已读
+*/
+func (centerRpcImpl *CenterRpcImpl) ReadMail(_ context.Context, req *rpcpb.CenterReadMailAsk) (*rpcpb.CenterReadMailAnswer, error) {
+	return centerRpcImpl.mailService.ReadMail(req)
+}
+
+/*
+功能: ClaimMail 幂等核销并返回待发放邮件附件
+*/
+func (centerRpcImpl *CenterRpcImpl) ClaimMail(_ context.Context, req *rpcpb.CenterClaimMailAsk) (*rpcpb.CenterClaimMailAnswer, error) {
+	return centerRpcImpl.mailService.ClaimMail(req)
+}
+
+/*
+功能: DeleteMail 删除指定邮件或批量清理已读邮件
+*/
+func (centerRpcImpl *CenterRpcImpl) DeleteMail(_ context.Context, req *rpcpb.CenterDeleteMailAsk) (*rpcpb.CenterDeleteMailAnswer, error) {
+	return centerRpcImpl.mailService.DeleteMail(req)
+}
+
+/*
+功能: CrossChatSend 发送跨服战区或跨服联盟聊天消息
+*/
+func (centerRpcImpl *CenterRpcImpl) CrossChatSend(_ context.Context, req *rpcpb.CenterCrossChatSendAsk) (*rpcpb.CenterCrossChatSendAnswer, error) {
+	return centerRpcImpl.crossChatService.Send(req)
+}
+
+/*
+功能: CrossChatHistory 查询跨服战区或联盟聊天历史
+*/
+func (centerRpcImpl *CenterRpcImpl) CrossChatHistory(_ context.Context, req *rpcpb.CenterCrossChatHistoryAsk) (*rpcpb.CenterCrossChatHistoryAnswer, error) {
+	return centerRpcImpl.crossChatService.History(req)
+}
+
+/*
+功能: CrossRankQuery 查询 KvK 跨服跳表三榜
+*/
+func (centerRpcImpl *CenterRpcImpl) CrossRankQuery(_ context.Context, req *rpcpb.CenterCrossRankQueryAsk) (*rpcpb.CenterCrossRankQueryAnswer, error) {
+	return centerRpcImpl.crossRankService.QueryRank(req)
+}
+
+/*
+功能: SyncClockAdvance 快进或重置全集群分布式逻辑时钟，持久化至 MongoDB 并广播给全部 game / alliance 节点及在线客户端
+*/
+func (centerRpcImpl *CenterRpcImpl) SyncClockAdvance(_ context.Context, req *rpcpb.CenterSyncClockAdvanceAsk) (*rpcpb.CenterSyncClockAdvanceAnswer, error) {
+	var newOffset int64
+	if req.GetResetZero() {
+		clock.Reset()
+		newOffset = 0
+	} else {
+		newOffset = clock.AdvanceMillis(req.GetDeltaMs())
+	}
+	nowMs := clock.NowMillis()
+	if mongo.Db.DbGlobalClock != nil {
+		_ = mongo.Db.DbGlobalClock.Replace(globalClockDocID, &db.DbGlobalClock{
+			ID:           globalClockDocID,
+			OffsetMillis: newOffset,
+			UpdatedAt:    nowMs,
+		})
+	}
+
+	//广播给全集群所有在线 game 和 alliance 节点（含 alliance1~alliance4）
+	commonrpc.BroadcastGames(rpcpb.GameRpcServiceClient.SyncClockOffset, &rpcpb.GameSyncClockOffsetAsk{
+		OffsetMs: newOffset,
+	})
+	commonrpc.BroadcastAlliances(rpcpb.AllianceRpcServiceClient.SyncClockOffset, &rpcpb.AllianceRpcSyncClockAsk{
+		OffsetMs: newOffset,
+	})
+
+	// 同时广播给全部在线玩家客户端同步倒计时显示
+	pushBytes, _ := proto.Marshal(&clientpb.ClockSyncPush{
+		ServerTimeMs: nowMs,
+		OffsetMs:     newOffset,
+	})
+	commonrpc.BroadcastGames(rpcpb.GameRpcServiceClient.PushClientMsg, &rpcpb.GamePushClientMsgAsk{
+		Broadcast: true,
+		MsgId:     int32(clientpb.MsgId_CLOCK_SYNC_PUSH),
+		Body:      pushBytes,
+	})
+
+	slog.Info("cluster logical clock synced", "offsetMs", newOffset, "serverTimeMs", nowMs)
+	return &rpcpb.CenterSyncClockAdvanceAnswer{
+		Ok:           true,
+		OffsetMs:     newOffset,
+		ServerTimeMs: nowMs,
+	}, nil
+}
+
+/*
+功能: GetClockOffset 获取当前全局逻辑时钟偏移与逻辑时间
+*/
+func (centerRpcImpl *CenterRpcImpl) GetClockOffset(_ context.Context, _ *rpcpb.CenterGetClockOffsetAsk) (*rpcpb.CenterGetClockOffsetAnswer, error) {
+	return &rpcpb.CenterGetClockOffsetAnswer{
+		OffsetMs:     clock.OffsetMillis(),
+		ServerTimeMs: clock.NowMillis(),
+	}, nil
+}
+
+/*
+功能: NotifyPlayerMigrated 记录玩家完成永久迁服事件
+*/
+func (centerRpcImpl *CenterRpcImpl) NotifyPlayerMigrated(_ context.Context, req *rpcpb.CenterNotifyMigratedAsk) (*rpcpb.CenterNotifyMigratedAnswer, error) {
+	slog.Info("player permanent server migration recorded",
+		"playerId", req.GetPlayerId(),
+		"fromSector", req.GetFromSector(),
+		"toSector", req.GetToSector(),
+	)
+	return &rpcpb.CenterNotifyMigratedAnswer{Ok: true}, nil
 }

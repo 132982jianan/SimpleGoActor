@@ -7,37 +7,184 @@ import (
 	mongodriver "go.mongodb.org/mongo-driver/v2/mongo"
 
 	"simplegoactor/server/common/db"
+	"simplegoactor/server/common/etcd"
 )
 
 const (
-	// CollectionAccount 账号占位集合名
-	CollectionAccount = "db_account"
-	// CollectionPlayer 玩家主档集合名
-	CollectionPlayer = "db_player"
-	// CollectionIDSeq 原子自增ID集合名
-	CollectionIDSeq = "db_id_seq"
+	// 全局库 simplegoactor_global 集合名
+	CollectionSector      = "db_sector"
+	CollectionAccount     = "db_account"
+	CollectionIDSeq       = "db_id_seq"
+	CollectionKvkState    = "db_kvk_state"
+	CollectionMail        = "db_mail"
+	CollectionGlobalClock = "db_global_clock"
+
+	// 联盟独立库 simplegoactor_alliance 集合名
+	CollectionAlliance       = "db_alliance"
+	CollectionAllianceMember = "db_alliance_member"
+	CollectionAllianceApply  = "db_alliance_apply"
+	CollectionAllianceHelp   = "db_alliance_help"
+	CollectionAllianceLog    = "db_alliance_log"
+
+	// 单服独占库 simplegoactor_s<serverId> 集合名
+	CollectionPlayer    = "db_player"
+	CollectionSlgMapObj = "db_slg_map_obj"
+	CollectionSlgTroop  = "db_slg_troop"
+	CollectionSlgRank   = "db_slg_rank"
 )
 
-// DbRegistry 全局 MongoDB 集合统一注册入口（对齐 Kotlin / Java 版 Db）
+/*
+全局三层严格逻辑分库集合注册表 按当前进程 NodeKind 仅挂载有权访问的集合句柄，从代码层彻底杜绝跨服直写！
+*/
 type DbRegistry struct {
-	DbAccount *DbCollection[string, db.DbAccount]
-	DbPlayer  *DbCollection[int64, db.DbPlayer]
-	DbIdSeq   *DbCollection[string, db.DbIdSeq]
+	// 层 1：simplegoactor_global
+	DbSector      *DbCollection[int32, db.DbSector]       //DbSector 字段数据
+	DbAccount     *DbCollection[string, db.DbAccount]     //DbAccount 字段数据
+	DbIdSeq       *DbCollection[string, db.DbIdSeq]       //DbIdSeq 字段数据
+	DbKvkState    *DbCollection[int32, db.DbKvkState]     //DbKvkState 字段数据
+	DbMail        *DbCollection[int64, db.DbMail]         //DbMail 字段数据
+	DbGlobalClock *DbCollection[string, db.DbGlobalClock] //DbGlobalClock 字段数据
+
+	// 层 2：simplegoactor_alliance（仅 alliance 节点挂载）
+	DbAlliance       *DbCollection[int64, db.DbAlliance]       //DbAlliance 字段数据
+	DbAllianceMember *DbCollection[int64, db.DbAllianceMember] //DbAllianceMember 字段数据
+	DbAllianceApply  *DbCollection[string, db.DbAllianceApply] //DbAllianceApply 字段数据
+	DbAllianceHelp   *DbCollection[string, db.DbAllianceHelp]  //DbAllianceHelp 字段数据
+	DbAllianceLog    *DbCollection[string, db.DbAllianceLog]   //DbAllianceLog 字段数据
+
+	// 层 3：simplegoactor_s<serverId>（仅对应 serverId 的 game 节点挂载）
+	DbPlayer    *DbCollection[int64, db.DbPlayer]    //DbPlayer 字段数据
+	DbSlgMapObj *DbCollection[int64, db.DbSlgMapObj] //DbSlgMapObj 字段数据
+	DbSlgTroop  *DbCollection[int64, db.DbSlgTroop]  //DbSlgTroop 字段数据
+	DbSlgRank   *DbCollection[int32, db.DbSlgRank]   //DbSlgRank 字段数据
 }
 
-// Db 全局 MongoDB 集合单例，在 MongoService.Init 阶段完成初始化
+// Db 全局 MongoDB 集合单例，在 MongoService.Init 阶段按节点角色完成分库挂载
 var Db = &DbRegistry{}
 
-func initCollections(database *mongodriver.Database) error {
-	Db.DbAccount = NewDbCollection[string, db.DbAccount](database, CollectionAccount)
-	Db.DbPlayer = NewDbCollection[int64, db.DbPlayer](database, CollectionPlayer)
-	Db.DbIdSeq = NewDbCollection[string, db.DbIdSeq](database, CollectionIDSeq)
+/*
+功能: initScopedCollections 按当前节点类型严格绑定授权的 MongoDB 逻辑分库集合句柄
+*/
+func initScopedCollections(
+	nodeKind etcd.NodeKind,
+	globalDB *mongodriver.Database,
+	allianceDB *mongodriver.Database,
+	serverDB *mongodriver.Database,
+) error {
+	// 重置句柄避免旧状态残留
+	*Db = DbRegistry{}
 
-	if err := Db.DbPlayer.CreateUniqueIndex("uniq_account_sector", bson.D{
-		{Key: "account", Value: 1},
-		{Key: "sector_id", Value: 1},
-	}); err != nil {
-		return fmt.Errorf("ensure mongodb indexes failed: %w", err)
+	// 1. 挂载全局库集合（按节点权限精确开放）
+	Db.DbIdSeq = NewDbCollection[string, db.DbIdSeq](globalDB, CollectionIDSeq)
+	switch nodeKind {
+	case etcd.NodeKindPortal:
+		Db.DbSector = NewDbCollection[int32, db.DbSector](globalDB, CollectionSector)
+		Db.DbAccount = NewDbCollection[string, db.DbAccount](globalDB, CollectionAccount)
+	case etcd.NodeKindCenter:
+		Db.DbSector = NewDbCollection[int32, db.DbSector](globalDB, CollectionSector)
+		Db.DbAccount = NewDbCollection[string, db.DbAccount](globalDB, CollectionAccount)
+		Db.DbKvkState = NewDbCollection[int32, db.DbKvkState](globalDB, CollectionKvkState)
+		Db.DbMail = NewDbCollection[int64, db.DbMail](globalDB, CollectionMail)
+		Db.DbGlobalClock = NewDbCollection[string, db.DbGlobalClock](globalDB, CollectionGlobalClock)
+		if err := Db.DbMail.CreateIndex("idx_receiver_created", bson.D{
+			{Key: "receiver_id", Value: 1},
+			{Key: "created_at", Value: -1},
+		}); err != nil {
+			return err
+		}
+	case etcd.NodeKindGame:
+		Db.DbSector = NewDbCollection[int32, db.DbSector](globalDB, CollectionSector)
+		Db.DbAccount = NewDbCollection[string, db.DbAccount](globalDB, CollectionAccount)
+	case etcd.NodeKindAlliance:
+		// alliance 仅需全局发号表 db_id_seq（已在上方挂载）
 	}
+
+	// 2. 挂载联盟独立库（仅 alliance 节点独占读写）
+	if nodeKind == etcd.NodeKindAlliance {
+		if allianceDB == nil {
+			return fmt.Errorf("alliance database handle is nil")
+		}
+		Db.DbAlliance = NewDbCollection[int64, db.DbAlliance](allianceDB, CollectionAlliance)
+		Db.DbAllianceMember = NewDbCollection[int64, db.DbAllianceMember](allianceDB, CollectionAllianceMember)
+		Db.DbAllianceApply = NewDbCollection[string, db.DbAllianceApply](allianceDB, CollectionAllianceApply)
+		Db.DbAllianceHelp = NewDbCollection[string, db.DbAllianceHelp](allianceDB, CollectionAllianceHelp)
+		Db.DbAllianceLog = NewDbCollection[string, db.DbAllianceLog](allianceDB, CollectionAllianceLog)
+
+		if err := Db.DbAlliance.CreateUniqueIndex("uniq_sector_name", bson.D{
+			{Key: "sector_id", Value: 1},
+			{Key: "name", Value: 1},
+		}); err != nil {
+			return err
+		}
+		if err := Db.DbAlliance.CreateUniqueIndex("uniq_sector_tag", bson.D{
+			{Key: "sector_id", Value: 1},
+			{Key: "tag", Value: 1},
+		}); err != nil {
+			return err
+		}
+		if err := Db.DbAllianceMember.CreateIndex("idx_alliance_id", bson.D{
+			{Key: "alliance_id", Value: 1},
+		}); err != nil {
+			return err
+		}
+		if err := Db.DbAllianceApply.CreateIndex("idx_apply_alliance", bson.D{
+			{Key: "alliance_id", Value: 1},
+		}); err != nil {
+			return err
+		}
+		if err := Db.DbAllianceHelp.CreateIndex("idx_help_alliance", bson.D{
+			{Key: "alliance_id", Value: 1},
+		}); err != nil {
+			return err
+		}
+		if err := Db.DbAllianceLog.CreateIndex("idx_log_alliance_time", bson.D{
+			{Key: "alliance_id", Value: 1},
+			{Key: "created_at", Value: -1},
+		}); err != nil {
+			return err
+		}
+	}
+
+	// 3. 挂载本服独占库 simplegoactor_s<serverId>（仅对应 game 节点独占读写）
+	if nodeKind == etcd.NodeKindGame {
+		if serverDB == nil {
+			return fmt.Errorf("game server database handle is nil")
+		}
+		Db.DbPlayer = NewDbCollection[int64, db.DbPlayer](serverDB, CollectionPlayer)
+		Db.DbSlgMapObj = NewDbCollection[int64, db.DbSlgMapObj](serverDB, CollectionSlgMapObj)
+		Db.DbSlgTroop = NewDbCollection[int64, db.DbSlgTroop](serverDB, CollectionSlgTroop)
+		Db.DbSlgRank = NewDbCollection[int32, db.DbSlgRank](serverDB, CollectionSlgRank)
+
+		if err := Db.DbPlayer.CreateIndex("idx_player_account", bson.D{
+			{Key: "account", Value: 1},
+		}); err != nil {
+			return err
+		}
+		if err := Db.DbSlgMapObj.CreateIndex("idx_map_obj_region", bson.D{
+			{Key: "region_x", Value: 1},
+			{Key: "region_y", Value: 1},
+		}); err != nil {
+			return err
+		}
+		// 仅对玩家主城（obj_type == 1）建立唯一部分索引，硬性杜绝同服双城！
+		if err := Db.DbSlgMapObj.CreatePartialUniqueIndex("uniq_owner_city", bson.D{
+			{Key: "owner_player_id", Value: 1},
+			{Key: "obj_type", Value: 1},
+		}, bson.M{"obj_type": int32(1)}); err != nil {
+			return err
+		}
+		if err := Db.DbSlgTroop.CreateIndex("idx_troop_region", bson.D{
+			{Key: "region_x", Value: 1},
+			{Key: "region_y", Value: 1},
+		}); err != nil {
+			return err
+		}
+		if err := Db.DbSlgTroop.CreateIndex("idx_troop_owner", bson.D{
+			{Key: "owner_player_id", Value: 1},
+		}); err != nil {
+			return err
+		}
+	}
+
 	return nil
 }

@@ -1,6 +1,8 @@
 node:
   kind: game
   id: 1
+  server_id: 1
+  server_mode: normal
   private_ip: 127.0.0.1
   public_ip: 127.0.0.1
   port_offset: 0
@@ -9,7 +11,7 @@ node:
   game_base_ws_port: 20100
   game_base_rpc_port: 21200
   center_base_rpc_port: 21300
-  room_base_rpc_port: 21400
+  alliance_base_rpc_port: 21400
 
 log:
   level: info
@@ -26,5 +28,5 @@ etcd:
 
 mongo:
   uri: mongodb://127.0.0.1:47017
-  database: simple_go_actor
+  database_prefix: simplegoactor
   connect_timeout_sec: 10

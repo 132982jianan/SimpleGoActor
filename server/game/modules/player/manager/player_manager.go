@@ -3,8 +3,13 @@ package manager
 import (
 	"fmt"
 	"log/slog"
-	"time"
+	"math"
+	"sync"
 
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"google.golang.org/protobuf/proto"
+
+	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
 	"simplegoactor/server/common/mongo"
@@ -14,300 +19,769 @@ import (
 	"simplegoactor/server/game/modules/network"
 	playeractor "simplegoactor/server/game/modules/player/actor"
 	"simplegoactor/server/game/modules/player/model"
+	"simplegoactor/server/game/modules/rank"
 	"simplegoactor/server/game/modules/session"
 )
 
-// PlayerManager 负责在 PlayerActor 邮箱内串行处理角色建档、每日领豆、定时存盘与下线/重连联动
-type PlayerManager struct {
-	appConfig      *config.AppConfig            `inject:""`
-	dispatcher     *network.ClientMsgDispatcher `inject:""`
-	sessionService *session.SessionService      `inject:""`
+/*
+进程内大地图主城回调接口（由 SlgWorldService 实现，避免 player <-> slgworld 循环导入）
+*/
+type WorldCityHooks interface {
+	EnsurePlayerCity(playerID int64, nickname string, allianceID int64, allianceTag string, homeSectorID int32, castleLevel int32, power int64, existingCityObjID int64) (int64, int32, int32, bool)
+	SyncPlayerCityMeta(playerID int64, nickname string, allianceID int64, allianceTag string, castleLevel int32, power int64, shieldEndMs int64, wallHP int32, maxWallHP int32, burnEndMs int64)
 }
 
-// 功能：角色登录初始化 PlayerActor（首次建档立即入库，登录完成检查 Center 活跃房间自动重连）
-func (playerManager *PlayerManager) HandlePlayerLogin(
-	playerActor *playeractor.PlayerActor,
-	playerLoginAsk *rpcpb.PlayerLoginAsk,
-) (*rpcpb.PlayerLoginAnswer, error) {
-	playerID := playerLoginAsk.GetPlayerId()
-	dbPlayer, err := mongo.Db.DbPlayer.FindOne(playerID)
-	if err != nil {
-		return nil, err
-	}
+/*
+KvK 赛终强制返乡回调接口（由 SlgTransferService 实现）
+*/
+type ForceKvkReturnHook interface {
+	ExecutePlayerKvkExit(playerActor *playeractor.PlayerActor, onlineRedirect bool) bool
+}
 
-	nowMillis := time.Now().UnixMilli()
-	if dbPlayer == nil {
-		globalCfg := config.Global()
-		dbPlayer = &db.DbPlayer{
-			PlayerID:     playerID,
-			Account:      playerLoginAsk.GetAccount(),
-			SectorID:     playerLoginAsk.GetSectorId(),
-			Nickname:     fmt.Sprintf("棋手%d", playerID),
-			Beans:        globalCfg.InitBeans,
-			Score:        globalCfg.InitScore,
-			WinCount:     0,
-			LoseCount:    0,
-			DrawCount:    0,
-			LastClaimDay: "",
-			CreatedAt:    nowMillis,
-			UpdatedAt:    nowMillis,
+/*
+负责在 PlayerActor 邮箱内串行管理玩家生命周期、队列自动完工、联盟通知生效、归城入账、定时存盘
+*/
+type PlayerManager struct {
+	appConfig           *config.AppConfig            `inject:""`         //读取当前节点配置、业务服号、监听端口与运行模式
+	clientMsgDispatcher *network.ClientMsgDispatcher `inject:""`         //按客户端上行 MsgId 路由并反射调用对应协议 Handler
+	sessionService      *session.SessionService      `inject:""`         //向在线客户端 Session 下发加密协议帧或执行强制断线
+	rankService         *rank.RankService            `inject:""`         //维护本服内存跳表三榜并代理查询 KvK 跨服三榜
+	worldCityHooks      WorldCityHooks               `inject:"optional"` //玩家建城/摘城/迁城等大地图联动回调接口
+	forceKvkReturnHook  ForceKvkReturnHook           `inject:"optional"` //在 PlayerActor 内触发 KvK 赛季结束强制离开战场返乡逻辑
+
+	onlineMu           sync.RWMutex    //保护在线玩家与 Session 映射并发读写的读写锁
+	playerID2SessionID map[int64]int64 //在线玩家 ID 到当前活跃 WebSocket 会话 ID 的实时路由表
+}
+
+/*
+功能: ensureOnlineMap 确保在线玩家与 Session 映射表已初始化
+*/
+func (playerManager *PlayerManager) ensureOnlineMap() {
+	playerManager.onlineMu.Lock()
+	if playerManager.playerID2SessionID == nil {
+		playerManager.playerID2SessionID = make(map[int64]int64)
+	}
+	playerManager.onlineMu.Unlock()
+}
+
+/*
+功能: RegisterOnlineSession 记录在线玩家对应的会话 ID（供广播与下推使用）
+*/
+func (playerManager *PlayerManager) RegisterOnlineSession(playerID int64, sessionID int64) {
+	playerManager.ensureOnlineMap()
+	playerManager.onlineMu.Lock()
+	playerManager.playerID2SessionID[playerID] = sessionID
+	playerManager.onlineMu.Unlock()
+}
+
+/*
+功能: UnregisterOnlineSession 移除玩家在线会话索引
+*/
+func (playerManager *PlayerManager) UnregisterOnlineSession(playerID int64) {
+	playerManager.onlineMu.Lock()
+	delete(playerManager.playerID2SessionID, playerID)
+	playerManager.onlineMu.Unlock()
+}
+
+/*
+功能: GetOnlineSessionID 查询玩家当前在线会话 ID（离线返回 0）
+*/
+func (playerManager *PlayerManager) GetOnlineSessionID(playerID int64) int64 {
+	playerManager.onlineMu.RLock()
+	defer playerManager.onlineMu.RUnlock()
+	return playerManager.playerID2SessionID[playerID]
+}
+
+/*
+功能: OnlinePlayerCount 返回本服当前在线玩家总数
+*/
+func (playerManager *PlayerManager) OnlinePlayerCount() int32 {
+	playerManager.onlineMu.RLock()
+	defer playerManager.onlineMu.RUnlock()
+	return int32(len(playerManager.playerID2SessionID))
+}
+
+/*
+功能: AllOnlineSessions 返回所有在线玩家对应的会话 ID 列表快照
+*/
+func (playerManager *PlayerManager) AllOnlineSessions() []int64 {
+	playerManager.onlineMu.RLock()
+	defer playerManager.onlineMu.RUnlock()
+	out := make([]int64, 0, len(playerManager.playerID2SessionID))
+	for _, sid := range playerManager.playerID2SessionID {
+		if sid > 0 {
+			out = append(out, sid)
 		}
-		// 首次建档立即落盘 MongoDB
-		if _, err := mongo.Db.DbPlayer.Insert(dbPlayer); err != nil {
-			return nil, err
+	}
+	return out
+}
+
+/*
+功能: PersistPlayer 将 PlayerActor 内存主档立即落盘至本服独占库 s<serverId>.db_player 并同步全局账号角色摘要
+*/
+func (playerManager *PlayerManager) PersistPlayer(playerActor *playeractor.PlayerActor) {
+	player := playerActor.State.Player
+	if player == nil || player.Doc == nil {
+		return
+	}
+	player.Doc.UpdatedAt = clock.NowMillis()
+	if mongo.Db.DbPlayer != nil {
+		if err := mongo.Db.DbPlayer.Replace(player.Doc.PlayerID, player.Doc); err != nil {
+			slog.Error("persist db_player failed", "playerId", player.Doc.PlayerID, "error", err)
 		}
-		slog.Info("new player created and persisted",
-			"playerId", playerID,
-			"account", playerLoginAsk.GetAccount(),
-			"beans", dbPlayer.Beans,
-			"score", dbPlayer.Score,
+	}
+	playerActor.State.Dirty = false
+
+	// 同步更新 global.db_account 中的角色等级/战力摘要，便于 Portal 选服展示
+	if mongo.Db.DbAccount != nil && player.Doc.Account != "" {
+		_, _ = mongo.Db.DbAccount.UpdateOne(
+			bson.M{"_id": player.Doc.Account, "players.player_id": player.Doc.PlayerID},
+			bson.M{"$set": bson.M{
+				"players.$.nickname":          player.Doc.Nickname,
+				"players.$.castle_level":      player.CastleLevel(),
+				"players.$.power":             player.Doc.SlgData.Power,
+				"players.$.current_server_id": player.Doc.CurrentServerID,
+				"updated_at":                  player.Doc.UpdatedAt,
+			}},
 		)
 	}
+}
 
-	playerActor.State.Player = model.FromDbPlayer(dbPlayer)
-	playerActor.State.SessionID = playerLoginAsk.GetSessionId()
-	playerActor.State.Dirty = false
-	playerActor.State.Matching = false
-	playerActor.State.RoomID = 0
-	playerActor.State.RoomNodeID = 0
+/*
+功能: SendProtoToActor 向 PlayerActor 当前绑定的客户端会话推送消息
+*/
+func (playerManager *PlayerManager) SendProtoToActor(playerActor *playeractor.PlayerActor, msgID clientpb.MsgId, msg proto.Message) {
+	if playerActor.State.SessionID <= 0 {
+		return
+	}
+	playerManager.sessionService.NotifySendProto(playerActor.State.SessionID, msgID, msg)
+}
 
-	// 兜底退出钩子：确保任何退出路径都能将脏主档刷入 MongoDB
-	playerActor.OnClose(func() {
-		playerManager.saveIfDirty(playerActor.State, false)
-	})
-
-	// 1. 推送最新玩家档案
-	playerManager.pushPlayerInfo(playerActor.State)
-
-	// 2. 查询 Center 是否存在未结束对局，支持跨 Game 节点断线重连
-	hasActiveRoom := false
-	var activeRoomID int64
-
-	routeAnswer, routeErr := rpc.CallCenter(rpcpb.CenterRpcServiceClient.GomokuQueryRoute, &rpcpb.CenterGomokuQueryRouteAsk{
-		PlayerId: playerID,
-	})
-	if routeErr != nil {
-		slog.Warn("query gomoku active room route failed during login", "playerId", playerID, "error", routeErr)
-	} else if routeAnswer.GetInRoom() {
-		reconnectAnswer, reconnectErr := rpc.CallGomokuRoom(routeAnswer.GetRoomNodeId(), rpcpb.GomokuRoomRpcServiceClient.PlayerReconnect, &rpcpb.RoomPlayerReconnectAsk{
-			RoomId:     routeAnswer.GetRoomId(),
-			PlayerId:   playerID,
-			GameNodeId: playerManager.appConfig.Node.ID,
-			Brief:      playerActor.State.Player.ToBrief(),
+/*
+功能: SyncPowerAndCityMeta 重算属性战力并同步本服跳表、大地图主城元数据与联盟服战力
+*/
+func (playerManager *PlayerManager) SyncPowerAndCityMeta(playerActor *playeractor.PlayerActor) {
+	player := playerActor.State.Player
+	if player == nil {
+		return
+	}
+	power := player.RecalcAllAttrs()
+	if !playerManager.appConfig.Node.IsKvkMode() {
+		playerManager.rankService.PostUpdateScore(
+			clientpb.RankType_RANK_TYPE_SLG_POWER,
+			player.Doc.PlayerID,
+			player.Doc.Nickname,
+			player.Doc.AllianceTag,
+			player.Doc.HomeSectorID,
+			power,
+		)
+	}
+	if playerManager.worldCityHooks != nil {
+		playerManager.worldCityHooks.SyncPlayerCityMeta(
+			player.Doc.PlayerID,
+			player.Doc.Nickname,
+			player.Doc.AllianceID,
+			player.Doc.AllianceTag,
+			player.CastleLevel(),
+			power,
+			player.Doc.SlgData.ShieldEndMs,
+			player.Doc.SlgData.WallHP,
+			player.Doc.SlgData.MaxWallHP,
+			player.Doc.SlgData.BurnEndMs,
+		)
+	}
+	if player.Doc.AllianceID > 0 {
+		rpc.PostAlliance(player.Doc.HomeSectorID, rpcpb.AllianceRpcServiceClient.UpdateMemberServer, &rpcpb.AllianceRpcUpdateMemberServerAsk{
+			SectorId:        player.Doc.HomeSectorID,
+			PlayerId:        player.Doc.PlayerID,
+			AllianceId:      player.Doc.AllianceID,
+			CurrentServerId: playerManager.appConfig.Node.EffectiveServerID(),
+			Online:          playerActor.State.SessionID > 0,
+			Power:           power,
+			Nickname:        player.Doc.Nickname,
 		})
-		if reconnectErr == nil && reconnectAnswer.GetCode() == clientpb.ErrorCode_ERROR_CODE_OK {
-			hasActiveRoom = true
-			activeRoomID = routeAnswer.GetRoomId()
-			playerActor.State.RoomID = routeAnswer.GetRoomId()
-			playerActor.State.RoomNodeID = routeAnswer.GetRoomNodeId()
-			// 更新带 roomId 的最新档案
-			playerManager.pushPlayerInfo(playerActor.State)
-			slog.Info("player reconnected to active gomoku room",
-				"playerId", playerID,
-				"roomId", activeRoomID,
-				"roomNodeId", playerActor.State.RoomNodeID,
-			)
+	}
+}
+
+/*
+功能: HandlePlayerOnline PlayerActor 上线（加载本服库或首次建档 -> 同步联盟科技 -> 幂等建城防孤儿城 -> 检查到期队列 -> 推送主档）
+*/
+func (playerManager *PlayerManager) HandlePlayerOnline(
+	playerActor *playeractor.PlayerActor,
+	ask *rpcpb.PlayerOnlineAsk,
+) (*rpcpb.PlayerOnlineAnswer, error) {
+	playerID := playerActor.ID.PlayerID
+	selfServerID := playerManager.appConfig.Node.EffectiveServerID()
+	isKvk := playerManager.appConfig.Node.IsKvkMode()
+
+	if playerActor.State.Player == nil {
+		var doc *db.DbPlayer
+		if mongo.Db.DbPlayer != nil {
+			loaded, err := mongo.Db.DbPlayer.FindOne(playerID)
+			if err != nil {
+				return &rpcpb.PlayerOnlineAnswer{Ok: false, Code: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)}, nil
+			}
+			doc = loaded
+		}
+		if doc == nil {
+			if isKvk {
+				return &rpcpb.PlayerOnlineAnswer{Ok: false, Code: int32(clientpb.ErrorCode_LOGIN_KVK_DIRECT_FORBIDDEN)}, nil
+			}
+			player := model.NewDefaultPlayerModel(playerID, ask.GetAccount(), ask.GetNickname(), ask.GetHomeSectorId(), selfServerID)
+			playerActor.State.Player = player
+			playerActor.State.Dirty = true
+			playerManager.PersistPlayer(playerActor)
 		} else {
-			slog.Warn("active gomoku room no longer reachable on reconnect, cleaning stale route",
-				"playerId", playerID,
-				"roomId", routeAnswer.GetRoomId(),
-				"roomNodeId", routeAnswer.GetRoomNodeId(),
-				"error", reconnectErr,
-			)
-			rpc.PostCenter(rpcpb.CenterRpcServiceClient.GomokuRemoveRoute, &rpcpb.CenterGomokuRemoveRouteAsk{
-				RoomId: routeAnswer.GetRoomId(),
-			})
+			doc.CurrentServerID = selfServerID
+			playerActor.State.Player = model.WrapPlayerDoc(doc)
 		}
 	}
 
-	// 3. 推送角色登录完成通知
-	playerManager.sessionService.NotifySendProto(
-		playerActor.State.SessionID,
-		clientpb.MsgId_PLAYER_LOGIN_FINISH_PUSH,
-		&clientpb.PlayerLoginFinishPush{
-			PlayerId:      playerID,
-			HasActiveRoom: hasActiveRoom,
-			ActiveRoomId:  activeRoomID,
-		},
-	)
+	player := playerActor.State.Player
+	playerActor.State.SessionID = ask.GetSessionId()
+	playerActor.State.Transferring = false
+	playerManager.RegisterOnlineSession(playerID, ask.GetSessionId())
 
-	return &rpcpb.PlayerLoginAnswer{
-		Code:     clientpb.ErrorCode_ERROR_CODE_OK,
-		PlayerId: playerID,
+	// 同步独立联盟服中的最新联盟归属与联盟科技等级，并更新成员当前所在服（支持本服与 KvK 1001 互通）
+	if rpc.HasDefaultCluster() {
+		if aInfo, err := rpc.CallAlliance(player.Doc.HomeSectorID, rpcpb.AllianceRpcServiceClient.GetPlayerAlliance, &rpcpb.AllianceRpcGetPlayerAllianceAsk{
+			SectorId: player.Doc.HomeSectorID,
+			PlayerId: playerID,
+		}); err == nil && aInfo != nil {
+			player.Doc.AllianceID = aInfo.GetAllianceId()
+			player.Doc.AllianceTag = aInfo.GetAllianceTag()
+			if aInfo.GetAllianceId() > 0 {
+				player.Doc.SlgData.AllianceTechLevels = aInfo.GetTechLevels()
+				rpc.PostAlliance(player.Doc.HomeSectorID, rpcpb.AllianceRpcServiceClient.UpdateMemberServer, &rpcpb.AllianceRpcUpdateMemberServerAsk{
+					SectorId:        player.Doc.HomeSectorID,
+					PlayerId:        playerID,
+					AllianceId:      aInfo.GetAllianceId(),
+					CurrentServerId: selfServerID,
+					Online:          true,
+					Power:           player.Doc.SlgData.Power,
+					Nickname:        player.Doc.Nickname,
+				})
+			} else {
+				player.Doc.SlgData.AllianceTechLevels = map[int32]int32{}
+			}
+			player.RecalcAllAttrs()
+		}
+	}
+
+	// 幂等校验/自愈本服主城（防孤儿态无城、防双城）
+	cityObjID, cityX, cityY := player.ActiveCityCoords(isKvk)
+	if playerManager.worldCityHooks != nil {
+		ensuredObjID, ensuredX, ensuredY, ok := playerManager.worldCityHooks.EnsurePlayerCity(
+			playerID,
+			player.Doc.Nickname,
+			player.Doc.AllianceID,
+			player.Doc.AllianceTag,
+			player.Doc.HomeSectorID,
+			player.CastleLevel(),
+			player.Doc.SlgData.Power,
+			cityObjID,
+		)
+		if ok {
+			cityObjID, cityX, cityY = ensuredObjID, ensuredX, ensuredY
+			if isKvk {
+				player.Doc.CrossCityObjID = ensuredObjID
+				player.Doc.CrossCityX = ensuredX
+				player.Doc.CrossCityY = ensuredY
+			} else {
+				player.Doc.SlgCityObjID = ensuredObjID
+				player.Doc.SlgCityX = ensuredX
+				player.Doc.SlgCityY = ensuredY
+			}
+			playerActor.State.Dirty = true
+		}
+	}
+
+	// 结算离线期间已完工的内城队列并刷新体力
+	nowMs := clock.NowMillis()
+	player.RefreshStamina(nowMs)
+	playerManager.SettleFinishedQueues(playerActor, nowMs, false)
+	playerManager.SyncPowerAndCityMeta(playerActor)
+	if playerActor.State.Dirty {
+		playerManager.PersistPlayer(playerActor)
+	}
+
+	brief := player.ToBriefProto()
+	briefRaw, _ := proto.Marshal(brief)
+
+	playerActor.OnClose(func() {
+		playerManager.UnregisterOnlineSession(playerID)
+	})
+
+	return &rpcpb.PlayerOnlineAnswer{
+		Ok:        true,
+		Code:      int32(clientpb.ErrorCode_ERROR_CODE_OK),
+		BriefRaw:  briefRaw,
+		CityObjId: cityObjID,
+		CityX:     cityX,
+		CityY:     cityY,
 	}, nil
 }
 
-// 功能：在 PlayerActor 邮箱内分发客户端上行请求（归属 PlayerActor 的业务协议由本层执行）
+/*
+功能: HandlePlayerClientMsg 分发客户端上行协议到各业务模块 Handler（切服冻结中拒绝修改操作）
+*/
 func (playerManager *PlayerManager) HandlePlayerClientMsg(
 	playerActor *playeractor.PlayerActor,
-	playerClientMsgAsk *rpcpb.PlayerClientMsgAsk,
+	ask *rpcpb.PlayerClientMsgAsk,
 ) (*rpcpb.PlayerClientMsgAnswer, error) {
-	if playerClientMsgAsk.GetSessionId() != playerActor.State.SessionID {
-		return &rpcpb.PlayerClientMsgAnswer{}, nil
+	if playerActor.State.Player == nil {
+		return &rpcpb.PlayerClientMsgAnswer{Ok: false}, nil
 	}
-	msgID := clientpb.MsgId(playerClientMsgAsk.GetMsgId())
-	if !network.Dispatch(playerManager.dispatcher, playerActor, msgID, playerClientMsgAsk.GetBody()) {
-		slog.Warn("unhandled client msg id in player actor",
+	if playerActor.State.Transferring {
+		slog.Warn("ignore client request while player is transferring",
 			"playerId", playerActor.ID.PlayerID,
-			"sessionId", playerActor.State.SessionID,
-			"msgId", msgID.String(),
+			"msgId", ask.GetMsgId(),
 		)
+		return &rpcpb.PlayerClientMsgAnswer{Ok: false}, nil
 	}
-	return &rpcpb.PlayerClientMsgAnswer{}, nil
+	msgID := clientpb.MsgId(ask.GetMsgId())
+	// 每次业务请求前先按 GameClock 结算已到期队列
+	playerManager.SettleFinishedQueues(playerActor, clock.NowMillis(), true)
+	ok := network.Dispatch(playerManager.clientMsgDispatcher, playerActor, msgID, ask.GetBody())
+	return &rpcpb.PlayerClientMsgAnswer{Ok: ok}, nil
 }
 
-// 功能：在 PlayerActor 邮箱内按上海时区自然日串行校验并发放每日免费欢乐豆
-func (playerManager *PlayerManager) HandleDailyClaim(playerActor *playeractor.PlayerActor) {
-	todayDay := model.ShanghaiTodayString()
-	playerModel := playerActor.State.Player
-	if playerModel.LastClaimDay == todayDay {
-		playerManager.sessionService.NotifySendProto(
-			playerActor.State.SessionID,
-			clientpb.MsgId_DAILY_CLAIM_RESP,
-			&clientpb.DailyClaimResp{
-				Code:       clientpb.ErrorCode_DAILY_ALREADY_CLAIMED,
-				ClaimBeans: 0,
-				TotalBeans: playerModel.Beans,
-				ClaimDay:   todayDay,
-			},
-		)
-		return
+/*
+功能: SettleFinishedQueues 检查并结算所有已到期（finishTimeMs <= nowMs）的建筑/科技/造兵/治疗队列
+*/
+func (playerManager *PlayerManager) SettleFinishedQueues(playerActor *playeractor.PlayerActor, nowMs int64, pushClient bool) int {
+	player := playerActor.State.Player
+	if player == nil || len(player.Doc.SlgData.Queues) == 0 {
+		return 0
 	}
-
-	claimBeans := config.Global().DailyClaimBeans
-	playerModel.Beans += claimBeans
-	playerModel.LastClaimDay = todayDay
-	playerModel.UpdatedAt = time.Now().UnixMilli()
+	isKvk := playerManager.appConfig.Node.IsKvkMode()
+	remaining := make([]db.DbSlgQueue, 0, len(player.Doc.SlgData.Queues))
+	finished := make([]db.DbSlgQueue, 0)
+	for _, q := range player.Doc.SlgData.Queues {
+		if q.FinishTimeMs <= nowMs {
+			finished = append(finished, q)
+		} else {
+			remaining = append(remaining, q)
+		}
+	}
+	if len(finished) == 0 {
+		return 0
+	}
+	player.Doc.SlgData.Queues = remaining
+	for _, q := range finished {
+		switch q.QueueType {
+		case 1: // 建筑升级完工
+			if q.TargetLevel > player.Doc.SlgData.Buildings[q.TargetID] {
+				player.Doc.SlgData.Buildings[q.TargetID] = q.TargetLevel
+			}
+		case 2: // 学院科技研发完工
+			if q.TargetLevel > player.Doc.SlgData.TechLevels[q.TargetID] {
+				player.Doc.SlgData.TechLevels[q.TargetID] = q.TargetLevel
+			}
+		case 3: // 兵营造兵完工
+			player.Doc.SlgData.IdleTroops[q.TargetID] += q.TargetLevel
+		case 4: // 医院治疗完工
+			if len(q.HealTroops) > 0 {
+				for uID, cnt := range q.HealTroops {
+					player.Doc.SlgData.IdleTroops[uID] += cnt
+				}
+			} else if q.TargetID > 0 && q.TargetLevel > 0 {
+				player.Doc.SlgData.IdleTroops[q.TargetID] += q.TargetLevel
+			}
+		}
+	}
 	playerActor.State.Dirty = true
+	playerManager.SyncPowerAndCityMeta(playerActor)
 
-	playerManager.sessionService.NotifySendProto(
-		playerActor.State.SessionID,
-		clientpb.MsgId_DAILY_CLAIM_RESP,
-		&clientpb.DailyClaimResp{
-			Code:       clientpb.ErrorCode_ERROR_CODE_OK,
-			ClaimBeans: claimBeans,
-			TotalBeans: playerModel.Beans,
-			ClaimDay:   todayDay,
-		},
-	)
-	playerManager.pushPlayerInfo(playerActor.State)
-
-	slog.Info("player claimed daily beans",
-		"playerId", playerModel.PlayerID,
-		"claimDay", todayDay,
-		"claimBeans", claimBeans,
-		"totalBeans", playerModel.Beans,
-	)
-}
-
-// 功能：接收后台每 5 分钟定时存盘广播，仅对脏数据写库
-func (playerManager *PlayerManager) HandlePlayerSaveTick(
-	playerActor *playeractor.PlayerActor,
-) (*rpcpb.PlayerSaveTickAnswer, error) {
-	playerManager.saveIfDirty(playerActor.State, false)
-	return &rpcpb.PlayerSaveTickAnswer{}, nil
-}
-
-// 功能：向在线玩家所属会话转发下行推送消息
-func (playerManager *PlayerManager) HandlePlayerPushClientMsg(
-	playerActor *playeractor.PlayerActor,
-	playerPushClientMsgAsk *rpcpb.PlayerPushClientMsgAsk,
-) (*rpcpb.PlayerPushClientMsgAnswer, error) {
-	if playerActor.State.SessionID <= 0 {
-		return &rpcpb.PlayerPushClientMsgAnswer{Delivered: false}, nil
-	}
-	playerManager.sessionService.NotifySendRaw(playerActor.State.SessionID, playerPushClientMsgAsk.GetMsgId(), playerPushClientMsgAsk.GetBody())
-	return &rpcpb.PlayerPushClientMsgAnswer{Delivered: true}, nil
-}
-
-// 功能：处理玩家下线（排队中自动向 Center 取消并按 removed 退豆、在房中通知 Room 离线、强制落盘后关闭 Actor）
-func (playerManager *PlayerManager) HandlePlayerLogout(
-	playerActor *playeractor.PlayerActor,
-	playerLogoutAsk *rpcpb.PlayerLogoutAsk,
-) (*rpcpb.PlayerLogoutAnswer, error) {
-	playerManager.performLogoutCleanup(playerActor, playerLogoutAsk.GetReason())
-	playerActor.Close()
-	return &rpcpb.PlayerLogoutAnswer{}, nil
-}
-
-// 功能：停服保存玩家主档并关闭 PlayerActor
-func (playerManager *PlayerManager) HandlePlayerShutdown(
-	playerActor *playeractor.PlayerActor,
-) (*rpcpb.PlayerShutdownAnswer, error) {
-	playerManager.performLogoutCleanup(playerActor, "server_shutdown")
-	playerActor.Close()
-	return &rpcpb.PlayerShutdownAnswer{}, nil
-}
-
-func (playerManager *PlayerManager) performLogoutCleanup(
-	playerActor *playeractor.PlayerActor,
-	reason string,
-) {
-	playerModel := playerActor.State.Player
-	if playerModel == nil {
-		return
-	}
-
-	// 1. 若处于匹配排队中，先向 Center 确认移出；仅当 removed == true 才退还入场豆
-	if playerActor.State.Matching {
-		cancelAnswer, err := rpc.CallCenter(rpcpb.CenterRpcServiceClient.GomokuMatchCancel, &rpcpb.CenterGomokuMatchCancelAsk{
-			PlayerId: playerModel.PlayerID,
+	if pushClient && playerActor.State.SessionID > 0 {
+		citySnap := player.ToCitySnapshotProto(isKvk)
+		for _, q := range finished {
+			playerManager.SendProtoToActor(playerActor, clientpb.MsgId_SLG_QUEUE_FINISH_PUSH, &clientpb.SlgQueueFinishPush{
+				QueueId:     q.QueueID,
+				QueueType:   q.QueueType,
+				TargetId:    q.TargetID,
+				ResultCount: q.TargetLevel,
+				City:        citySnap,
+			})
+		}
+		playerManager.SendProtoToActor(playerActor, clientpb.MsgId_SLG_ATTR_UPDATE_PUSH, &clientpb.SlgAttrUpdatePush{
+			Attrs: citySnap.GetAttrs(),
 		})
-		playerActor.State.Matching = false
-		if err == nil && cancelAnswer.GetRemoved() {
-			refundBeans := config.Global().MatchEntryFee
-			playerModel.Beans += refundBeans
-			playerModel.UpdatedAt = time.Now().UnixMilli()
+	}
+	return len(finished)
+}
+
+/*
+功能: HandlePlayerQueueTick 1 秒周期队列到期检查
+*/
+func (playerManager *PlayerManager) HandlePlayerQueueTick(playerActor *playeractor.PlayerActor, ask *rpcpb.PlayerQueueTickAsk) (*rpcpb.PlayerQueueTickAnswer, error) {
+	nowMs := ask.GetNowMs()
+	if nowMs <= 0 {
+		nowMs = clock.NowMillis()
+	}
+	playerManager.SettleFinishedQueues(playerActor, nowMs, true)
+	return &rpcpb.PlayerQueueTickAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandlePlayerSaveTick 5 分钟周期脏数据定时存盘
+*/
+func (playerManager *PlayerManager) HandlePlayerSaveTick(playerActor *playeractor.PlayerActor) (*rpcpb.PlayerSaveTickAnswer, error) {
+	if playerActor.State.Dirty {
+		playerManager.PersistPlayer(playerActor)
+	}
+	return &rpcpb.PlayerSaveTickAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandlePlayerOffline 向下线玩家会话解绑并保存档案（注意：断线绝不销毁地图城池与外出行军，保活档案！）
+*/
+func (playerManager *PlayerManager) HandlePlayerOffline(playerActor *playeractor.PlayerActor, ask *rpcpb.PlayerOfflineAsk) (*rpcpb.PlayerOfflineAnswer, error) {
+	if ask.GetSessionId() > 0 && playerActor.State.SessionID != ask.GetSessionId() {
+		return &rpcpb.PlayerOfflineAnswer{Ok: true}, nil
+	}
+	playerActor.State.SessionID = 0
+	playerManager.UnregisterOnlineSession(playerActor.ID.PlayerID)
+	if playerActor.State.Player != nil && playerActor.State.Player.Doc.AllianceID > 0 {
+		rpc.PostAlliance(playerActor.State.Player.Doc.HomeSectorID, rpcpb.AllianceRpcServiceClient.UpdateMemberServer, &rpcpb.AllianceRpcUpdateMemberServerAsk{
+			SectorId:        playerActor.State.Player.Doc.HomeSectorID,
+			PlayerId:        playerActor.ID.PlayerID,
+			AllianceId:      playerActor.State.Player.Doc.AllianceID,
+			CurrentServerId: playerManager.appConfig.Node.EffectiveServerID(),
+			Online:          false,
+		})
+	}
+	playerManager.PersistPlayer(playerActor)
+	playerActor.Close()
+	return &rpcpb.PlayerOfflineAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandlePlayerAllianceNotify 处理独立联盟服主动推送通知（帮助减时 max(1分钟, 1%) / 科技升级重算属性 / 入盟与踢出）
+*/
+func (playerManager *PlayerManager) HandlePlayerAllianceNotify(
+	playerActor *playeractor.PlayerActor,
+	ask *rpcpb.PlayerAllianceNotifyInternalAsk,
+) (*rpcpb.PlayerAllianceNotifyInternalAnswer, error) {
+	player := playerActor.State.Player
+	if player == nil {
+		return &rpcpb.PlayerAllianceNotifyInternalAnswer{Ok: false}, nil
+	}
+	isKvk := playerManager.appConfig.Node.IsKvkMode()
+	nowMs := clock.NowMillis()
+
+	switch ask.GetEventType() {
+	case 1: // 入盟通过
+		player.Doc.AllianceID = ask.GetAllianceId()
+		player.Doc.AllianceTag = ask.GetAllianceTag()
+		if len(ask.GetTechLevels()) > 0 {
+			player.Doc.SlgData.AllianceTechLevels = ask.GetTechLevels()
+		}
+		playerActor.State.Dirty = true
+		playerManager.SyncPowerAndCityMeta(playerActor)
+
+	case 2: // 被踢出联盟
+		player.Doc.AllianceID = 0
+		player.Doc.AllianceTag = ""
+		player.Doc.SlgData.AllianceTechLevels = map[int32]int32{}
+		playerActor.State.Dirty = true
+		playerManager.SyncPowerAndCityMeta(playerActor)
+
+	case 4: // 盟友点击帮助：立刻缩短对应队列 max(60秒, 剩余时间1%)！
+		queueID := ask.GetQueueId()
+		for i := range player.Doc.SlgData.Queues {
+			q := &player.Doc.SlgData.Queues[i]
+			if q.QueueID != queueID {
+				continue
+			}
+			remainMs := q.FinishTimeMs - nowMs
+			if remainMs > 0 {
+				reduceMs := int64(math.Max(60_000, float64(remainMs)*0.01))
+				q.FinishTimeMs -= reduceMs
+			}
+			if ask.GetHelpCount() > q.HelpCount {
+				q.HelpCount = ask.GetHelpCount()
+			} else {
+				q.HelpCount++
+			}
 			playerActor.State.Dirty = true
-			slog.Info("refunded match entry fee on logout cancel",
-				"playerId", playerModel.PlayerID,
-				"refundBeans", refundBeans,
-				"reason", reason,
-			)
+			break
+		}
+		playerManager.SettleFinishedQueues(playerActor, nowMs, true)
+		playerManager.SendProtoToActor(playerActor, clientpb.MsgId_SLG_CITY_UPDATE_PUSH, &clientpb.SlgCityUpdatePush{
+			City: player.ToCitySnapshotProto(isKvk),
+		})
+
+	case 5: // 联盟科技升级：增量重算 SlgAttrTable 并实时推送最新属性面板！
+		player.Doc.SlgData.AllianceTechLevels = ask.GetTechLevels()
+		playerActor.State.Dirty = true
+		playerManager.SyncPowerAndCityMeta(playerActor)
+		playerManager.SendProtoToActor(playerActor, clientpb.MsgId_SLG_ATTR_UPDATE_PUSH, &clientpb.SlgAttrUpdatePush{
+			Attrs: player.AttrTable.ToAttrPanelProto(player.Doc.SlgData.Power, player.WarehouseProtectCap()),
+		})
+	}
+
+	if len(ask.GetAlliancePushRaw()) > 0 && playerActor.State.SessionID > 0 {
+		playerManager.sessionService.NotifySendRaw(playerActor.State.SessionID, int32(clientpb.MsgId_ALLIANCE_UPDATE_PUSH), ask.GetAlliancePushRaw())
+	}
+	if ask.GetEventType() == 1 || ask.GetEventType() == 2 {
+		playerManager.SendProtoToActor(playerActor, clientpb.MsgId_PLAYER_INFO_PUSH, &clientpb.PlayerInfoPush{
+			Brief:        player.ToBriefProto(),
+			ServerTimeMs: nowMs,
+		})
+	}
+	return &rpcpb.PlayerAllianceNotifyInternalAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandlePlayerMarchReturn 接收大地图部队归城入账（存活兵回营 + 重伤兵按医院容量入医院/超容阵亡 + 采集/打野/掠夺资源入包 + 英雄经验 + 击杀/KvK积分）
+*/
+func (playerManager *PlayerManager) HandlePlayerMarchReturn(
+	playerActor *playeractor.PlayerActor,
+	ask *rpcpb.PlayerMarchReturnAsk,
+) (*rpcpb.PlayerMarchReturnAnswer, error) {
+	player := playerActor.State.Player
+	if player == nil {
+		return &rpcpb.PlayerMarchReturnAnswer{Ok: false}, nil
+	}
+	if playerActor.State.ActiveMarchCount > 0 {
+		playerActor.State.ActiveMarchCount--
+	}
+
+	// 1. 释放英雄并结算实战经验
+	for _, heroID := range ask.GetHeroIds() {
+		if h, ok := player.Doc.SlgData.Heroes[heroID]; ok {
+			if h.DeployedTroopID == ask.GetTroopId() {
+				h.DeployedTroopID = 0
+			}
+			if ask.GetHeroExpGain() > 0 {
+				h.Exp += ask.GetHeroExpGain()
+				for h.Level < 60 {
+					needExp := h.Level * 300
+					if h.Exp < needExp {
+						break
+					}
+					h.Exp -= needExp
+					h.Level++
+				}
+			}
 		}
 	}
 
-	// 2. 若正在五子棋对局房间中，异步通知 Room 标记玩家离线（绝不判负、绝不毁房）
-	if playerActor.State.RoomID > 0 && playerActor.State.RoomNodeID > 0 {
-		rpc.PostGomokuRoom(playerActor.State.RoomNodeID, rpcpb.GomokuRoomRpcServiceClient.PlayerOffline, &rpcpb.RoomPlayerOfflineAsk{
-			RoomId:   playerActor.State.RoomID,
-			PlayerId: playerModel.PlayerID,
+	// 2. 存活兵回营
+	for unitID, cnt := range ask.GetSurvivedTroops() {
+		if cnt > 0 {
+			player.Doc.SlgData.IdleTroops[unitID] += cnt
+		}
+	}
+
+	// 3. 重伤兵进医院（超出医院容量部分转为阵亡）
+	hospitalCap := int32(player.AttrTable.Sum(7))
+	if hospitalCap < 2000 {
+		hospitalCap = 2000
+	}
+	var currentWounded int32
+	for _, c := range player.Doc.SlgData.WoundedTroops {
+		currentWounded += c
+	}
+	for unitID, cnt := range ask.GetWoundedTroops() {
+		if cnt <= 0 {
+			continue
+		}
+		avail := hospitalCap - currentWounded
+		if avail <= 0 {
+			break
+		}
+		admit := cnt
+		if admit > avail {
+			admit = avail
+		}
+		player.Doc.SlgData.WoundedTroops[unitID] += admit
+		currentWounded += admit
+	}
+
+	// 4. 采集/打野/掠夺/商队/奇遇资源与道具入包
+	changedItems := make([]*clientpb.ItemStack, 0, len(ask.GetRewardItems()))
+	for itemID, delta := range ask.GetRewardItems() {
+		if delta > 0 {
+			next := player.AddItem(itemID, delta)
+			changedItems = append(changedItems, &clientpb.ItemStack{ItemId: itemID, Count: next})
+		}
+	}
+
+	// 5. 累加击杀并更新本服击杀跳表 / KvK 跨服三榜
+	if ask.GetKillsGain() > 0 {
+		player.Doc.SlgData.TotalKills += ask.GetKillsGain()
+		if !playerManager.appConfig.Node.IsKvkMode() {
+			playerManager.rankService.PostUpdateScore(
+				clientpb.RankType_RANK_TYPE_SLG_KILL,
+				player.Doc.PlayerID,
+				player.Doc.Nickname,
+				player.Doc.AllianceTag,
+				player.Doc.HomeSectorID,
+				player.Doc.SlgData.TotalKills,
+			)
+		}
+	}
+	if ask.GetKvkScoreGain() > 0 && playerManager.appConfig.Node.IsKvkMode() {
+		rpc.PostCenter(rpcpb.CenterRpcServiceClient.KvkReportScore, &rpcpb.CenterKvkReportScoreAsk{
+			PlayerId:     player.Doc.PlayerID,
+			PlayerName:   player.Doc.Nickname,
+			AllianceId:   player.Doc.AllianceID,
+			AllianceTag:  player.Doc.AllianceTag,
+			AllianceName: player.Doc.AllianceTag,
+			HomeSector:   player.Doc.HomeSectorID,
+			ScoreDelta:   ask.GetKvkScoreGain(),
+			KillsDelta:   ask.GetKillsGain(),
 		})
 	}
 
-	// 3. 强制保存最终主档到 MongoDB
-	playerManager.saveIfDirty(playerActor.State, true)
-	slog.Info("player logged out and persisted",
-		"playerId", playerModel.PlayerID,
-		"reason", reason,
-	)
+	playerActor.State.Dirty = true
+	playerManager.SyncPowerAndCityMeta(playerActor)
+	playerManager.PersistPlayer(playerActor)
+
+	if playerActor.State.SessionID > 0 {
+		playerManager.SendProtoToActor(playerActor, clientpb.MsgId_SLG_CITY_UPDATE_PUSH, &clientpb.SlgCityUpdatePush{
+			City: player.ToCitySnapshotProto(playerManager.appConfig.Node.IsKvkMode()),
+		})
+		if len(changedItems) > 0 {
+			playerManager.SendProtoToActor(playerActor, clientpb.MsgId_BAG_UPDATE_PUSH, &clientpb.BagUpdatePush{
+				ChangedItems: changedItems,
+			})
+		}
+	}
+	return &rpcpb.PlayerMarchReturnAnswer{Ok: true}, nil
 }
 
-func (playerManager *PlayerManager) saveIfDirty(playerState *playeractor.PlayerActorState, forceSave bool) {
-	if playerState.Player == nil {
-		return
+/*
+功能: HandlePlayerCityAttacked 主城遭攻城战结算城墙燃烧与非保护资源掠夺
+*/
+func (playerManager *PlayerManager) HandlePlayerCityAttacked(
+	playerActor *playeractor.PlayerActor,
+	ask *rpcpb.PlayerCityAttackedAsk,
+) (*rpcpb.PlayerCityAttackedAnswer, error) {
+	player := playerActor.State.Player
+	if player == nil {
+		return &rpcpb.PlayerCityAttackedAnswer{Ok: false}, nil
 	}
-	if !forceSave && !playerState.Dirty {
-		return
+	if ask.GetWallDamage() > 0 {
+		player.Doc.SlgData.WallHP -= ask.GetWallDamage()
+		if player.Doc.SlgData.WallHP < 0 {
+			player.Doc.SlgData.WallHP = 0
+		}
 	}
-	playerState.Player.UpdatedAt = time.Now().UnixMilli()
-	if err := mongo.Db.DbPlayer.Replace(playerState.Player.PlayerID, playerState.Player.ToDbPlayer()); err != nil {
-		slog.Error("save player doc to mongodb failed",
-			"playerId", playerState.Player.PlayerID,
-			"error", err,
-		)
-		return
+	if ask.GetBurnEndMs() > player.Doc.SlgData.BurnEndMs {
+		player.Doc.SlgData.BurnEndMs = ask.GetBurnEndMs()
 	}
-	playerState.Dirty = false
+
+	protectCap := player.WarehouseProtectCap()
+	actualLoot := make(map[int32]int64)
+	for itemID, reqAmt := range ask.GetLootRequest() {
+		if reqAmt <= 0 {
+			continue
+		}
+		avail := player.ItemCount(itemID) - protectCap
+		if avail <= 0 {
+			continue
+		}
+		take := reqAmt
+		if take > avail {
+			take = avail
+		}
+		player.ConsumeItem(itemID, take)
+		actualLoot[itemID] = take
+	}
+	if ask.GetWallBroken() {
+		player.Doc.SlgData.WallHP = player.Doc.SlgData.MaxWallHP
+	}
+
+	playerActor.State.Dirty = true
+	playerManager.SyncPowerAndCityMeta(playerActor)
+	if playerActor.State.SessionID > 0 {
+		playerManager.SendProtoToActor(playerActor, clientpb.MsgId_SLG_CITY_UPDATE_PUSH, &clientpb.SlgCityUpdatePush{
+			City: player.ToCitySnapshotProto(playerManager.appConfig.Node.IsKvkMode()),
+		})
+	}
+	return &rpcpb.PlayerCityAttackedAnswer{Ok: true, ActualLoot: actualLoot}, nil
 }
 
-func (playerManager *PlayerManager) pushPlayerInfo(playerState *playeractor.PlayerActorState) {
-	if playerState.Player == nil || playerState.SessionID <= 0 {
-		return
+/*
+功能: HandlePlayerPushRaw 向在线玩家直接下发已序列化推送帧
+*/
+func (playerManager *PlayerManager) HandlePlayerPushRaw(playerActor *playeractor.PlayerActor, ask *rpcpb.PlayerPushRawAsk) (*rpcpb.PlayerPushRawAnswer, error) {
+	if playerActor.State.SessionID <= 0 {
+		return &rpcpb.PlayerPushRawAnswer{Ok: false}, nil
 	}
-	playerManager.sessionService.NotifySendProto(
-		playerState.SessionID,
-		clientpb.MsgId_PLAYER_INFO_PUSH,
-		playerState.Player.ToPlayerInfoPush(playerState.Matching, playerState.RoomID),
-	)
+	playerManager.sessionService.NotifySendRaw(playerActor.State.SessionID, ask.GetMsgId(), ask.GetBody())
+	return &rpcpb.PlayerPushRawAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandlePlayerGmGrant GM 发奖（资源/道具/兵力/体力）并实时推送前端刷新
+*/
+func (playerManager *PlayerManager) HandlePlayerGmGrant(playerActor *playeractor.PlayerActor, ask *rpcpb.PlayerGmGrantInternalAsk) (*rpcpb.PlayerGmGrantInternalAnswer, error) {
+	player := playerActor.State.Player
+	if player == nil {
+		return &rpcpb.PlayerGmGrantInternalAnswer{Ok: false}, nil
+	}
+	changed := make([]*clientpb.ItemStack, 0, len(ask.GetItems()))
+	for itemID, cnt := range ask.GetItems() {
+		if cnt > 0 {
+			next := player.AddItem(itemID, cnt)
+			changed = append(changed, &clientpb.ItemStack{ItemId: itemID, Count: next})
+		}
+	}
+	for unitID, cnt := range ask.GetTroops() {
+		if cnt > 0 {
+			player.Doc.SlgData.IdleTroops[unitID] += cnt
+		}
+	}
+	if ask.GetAddStamina() > 0 {
+		player.Doc.SlgData.Stamina += ask.GetAddStamina()
+		maxS := config.Global().SlgStaminaMax
+		if player.Doc.SlgData.Stamina > maxS {
+			player.Doc.SlgData.Stamina = maxS
+		}
+	}
+	playerActor.State.Dirty = true
+	playerManager.SyncPowerAndCityMeta(playerActor)
+	playerManager.PersistPlayer(playerActor)
+	if playerActor.State.SessionID > 0 {
+		playerManager.SendProtoToActor(playerActor, clientpb.MsgId_SLG_CITY_UPDATE_PUSH, &clientpb.SlgCityUpdatePush{
+			City: player.ToCitySnapshotProto(playerManager.appConfig.Node.IsKvkMode()),
+		})
+		if len(changed) > 0 {
+			playerManager.SendProtoToActor(playerActor, clientpb.MsgId_BAG_UPDATE_PUSH, &clientpb.BagUpdatePush{
+				ChangedItems: changed,
+			})
+		}
+	}
+	return &rpcpb.PlayerGmGrantInternalAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandlePlayerForceReturnKvk KvK 赛终强制返乡邮箱内执行
+*/
+func (playerManager *PlayerManager) HandlePlayerForceReturnKvk(playerActor *playeractor.PlayerActor, ask *rpcpb.PlayerForceReturnKvkAsk) (*rpcpb.PlayerForceReturnKvkAnswer, error) {
+	if playerManager.forceKvkReturnHook == nil {
+		return &rpcpb.PlayerForceReturnKvkAnswer{Ok: false}, nil
+	}
+	ok := playerManager.forceKvkReturnHook.ExecutePlayerKvkExit(playerActor, ask.GetOnlineRedirect())
+	return &rpcpb.PlayerForceReturnKvkAnswer{Ok: ok}, nil
+}
+
+/*
+功能: HandlePlayerShutdown 停服全量刷盘并关闭 PlayerActor
+*/
+func (playerManager *PlayerManager) HandlePlayerShutdown(playerActor *playeractor.PlayerActor) (*rpcpb.PlayerShutdownAnswer, error) {
+	playerManager.PersistPlayer(playerActor)
+	playerActor.Close()
+	return &rpcpb.PlayerShutdownAnswer{Ok: true}, nil
+}
+
+/*
+功能: FormatQueueID 生成内城唯一队列 ID
+*/
+func FormatQueueID(queueType int32, targetID int32, nowMs int64) string {
+	return fmt.Sprintf("q-%d-%d-%d", queueType, targetID, nowMs)
 }

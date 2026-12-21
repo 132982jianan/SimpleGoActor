@@ -6,6 +6,7 @@ x-gameserver-common: &gameserver-common
   volumes:
     - ./data/gameserver/bin/gameserver:/app/gameserver:ro
     - ./data/gameserver/config/default.yaml:/app/config/default.yaml:ro
+    - ./data/gameserver/config/json:/app/config/json:ro
   stop_grace_period: 30s
   restart: unless-stopped
   networks:
@@ -64,11 +65,13 @@ services:
     environment:
       NODE_KIND: center
       NODE_ID: "1"
+      NODE_SERVER_ID: "1"
       NODE_PRIVATE_IP: center
       NODE_PUBLIC_IP: ${NODE_PUBLIC_IP:-127.0.0.1}
       RPC_CONFIG_PORT_OFFSET: ${RPC_CONFIG_PORT_OFFSET:-10000}
       ETCD_ENDPOINTS: etcd:2379
       MONGO_URI: mongodb://mongodb:37017
+      MONGO_DB_PREFIX: simplegoactor
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_FORMAT: ${LOG_FORMAT:-text}
     ports:
@@ -79,44 +82,96 @@ services:
       mongodb:
         condition: service_healthy
 
-  room1:
+  alliance1:
     <<: *gameserver-common
-    container_name: simplegoactor-room1
-    command: ["/app/gameserver", "--kind=room", "--id=1", "--config=/app/config/default.yaml"]
+    container_name: simplegoactor-alliance1
+    command: ["/app/gameserver", "--kind=alliance", "--id=1", "--config=/app/config/default.yaml"]
     environment:
-      NODE_KIND: room
+      NODE_KIND: alliance
       NODE_ID: "1"
-      NODE_PRIVATE_IP: room1
+      NODE_SERVER_ID: "1"
+      NODE_PRIVATE_IP: alliance1
       NODE_PUBLIC_IP: ${NODE_PUBLIC_IP:-127.0.0.1}
       RPC_CONFIG_PORT_OFFSET: ${RPC_CONFIG_PORT_OFFSET:-10000}
       ETCD_ENDPOINTS: etcd:2379
       MONGO_URI: mongodb://mongodb:37017
+      MONGO_DB_PREFIX: simplegoactor
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_FORMAT: ${LOG_FORMAT:-text}
     ports:
-      - "${ROOM1_RPC_HOST_PORT:-31400}:21400"
+      - "${ALLIANCE1_RPC_HOST_PORT:-31400}:21400"
     depends_on:
       etcd:
         condition: service_healthy
       mongodb:
         condition: service_healthy
 
-  room2:
+  alliance2:
     <<: *gameserver-common
-    container_name: simplegoactor-room2
-    command: ["/app/gameserver", "--kind=room", "--id=2", "--config=/app/config/default.yaml"]
+    container_name: simplegoactor-alliance2
+    command: ["/app/gameserver", "--kind=alliance", "--id=2", "--config=/app/config/default.yaml"]
     environment:
-      NODE_KIND: room
+      NODE_KIND: alliance
       NODE_ID: "2"
-      NODE_PRIVATE_IP: room2
+      NODE_SERVER_ID: "2"
+      NODE_PRIVATE_IP: alliance2
       NODE_PUBLIC_IP: ${NODE_PUBLIC_IP:-127.0.0.1}
       RPC_CONFIG_PORT_OFFSET: ${RPC_CONFIG_PORT_OFFSET:-10000}
       ETCD_ENDPOINTS: etcd:2379
       MONGO_URI: mongodb://mongodb:37017
+      MONGO_DB_PREFIX: simplegoactor
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_FORMAT: ${LOG_FORMAT:-text}
     ports:
-      - "${ROOM2_RPC_HOST_PORT:-31401}:21401"
+      - "${ALLIANCE2_RPC_HOST_PORT:-31401}:21401"
+    depends_on:
+      etcd:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+  alliance3:
+    <<: *gameserver-common
+    container_name: simplegoactor-alliance3
+    command: ["/app/gameserver", "--kind=alliance", "--id=3", "--config=/app/config/default.yaml"]
+    environment:
+      NODE_KIND: alliance
+      NODE_ID: "3"
+      NODE_SERVER_ID: "3"
+      NODE_PRIVATE_IP: alliance3
+      NODE_PUBLIC_IP: ${NODE_PUBLIC_IP:-127.0.0.1}
+      RPC_CONFIG_PORT_OFFSET: ${RPC_CONFIG_PORT_OFFSET:-10000}
+      ETCD_ENDPOINTS: etcd:2379
+      MONGO_URI: mongodb://mongodb:37017
+      MONGO_DB_PREFIX: simplegoactor
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+    ports:
+      - "${ALLIANCE3_RPC_HOST_PORT:-31402}:21402"
+    depends_on:
+      etcd:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+  alliance4:
+    <<: *gameserver-common
+    container_name: simplegoactor-alliance4
+    command: ["/app/gameserver", "--kind=alliance", "--id=4", "--config=/app/config/default.yaml"]
+    environment:
+      NODE_KIND: alliance
+      NODE_ID: "4"
+      NODE_SERVER_ID: "4"
+      NODE_PRIVATE_IP: alliance4
+      NODE_PUBLIC_IP: ${NODE_PUBLIC_IP:-127.0.0.1}
+      RPC_CONFIG_PORT_OFFSET: ${RPC_CONFIG_PORT_OFFSET:-10000}
+      ETCD_ENDPOINTS: etcd:2379
+      MONGO_URI: mongodb://mongodb:37017
+      MONGO_DB_PREFIX: simplegoactor
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+    ports:
+      - "${ALLIANCE4_RPC_HOST_PORT:-31403}:21403"
     depends_on:
       etcd:
         condition: service_healthy
@@ -126,15 +181,18 @@ services:
   game1:
     <<: *gameserver-common
     container_name: simplegoactor-game1
-    command: ["/app/gameserver", "--kind=game", "--id=1", "--config=/app/config/default.yaml"]
+    command: ["/app/gameserver", "--kind=game", "--id=1", "--server-id=1", "--server-mode=normal", "--config=/app/config/default.yaml"]
     environment:
       NODE_KIND: game
       NODE_ID: "1"
+      NODE_SERVER_ID: "1"
+      NODE_SERVER_MODE: normal
       NODE_PRIVATE_IP: game1
       NODE_PUBLIC_IP: ${NODE_PUBLIC_IP:-127.0.0.1}
       RPC_CONFIG_PORT_OFFSET: ${RPC_CONFIG_PORT_OFFSET:-10000}
       ETCD_ENDPOINTS: etcd:2379
       MONGO_URI: mongodb://mongodb:37017
+      MONGO_DB_PREFIX: simplegoactor
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_FORMAT: ${LOG_FORMAT:-text}
     ports:
@@ -149,20 +207,127 @@ services:
   game2:
     <<: *gameserver-common
     container_name: simplegoactor-game2
-    command: ["/app/gameserver", "--kind=game", "--id=2", "--config=/app/config/default.yaml"]
+    command: ["/app/gameserver", "--kind=game", "--id=2", "--server-id=2", "--server-mode=normal", "--config=/app/config/default.yaml"]
     environment:
       NODE_KIND: game
       NODE_ID: "2"
+      NODE_SERVER_ID: "2"
+      NODE_SERVER_MODE: normal
       NODE_PRIVATE_IP: game2
       NODE_PUBLIC_IP: ${NODE_PUBLIC_IP:-127.0.0.1}
       RPC_CONFIG_PORT_OFFSET: ${RPC_CONFIG_PORT_OFFSET:-10000}
       ETCD_ENDPOINTS: etcd:2379
       MONGO_URI: mongodb://mongodb:37017
+      MONGO_DB_PREFIX: simplegoactor
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_FORMAT: ${LOG_FORMAT:-text}
     ports:
       - "${GAME2_WS_HOST_PORT:-30101}:20101"
       - "${GAME2_RPC_HOST_PORT:-31201}:21201"
+    depends_on:
+      etcd:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+  game3:
+    <<: *gameserver-common
+    container_name: simplegoactor-game3
+    command: ["/app/gameserver", "--kind=game", "--id=3", "--server-id=3", "--server-mode=normal", "--config=/app/config/default.yaml"]
+    environment:
+      NODE_KIND: game
+      NODE_ID: "3"
+      NODE_SERVER_ID: "3"
+      NODE_SERVER_MODE: normal
+      NODE_PRIVATE_IP: game3
+      NODE_PUBLIC_IP: ${NODE_PUBLIC_IP:-127.0.0.1}
+      RPC_CONFIG_PORT_OFFSET: ${RPC_CONFIG_PORT_OFFSET:-10000}
+      ETCD_ENDPOINTS: etcd:2379
+      MONGO_URI: mongodb://mongodb:37017
+      MONGO_DB_PREFIX: simplegoactor
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+    ports:
+      - "${GAME3_WS_HOST_PORT:-30102}:20102"
+      - "${GAME3_RPC_HOST_PORT:-31202}:21202"
+    depends_on:
+      etcd:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+  game4:
+    <<: *gameserver-common
+    container_name: simplegoactor-game4
+    command: ["/app/gameserver", "--kind=game", "--id=4", "--server-id=4", "--server-mode=normal", "--config=/app/config/default.yaml"]
+    environment:
+      NODE_KIND: game
+      NODE_ID: "4"
+      NODE_SERVER_ID: "4"
+      NODE_SERVER_MODE: normal
+      NODE_PRIVATE_IP: game4
+      NODE_PUBLIC_IP: ${NODE_PUBLIC_IP:-127.0.0.1}
+      RPC_CONFIG_PORT_OFFSET: ${RPC_CONFIG_PORT_OFFSET:-10000}
+      ETCD_ENDPOINTS: etcd:2379
+      MONGO_URI: mongodb://mongodb:37017
+      MONGO_DB_PREFIX: simplegoactor
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+    ports:
+      - "${GAME4_WS_HOST_PORT:-30103}:20103"
+      - "${GAME4_RPC_HOST_PORT:-31203}:21203"
+    depends_on:
+      etcd:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+  game5:
+    <<: *gameserver-common
+    container_name: simplegoactor-game5
+    command: ["/app/gameserver", "--kind=game", "--id=5", "--server-id=5", "--server-mode=normal", "--config=/app/config/default.yaml"]
+    environment:
+      NODE_KIND: game
+      NODE_ID: "5"
+      NODE_SERVER_ID: "5"
+      NODE_SERVER_MODE: normal
+      NODE_PRIVATE_IP: game5
+      NODE_PUBLIC_IP: ${NODE_PUBLIC_IP:-127.0.0.1}
+      RPC_CONFIG_PORT_OFFSET: ${RPC_CONFIG_PORT_OFFSET:-10000}
+      ETCD_ENDPOINTS: etcd:2379
+      MONGO_URI: mongodb://mongodb:37017
+      MONGO_DB_PREFIX: simplegoactor
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+    ports:
+      - "${GAME5_WS_HOST_PORT:-30104}:20104"
+      - "${GAME5_RPC_HOST_PORT:-31204}:21204"
+    depends_on:
+      etcd:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+  game1001:
+    <<: *gameserver-common
+    container_name: simplegoactor-game1001
+    command: ["/app/gameserver", "--kind=game", "--id=6", "--server-id=1001", "--server-mode=kvk", "--config=/app/config/default.yaml"]
+    environment:
+      NODE_KIND: game
+      NODE_ID: "6"
+      NODE_SERVER_ID: "1001"
+      NODE_SERVER_MODE: kvk
+      NODE_PRIVATE_IP: game1001
+      NODE_PUBLIC_IP: ${NODE_PUBLIC_IP:-127.0.0.1}
+      RPC_CONFIG_PORT_OFFSET: ${RPC_CONFIG_PORT_OFFSET:-10000}
+      ETCD_ENDPOINTS: etcd:2379
+      MONGO_URI: mongodb://mongodb:37017
+      MONGO_DB_PREFIX: simplegoactor
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+    ports:
+      - "${GAME1001_WS_HOST_PORT:-30105}:20105"
+      - "${GAME1001_RPC_HOST_PORT:-31205}:21205"
     depends_on:
       etcd:
         condition: service_healthy
@@ -176,11 +341,13 @@ services:
     environment:
       NODE_KIND: portal
       NODE_ID: "1"
+      NODE_SERVER_ID: "1"
       NODE_PRIVATE_IP: portal
       NODE_PUBLIC_IP: ${NODE_PUBLIC_IP:-127.0.0.1}
       RPC_CONFIG_PORT_OFFSET: ${RPC_CONFIG_PORT_OFFSET:-10000}
       ETCD_ENDPOINTS: etcd:2379
       MONGO_URI: mongodb://mongodb:37017
+      MONGO_DB_PREFIX: simplegoactor
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_FORMAT: ${LOG_FORMAT:-text}
     ports:

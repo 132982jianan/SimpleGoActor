@@ -22,7 +22,7 @@ for /f "usebackq tokens=1,* delims==" %%A in ("%DEPLOY_DIR%\.env") do (
 if not exist "%DEPLOY_DIR%\data\go-cache\pkg\mod" mkdir "%DEPLOY_DIR%\data\go-cache\pkg\mod"
 if not exist "%DEPLOY_DIR%\data\go-cache\go-build" mkdir "%DEPLOY_DIR%\data\go-cache\go-build"
 if not exist "%DEPLOY_DIR%\data\gameserver\bin" mkdir "%DEPLOY_DIR%\data\gameserver\bin"
-if not exist "%DEPLOY_DIR%\data\gameserver\config" mkdir "%DEPLOY_DIR%\data\gameserver\config"
+if not exist "%DEPLOY_DIR%\data\gameserver\config\json" mkdir "%DEPLOY_DIR%\data\gameserver\config\json"
 if not exist "%DEPLOY_DIR%\data\etcd" mkdir "%DEPLOY_DIR%\data\etcd"
 if not exist "%DEPLOY_DIR%\data\mongodb" mkdir "%DEPLOY_DIR%\data\mongodb"
 
@@ -46,8 +46,8 @@ if errorlevel 1 (
     goto :finish
 )
 
-if not exist "%DEPLOY_DIR%\data\gameserver\config\json" mkdir "%DEPLOY_DIR%\data\gameserver\config\json"
 copy /Y "%ROOT_DIR%\server\config\default.yaml" "%DEPLOY_DIR%\data\gameserver\config\default.yaml" >nul
+del /Q "%DEPLOY_DIR%\data\gameserver\config\json\*.json" 2>nul
 copy /Y "%ROOT_DIR%\server\config\json\*.json" "%DEPLOY_DIR%\data\gameserver\config\json\" >nul
 
 echo ==================================================
@@ -63,9 +63,9 @@ if errorlevel 1 (
 )
 
 echo ==================================================
-echo [3/3] 按依赖顺序启动业务集群（center / room1-2 / game1-2 / portal）...
+echo [3/3] 按依赖顺序启动 14 容器 SLG 集群（center / alliance1~4 / game1~5 + game1001 / portal）...
 echo ==================================================
-docker compose up -d --force-recreate center room1 room2 game1 game2 portal
+docker compose up -d --force-recreate --remove-orphans center alliance1 alliance2 alliance3 alliance4 game1 game2 game3 game4 game5 game1001 portal
 if errorlevel 1 (
     popd
     echo [错误] 业务节点启动失败！
@@ -77,9 +77,9 @@ docker compose ps
 popd
 
 echo ==================================================
-echo SimpleGoActor 8 容器集群启动完成！
-echo Portal 入口地址: http://127.0.0.1:30000/game
-echo 前端客户端启动: cd client ^&^& npm install ^&^& npm run dev (http://127.0.0.1:5190)
+echo SimpleGoActor 一服一进程 SLG 14 容器集群启动完成（5常规服 + 1KvK + 4联盟服）！
+echo Portal 选服入口: http://127.0.0.1:30000/api/sectors?account=alice
+echo 前端客户端启动 : cd client ^&^& npm install ^&^& npm run dev (http://127.0.0.1:5190)
 echo ==================================================
 
 :finish

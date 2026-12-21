@@ -61,7 +61,7 @@ if not exist "node_modules\.bin\pbjs.cmd" (
     )
 )
 
-call npx pbjs -t static-module -w es6 --keep-case -p "%PROTO_DIR%" -o "%ROOT_DIR%\client\src\proto\clientProto.js" "%PROTO_DIR%\client\msgId.proto" "%PROTO_DIR%\client\error.proto" "%PROTO_DIR%\client\common.proto" "%PROTO_DIR%\client\login.proto" "%PROTO_DIR%\client\gomoku.proto"
+call npx pbjs -t static-module -w es6 --keep-case -p "%PROTO_DIR%" -o "%ROOT_DIR%\client\src\proto\clientProto.js" "%PROTO_DIR%\client\msgId.proto" "%PROTO_DIR%\client\error.proto" "%PROTO_DIR%\client\common.proto" "%PROTO_DIR%\client\login.proto" "%PROTO_DIR%\client\bag.proto" "%PROTO_DIR%\client\slg_city.proto" "%PROTO_DIR%\client\slg_map.proto" "%PROTO_DIR%\client\slg_cross.proto" "%PROTO_DIR%\client\alliance.proto" "%PROTO_DIR%\client\mail.proto" "%PROTO_DIR%\client\rank.proto" "%PROTO_DIR%\client\chat.proto"
 if errorlevel 1 (
     popd
     echo [错误] 前端 clientProto.js 生成失败！
@@ -79,7 +79,7 @@ if errorlevel 1 (
 popd
 
 echo ==================================================
-echo 全部 Protobuf 协议导出成功！
+echo 全部 SLG Protobuf 协议导出成功！
 echo ==================================================
 
 :finish

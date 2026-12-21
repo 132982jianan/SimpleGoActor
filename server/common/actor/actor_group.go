@@ -14,6 +14,9 @@ const (
 	defaultFinalizeTimeout = 15 * time.Second
 )
 
+/*
+单类 ActorID 对应的实例表与优雅关闭协调运行时
+*/
 type actorGroupRuntime interface {
 	dispatchCall(actorIDAny any, ask proto.Message, descriptor *handlerDescriptor, initialState any) (proto.Message, error)
 	dispatchPost(actorIDAny any, ask proto.Message, descriptor *handlerDescriptor, initialState any) error
@@ -22,16 +25,19 @@ type actorGroupRuntime interface {
 	activeCount() int
 }
 
-// ActorGroup 管理同一类型 ActorID 的所有存活实例
-// 内置关闭窗口竞态处理：若同 ID 旧实例正在关闭中，新的可 Spawn 请求会等待旧实例彻底退出后再重建。
+/*
+管理同一类型 ActorID 的所有存活实例 内置关闭窗口竞态处理：若同 ID 旧实例正在关闭中，新的可 Spawn 请求会等待旧实例彻底退出后再重建。
+*/
 type ActorGroup[ID ActorID, State any] struct {
-	mu               sync.Mutex
-	actorID2ActorMap map[ID]*Actor[ID, State]
-	acceptingSpawn   atomic.Bool
-	stateFactory     func() State
+	mu               sync.Mutex               //保护内部并发结构读写的互斥锁或读写锁
+	actorID2ActorMap map[ID]*Actor[ID, State] //同组内 ActorID 到存活 Actor 实例的映射表
+	acceptingSpawn   atomic.Bool              //ActorGroup 是否允许按需拉起新 Actor 实例
+	stateFactory     func() State             //为新 Actor 实例构造初始状态的工厂函数
 }
 
-// NewActorGroup 创建指定类型的 ActorGroup
+/*
+功能: NewActorGroup 创建指定类型的 ActorGroup
+*/
 func NewActorGroup[ID ActorID, State any](stateFactory func() State) *ActorGroup[ID, State] {
 	actorGroup := &ActorGroup[ID, State]{
 		actorID2ActorMap: make(map[ID]*Actor[ID, State]),
@@ -41,12 +47,18 @@ func NewActorGroup[ID ActorID, State any](stateFactory func() State) *ActorGroup
 	return actorGroup
 }
 
+/*
+功能: activeCount 统计当前活跃实例或进行中的队列数量
+*/
 func (actorGroup *ActorGroup[ID, State]) activeCount() int {
 	actorGroup.mu.Lock()
 	defer actorGroup.mu.Unlock()
 	return len(actorGroup.actorID2ActorMap)
 }
 
+/*
+功能: removeInstance 从 ActorGroup 活跃实例映射表中移除已关闭的 Actor
+*/
 func (actorGroup *ActorGroup[ID, State]) removeInstance(actorID ID, targetActor *Actor[ID, State]) {
 	actorGroup.mu.Lock()
 	if currentActor, exists := actorGroup.actorID2ActorMap[actorID]; exists && currentActor == targetActor {
@@ -55,6 +67,9 @@ func (actorGroup *ActorGroup[ID, State]) removeInstance(actorID ID, targetActor 
 	actorGroup.mu.Unlock()
 }
 
+/*
+功能: buildInitialState 为新创建的 Actor 实例构造初始内存状态对象
+*/
 func (actorGroup *ActorGroup[ID, State]) buildInitialState(initialState any) (State, error) {
 	if initialState != nil {
 		typedState, ok := initialState.(State)
@@ -71,6 +86,9 @@ func (actorGroup *ActorGroup[ID, State]) buildInitialState(initialState any) (St
 	return zero, nil
 }
 
+/*
+功能: getOrSpawn 获取指定 ActorID 对应的存活 Actor，若不存在且允许创建则原子拉起
+*/
 func (actorGroup *ActorGroup[ID, State]) getOrSpawn(
 	timeoutCh <-chan time.Time,
 	actorID ID,
@@ -133,6 +151,9 @@ func (actorGroup *ActorGroup[ID, State]) getOrSpawn(
 	}
 }
 
+/*
+功能: dispatchCall 在 Actor 邮箱内执行同步 CallProto 消息处理器并回传结果
+*/
 func (actorGroup *ActorGroup[ID, State]) dispatchCall(
 	actorIDAny any,
 	ask proto.Message,
@@ -182,6 +203,9 @@ func (actorGroup *ActorGroup[ID, State]) dispatchCall(
 	}
 }
 
+/*
+功能: dispatchPost 在 Actor 邮箱内执行异步 PostProto 消息处理器
+*/
 func (actorGroup *ActorGroup[ID, State]) dispatchPost(
 	actorIDAny any,
 	ask proto.Message,
@@ -216,6 +240,9 @@ func (actorGroup *ActorGroup[ID, State]) dispatchPost(
 	}
 }
 
+/*
+功能: broadcastPost 向集群内同类型全部健康节点并行异步投递 gRPC 通知
+*/
 func (actorGroup *ActorGroup[ID, State]) broadcastPost(ask proto.Message, descriptor *handlerDescriptor) {
 	actorGroup.mu.Lock()
 	targetActors := make([]*Actor[ID, State], 0, len(actorGroup.actorID2ActorMap))
@@ -236,6 +263,9 @@ func (actorGroup *ActorGroup[ID, State]) broadcastPost(ask proto.Message, descri
 	}
 }
 
+/*
+功能: finalize 向单类 ActorGroup 下全部存活 Actor 并行发送停服收尾消息并等待退出
+*/
 func (actorGroup *ActorGroup[ID, State]) finalize(
 	shutdownAsk proto.Message,
 	descriptor *handlerDescriptor,

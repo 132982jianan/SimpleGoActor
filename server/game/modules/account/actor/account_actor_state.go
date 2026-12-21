@@ -1,9 +1,11 @@
 package actor
 
-// AccountActorState 账号在线占位状态
+/*
+账号在线占位状态
+*/
 type AccountActorState struct {
-	Account     string
-	SessionID   int64
-	PlayerID    int64
-	ClaimedInDB bool
+	Account     string //玩家登录账号名
+	SessionID   int64  //客户端 WebSocket 会话唯一 ID
+	PlayerID    int64  //玩家唯一 ID
+	ClaimedInDB bool   //ClaimedInDB 字段数据
 }

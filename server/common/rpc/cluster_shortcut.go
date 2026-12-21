@@ -2,6 +2,8 @@ package rpc
 
 import (
 	"context"
+	"fmt"
+	"sort"
 	"sync/atomic"
 
 	"google.golang.org/grpc"
@@ -12,10 +14,16 @@ import (
 
 var defaultClusterRef atomic.Pointer[Cluster]
 
+/*
+功能: setDefaultCluster 设置全局默认跨进程 RPC Cluster 单例引用
+*/
 func setDefaultCluster(cluster *Cluster) {
 	defaultClusterRef.Store(cluster)
 }
 
+/*
+功能: defaultCluster 获取全局默认跨进程 RPC Cluster 单例实例
+*/
 func defaultCluster() *Cluster {
 	cluster := defaultClusterRef.Load()
 	if cluster == nil {
@@ -24,30 +32,91 @@ func defaultCluster() *Cluster {
 	return cluster
 }
 
-// ==================== 强类型节点快捷调用（零 ctx、零闭包、零业务耦合） ====================
-// 通过 Go 接口方法表达式（如 rpcpb.GomokuRoomRpcServiceClient.PlayerMove）直接传入目标方法与请求体，
-// 超时 context 与 gRPC Stub 生命周期完全由框架层统一托管。
+/*
+功能: HasDefaultCluster 返回全局 Cluster 门面是否已初始化（便于纯单元测试判断）
+*/
+func HasDefaultCluster() bool {
+	return defaultClusterRef.Load() != nil
+}
 
-// CallGame 向指定 Game 节点发起同步 gRPC 调用
+/*
+功能: ListHealthyNodes 返回指定节点类型当前健康在线节点列表
+*/
+func ListHealthyNodes(nodeKind etcd.NodeKind) []etcd.NodeInfo {
+	cluster := defaultClusterRef.Load()
+	if cluster == nil || cluster.nodeSubscriber == nil {
+		return nil
+	}
+	return cluster.nodeSubscriber.ListHealthyNodes(nodeKind)
+}
+
+/*
+功能: GetHealthyGameNode 按业务服号 serverId 查询健康 Game 节点元数据
+*/
+func GetHealthyGameNode(serverID int32) (etcd.NodeInfo, bool) {
+	cluster := defaultClusterRef.Load()
+	if cluster == nil || cluster.nodeSubscriber == nil {
+		return etcd.NodeInfo{}, false
+	}
+	return cluster.nodeSubscriber.GetNodeInfo(etcd.NodeKindGame, serverID)
+}
+
+/*
+功能: PickAllianceNodeID 按区服 ID 对多联盟服节点（如 alliance1~alliance4）做确定性一致性分片路由
+*/
+func PickAllianceNodeID(sectorID int32) (int32, error) {
+	nodes := ListHealthyNodes(etcd.NodeKindAlliance)
+	return pickAllianceNodeIDFromList(nodes, sectorID)
+}
+
+/*
+功能: pickAllianceNodeIDFromList 基于按 NodeID 升序排列的健康联盟节点列表计算目标联盟节点 ID
+*/
+func pickAllianceNodeIDFromList(nodes []etcd.NodeInfo, sectorID int32) (int32, error) {
+	if len(nodes) == 0 {
+		return 0, fmt.Errorf("no healthy alliance nodes available")
+	}
+	sorted := make([]etcd.NodeInfo, len(nodes))
+	copy(sorted, nodes)
+	sort.Slice(sorted, func(i, j int) bool {
+		return sorted[i].NodeID < sorted[j].NodeID
+	})
+	idx := 0
+	if sectorID > 0 {
+		idx = int((sectorID - 1) % int32(len(sorted)))
+	}
+	return sorted[idx].NodeID, nil
+}
+
+// ==================== 强类型节点快捷调用（零 ctx、零闭包、零业务耦合） ====================
+
+/*
+功能: CallGame 向指定业务服号 serverId 的 Game 节点发起同步 gRPC 调用
+*/
 func CallGame[Req any, Resp any](
-	gameNodeID int32,
+	serverID int32,
 	method func(rpcpb.GameRpcServiceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
 	req Req,
 ) (Resp, error) {
-	return CallNode(defaultCluster(), etcd.NodeKindGame, gameNodeID, rpcpb.NewGameRpcServiceClient,
+	return CallNode(defaultCluster(), etcd.NodeKindGame, serverID, rpcpb.NewGameRpcServiceClient,
 		func(ctx context.Context, stub rpcpb.GameRpcServiceClient) (Resp, error) {
 			return method(stub, ctx, req)
 		},
 	)
 }
 
-// PostGame 向指定 Game 节点发起保序异步 fire-and-forget gRPC 投递
+/*
+功能: PostGame 向指定业务服号 serverId 的 Game 节点发起保序异步 fire-and-forget gRPC 投递
+*/
 func PostGame[Req any, Resp any](
-	gameNodeID int32,
+	serverID int32,
 	method func(rpcpb.GameRpcServiceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
 	req Req,
 ) {
-	PostNode(defaultCluster(), "PostGame", etcd.NodeKindGame, gameNodeID, rpcpb.NewGameRpcServiceClient,
+	if !HasDefaultCluster() {
+		return
+	}
+	PostNode(defaultCluster(), "PostGame", etcd.NodeKindGame, serverID, rpcpb.NewGameRpcServiceClient,
 		func(ctx context.Context, stub rpcpb.GameRpcServiceClient) error {
 			_, err := method(stub, ctx, req)
 			return err
@@ -55,7 +124,84 @@ func PostGame[Req any, Resp any](
 	)
 }
 
-// CallCenter 轮询选取健康 Center 节点发起同步 gRPC 调用
+/*
+功能: BroadcastGames 向全部健康在线 Game 节点（含 1~5服与 1001 KvK）异步广播 gRPC 调用
+*/
+func BroadcastGames[Req any, Resp any](
+	method func(rpcpb.GameRpcServiceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
+	req Req,
+) {
+	for _, gameNode := range ListHealthyNodes(etcd.NodeKindGame) {
+		PostGame(gameNode.RoutingID(), method, req)
+	}
+}
+
+/*
+功能: CallAlliance 按 sectorID 确定性路由至对应 Alliance 独立联盟服发起同步 gRPC 调用（支持4联盟服负载均衡）
+*/
+func CallAlliance[Req any, Resp any](
+	sectorID int32,
+	method func(rpcpb.AllianceRpcServiceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
+	req Req,
+) (Resp, error) {
+	var zero Resp
+	nodeID, err := PickAllianceNodeID(sectorID)
+	if err != nil {
+		return zero, err
+	}
+	return CallNode(defaultCluster(), etcd.NodeKindAlliance, nodeID, rpcpb.NewAllianceRpcServiceClient,
+		func(ctx context.Context, stub rpcpb.AllianceRpcServiceClient) (Resp, error) {
+			return method(stub, ctx, req)
+		},
+	)
+}
+
+/*
+功能: PostAlliance 按 sectorID 确定性路由至对应 Alliance 独立联盟服发起保序异步 gRPC 投递
+*/
+func PostAlliance[Req any, Resp any](
+	sectorID int32,
+	method func(rpcpb.AllianceRpcServiceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
+	req Req,
+) {
+	if !HasDefaultCluster() {
+		return
+	}
+	nodeID, err := PickAllianceNodeID(sectorID)
+	if err != nil {
+		return
+	}
+	PostNode(defaultCluster(), "PostAlliance", etcd.NodeKindAlliance, nodeID, rpcpb.NewAllianceRpcServiceClient,
+		func(ctx context.Context, stub rpcpb.AllianceRpcServiceClient) error {
+			_, err := method(stub, ctx, req)
+			return err
+		},
+	)
+}
+
+/*
+功能: BroadcastAlliances 向全部健康在线 Alliance 节点（alliance1~alliance4）异步广播 gRPC 调用
+*/
+func BroadcastAlliances[Req any, Resp any](
+	method func(rpcpb.AllianceRpcServiceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
+	req Req,
+) {
+	if !HasDefaultCluster() {
+		return
+	}
+	for _, allianceNode := range ListHealthyNodes(etcd.NodeKindAlliance) {
+		PostNode(defaultCluster(), "BroadcastAlliances", etcd.NodeKindAlliance, allianceNode.NodeID, rpcpb.NewAllianceRpcServiceClient,
+			func(ctx context.Context, stub rpcpb.AllianceRpcServiceClient) error {
+				_, err := method(stub, ctx, req)
+				return err
+			},
+		)
+	}
+}
+
+/*
+功能: CallCenter 轮询选取健康 Center 跨服协调服发起同步 gRPC 调用
+*/
 func CallCenter[Req any, Resp any](
 	method func(rpcpb.CenterRpcServiceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
 	req Req,
@@ -67,11 +213,16 @@ func CallCenter[Req any, Resp any](
 	)
 }
 
-// PostCenter 轮询选取健康 Center 节点发起异步 fire-and-forget gRPC 投递
+/*
+功能: PostCenter 轮询选取健康 Center 跨服协调服发起异步 fire-and-forget gRPC 投递
+*/
 func PostCenter[Req any, Resp any](
 	method func(rpcpb.CenterRpcServiceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
 	req Req,
 ) {
+	if !HasDefaultCluster() {
+		return
+	}
 	PostAny(defaultCluster(), "PostCenter", etcd.NodeKindCenter, rpcpb.NewCenterRpcServiceClient,
 		func(ctx context.Context, stub rpcpb.CenterRpcServiceClient) error {
 			_, err := method(stub, ctx, req)
@@ -80,39 +231,13 @@ func PostCenter[Req any, Resp any](
 	)
 }
 
-// CallGomokuRoom 向指定 Room 节点发起同步 gRPC 调用
-func CallGomokuRoom[Req any, Resp any](
-	roomNodeID int32,
-	method func(rpcpb.GomokuRoomRpcServiceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
-	req Req,
-) (Resp, error) {
-	return CallNode(defaultCluster(), etcd.NodeKindRoom, roomNodeID, rpcpb.NewGomokuRoomRpcServiceClient,
-		func(ctx context.Context, stub rpcpb.GomokuRoomRpcServiceClient) (Resp, error) {
-			return method(stub, ctx, req)
-		},
-	)
-}
-
-// PostGomokuRoom 向指定 Room 节点发起保序异步 fire-and-forget gRPC 投递
-func PostGomokuRoom[Req any, Resp any](
-	roomNodeID int32,
-	method func(rpcpb.GomokuRoomRpcServiceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
-	req Req,
-) {
-	PostNode(defaultCluster(), "PostGomokuRoom", etcd.NodeKindRoom, roomNodeID, rpcpb.NewGomokuRoomRpcServiceClient,
-		func(ctx context.Context, stub rpcpb.GomokuRoomRpcServiceClient) error {
-			_, err := method(stub, ctx, req)
-			return err
-		},
-	)
-}
-
-// PickHealthyRoomNode 轮询选取一个健康的 Room 节点元数据
-func PickHealthyRoomNode() (etcd.NodeInfo, error) {
-	return defaultCluster().PickHealthyNode(etcd.NodeKindRoom)
-}
-
-// PostAsync 向全局 Cluster 投递异步保序任务
+/*
+功能: PostAsync 向全局 Cluster 投递异步保序任务
+*/
 func PostAsync(label string, task func()) {
+	if !HasDefaultCluster() {
+		go task()
+		return
+	}
 	defaultCluster().PostAsync(label, task)
 }

@@ -1,0 +1,1046 @@
+<script setup lang="ts">
+import { ref, onMounted, onUnmounted, watch, computed } from 'vue';
+import { useGameStore } from '../../stores/gameStore';
+import { useSlgStore } from '../../stores/slgStore';
+import {
+  SlgMarchType,
+  SlgMapObjType,
+  type SlgMapObjView,
+  type SlgTroopView,
+} from '../../stores/slgTypes';
+import {
+  renderSlgWorldFrame,
+  screenToWorld,
+  worldToScreen,
+  computeVisibleWorldBounds,
+  type SlgCameraState,
+  type SlgSpriteAtlas,
+} from '../../slg/slgWorldRenderer';
+
+import SlgInnerCityView from './SlgInnerCityView.vue';
+import SlgMarchModal from './SlgMarchModal.vue';
+import SlgAllianceWarModal from './SlgAllianceWarModal.vue';
+import SlgMigrateDialog from './SlgMigrateDialog.vue';
+import SlgKvkDialog from './SlgKvkDialog.vue';
+import AllianceModal from '../panels/AllianceModal.vue';
+import BagModal from '../panels/BagModal.vue';
+import MailModal from '../panels/MailModal.vue';
+import RankModal from '../panels/RankModal.vue';
+import ChatDrawer from '../panels/ChatDrawer.vue';
+import GmDebugDrawer from '../panels/GmDebugDrawer.vue';
+
+// 静态导入全部 2.5D 大地图精灵（38 个美术资源由 Vite 打包）
+import spCastle from '../../assets/slg/castle.png';
+import spWonder from '../../assets/slg/wonder.png';
+import spDragonLair from '../../assets/slg/dragon_lair.png';
+import spFarm from '../../assets/slg/farm.png';
+import spBarbarian from '../../assets/slg/barbarian_camp.png';
+import spEnvTrees from '../../assets/slg/env_trees.png';
+import spEnvMountain from '../../assets/slg/env_mountain.png';
+import spWood from '../../assets/slg/city/b_wood.png';
+import spStone from '../../assets/slg/city/b_stone.png';
+import spGold from '../../assets/slg/city/b_gold.png';
+import spWall from '../../assets/slg/city/b_wall.png';
+import spEmbassy from '../../assets/slg/city/b_embassy.png';
+import spMage from '../../assets/slg/city/b_mage.png';
+import spAcademy from '../../assets/slg/city/b_academy.png';
+import spUnitInf from '../../assets/slg/unit_infantry.png';
+import spUnitCav from '../../assets/slg/unit_cavalry.png';
+import spUnitArc from '../../assets/slg/unit_archer.png';
+import spUnitMag from '../../assets/slg/unit_mage.png';
+import spInfWalk from '../../assets/slg/world/unit_infantry_walk.png';
+import spCavWalk from '../../assets/slg/world/unit_cavalry_walk.png';
+import spArcWalk from '../../assets/slg/world/unit_archer_walk.png';
+import spMagWalk from '../../assets/slg/world/unit_mage_walk.png';
+import spInfBack from '../../assets/slg/world/unit_infantry_walk_back.png';
+import spCavBack from '../../assets/slg/world/unit_cavalry_walk_back.png';
+import spArcBack from '../../assets/slg/world/unit_archer_walk_back.png';
+import spMagBack from '../../assets/slg/world/unit_mage_walk_back.png';
+import spInfAtk from '../../assets/slg/world/unit_infantry_attack.png';
+import spCavAtk from '../../assets/slg/world/unit_cavalry_attack.png';
+import spArcAtk from '../../assets/slg/world/unit_archer_attack.png';
+import spMagAtk from '../../assets/slg/world/unit_mage_attack.png';
+
+const game = useGameStore();
+const slg = useSlgStore();
+
+const canvasRef = ref<HTMLCanvasElement | null>(null);
+const camera = ref<SlgCameraState>({
+  centerX: 100,
+  centerY: 100,
+  zoom: 1.0,
+  targetZoom: 1.0,
+});
+
+// UI 弹窗与抽屉状态
+const showInnerCity = ref(false);
+const showWarModal = ref(false);
+const showAllianceModal = ref(false);
+const showBagModal = ref(false);
+const showMailModal = ref(false);
+const showRankModal = ref(false);
+const showMigrateModal = ref(false);
+const showKvkModal = ref(false);
+const showChatDrawer = ref(false);
+const showGmModal = ref(false);
+const showRadarBox = ref(false);
+const showGridCoords = ref(false);
+
+// 选中状态（实体 / 部队 / 空地）
+const selectedObjId = ref<string | null>(null);
+const selectedTroopId = ref<string | null>(null);
+const selectedTile = ref<{ x: number; y: number } | null>(null);
+const redirectModeTroopId = ref<string | null>(null);
+
+// 出征 / 集结弹窗参数
+const marchModal = ref({
+  visible: false,
+  mode: 'march' as 'march' | 'rallyCreate' | 'rallyJoin',
+  marchType: SlgMarchType.SLG_MARCH_ATTACK_MONSTER as number,
+  targetObjId: '0',
+  targetTroopId: '0',
+  rallyId: '0',
+  targetName: '',
+  targetX: 0,
+  targetY: 0,
+});
+
+// 坐标跳转输入
+const jumpX = ref(300);
+const jumpY = ref(300);
+const clockText = ref('');
+
+// 精灵图集
+const sprites: SlgSpriteAtlas = {};
+function loadSprite(key: keyof SlgSpriteAtlas, src: string) {
+  const img = new Image();
+  img.src = src;
+  img.onload = () => {
+    sprites[key] = img;
+  };
+}
+
+const selectedObj = computed<SlgMapObjView | null>(() =>
+  selectedObjId.value ? slg.objsMap[selectedObjId.value] || null : null,
+);
+const selectedTroop = computed<SlgTroopView | null>(() =>
+  selectedTroopId.value ? slg.troopsMap[selectedTroopId.value] || null : null,
+);
+
+let rafId = 0;
+let clockTimer = 0;
+let lastSubTime = 0;
+let lastSubKey = '';
+let isDragging = false;
+let dragMoved = false;
+let dragStartX = 0;
+let dragStartY = 0;
+let dragStartCamX = 0;
+let dragStartCamY = 0;
+
+function syncViewportIfNeeded(force = false) {
+  const canvas = canvasRef.value;
+  if (!canvas || !game.socket.isConnected()) return;
+  const now = performance.now();
+  if (!force && now - lastSubTime < 280) return;
+
+  const bounds = computeVisibleWorldBounds(camera.value, canvas.clientWidth, canvas.clientHeight, 600);
+  const lod = camera.value.zoom < 0.38 ? 0 : camera.value.zoom < 0.9 ? 1 : 2;
+  const key = `${Math.floor(bounds.minX / 8)},${Math.floor(bounds.minY / 8)},${Math.floor(bounds.maxX / 8)},${Math.floor(bounds.maxY / 8)},${lod}`;
+  if (!force && key === lastSubKey) return;
+
+  lastSubTime = now;
+  lastSubKey = key;
+  void slg.subscribeViewport(bounds.minX, bounds.minY, bounds.maxX, bounds.maxY, lod);
+}
+
+function focusOn(x: number, y: number, zoom?: number) {
+  camera.value.centerX = Math.max(0, Math.min(599, x));
+  camera.value.centerY = Math.max(0, Math.min(599, y));
+  if (zoom !== undefined) {
+    camera.value.targetZoom = Math.max(0.12, Math.min(2.4, zoom));
+  }
+  syncViewportIfNeeded(true);
+}
+
+watch(
+  () => slg.city?.cityObjId,
+  (newObjId, oldObjId) => {
+    if (slg.city && newObjId && newObjId !== oldObjId) {
+      focusOn(slg.city.cityX, slg.city.cityY, 1.05);
+    }
+  },
+  { immediate: true },
+);
+
+watch(
+  () => slg.focusRequest?.seq,
+  () => {
+    if (slg.focusRequest) {
+      focusOn(slg.focusRequest.x, slg.focusRequest.y, slg.focusRequest.zoom);
+    }
+  },
+);
+
+function renderLoop(nowMs: number) {
+  const canvas = canvasRef.value;
+  if (canvas) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      // 指数平滑缩放阻尼
+      const diff = camera.value.targetZoom - camera.value.zoom;
+      if (Math.abs(diff) > 0.0005) {
+        camera.value.zoom += diff * 0.18;
+      } else {
+        camera.value.zoom = camera.value.targetZoom;
+      }
+
+      // 持续放大 >= 2.25 自动穿入内城视图
+      if (camera.value.zoom >= 2.25 && !showInnerCity.value) {
+        camera.value.targetZoom = 1.35;
+        camera.value.zoom = 1.35;
+        showInnerCity.value = true;
+      }
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      renderSlgWorldFrame({
+        ctx,
+        width: w,
+        height: h,
+        mapSize: 600,
+        camera: camera.value,
+        nowMs,
+        serverTimeOffsetMs: game.serverTimeOffsetMs,
+        myPlayerId: game.myPlayerId,
+        myGuildId: game.myAllianceId,
+        selectedObjId: selectedObjId.value,
+        selectedTroopId: selectedTroopId.value,
+        objs: slg.objsList,
+        troops: slg.troopsList,
+        troopSyncAtMs: slg.troopSyncAtMs,
+        lines: slg.linesList,
+        battles: slg.battlesList,
+        macro: slg.macroMap,
+        sprites,
+        showGridCoords: showGridCoords.value,
+        searchBeacon: slg.searchBeacon,
+        selectedTile: selectedTile.value,
+      });
+      ctx.restore();
+    }
+    syncViewportIfNeeded(false);
+  }
+  rafId = window.requestAnimationFrame(renderLoop);
+}
+
+onMounted(() => {
+  loadSprite('castle', spCastle);
+  loadSprite('wonder', spWonder);
+  loadSprite('dragonLair', spDragonLair);
+  loadSprite('farm', spFarm);
+  loadSprite('wood', spWood);
+  loadSprite('stone', spStone);
+  loadSprite('gold', spGold);
+  loadSprite('barbarian', spBarbarian);
+  loadSprite('wall', spWall);
+  loadSprite('embassy', spEmbassy);
+  loadSprite('mage', spMage);
+  loadSprite('academy', spAcademy);
+  loadSprite('envTrees', spEnvTrees);
+  loadSprite('envMountain', spEnvMountain);
+  loadSprite('unitInfantry', spUnitInf);
+  loadSprite('unitCavalry', spUnitCav);
+  loadSprite('unitArcher', spUnitArc);
+  loadSprite('unitMage', spUnitMag);
+  loadSprite('unitInfantryWalk', spInfWalk);
+  loadSprite('unitCavalryWalk', spCavWalk);
+  loadSprite('unitArcherWalk', spArcWalk);
+  loadSprite('unitMageWalk', spMagWalk);
+  loadSprite('unitInfantryWalkBack', spInfBack);
+  loadSprite('unitCavalryWalkBack', spCavBack);
+  loadSprite('unitArcherWalkBack', spArcBack);
+  loadSprite('unitMageWalkBack', spMagBack);
+  loadSprite('unitInfantryAttack', spInfAtk);
+  loadSprite('unitCavalryAttack', spCavAtk);
+  loadSprite('unitArcherAttack', spArcAtk);
+  loadSprite('unitMageAttack', spMagAtk);
+
+  if (slg.city) {
+    focusOn(slg.city.cityX, slg.city.cityY, 1.05);
+  } else {
+    syncViewportIfNeeded(true);
+  }
+
+  clockTimer = window.setInterval(() => {
+    const d = new Date(game.logicalNowMs());
+    clockText.value = d.toTimeString().slice(0, 8);
+  }, 500);
+
+  rafId = window.requestAnimationFrame(renderLoop);
+});
+
+onUnmounted(() => {
+  window.cancelAnimationFrame(rafId);
+  window.clearInterval(clockTimer);
+});
+
+// ==================== 画布交互（拖拽 / 滚轮无极缩放 / 点击选点） ====================
+
+function onPointerDown(e: PointerEvent) {
+  isDragging = true;
+  dragMoved = false;
+  dragStartX = e.clientX;
+  dragStartY = e.clientY;
+  dragStartCamX = camera.value.centerX;
+  dragStartCamY = camera.value.centerY;
+}
+
+function onPointerMove(e: PointerEvent) {
+  if (!isDragging) return;
+  const dx = e.clientX - dragStartX;
+  const dy = e.clientY - dragStartY;
+  if (Math.hypot(dx, dy) > 5) dragMoved = true;
+
+  const canvas = canvasRef.value;
+  if (!canvas) return;
+  const p0 = screenToWorld(dragStartX, dragStartY, { ...camera.value, centerX: dragStartCamX, centerY: dragStartCamY }, canvas.clientWidth, canvas.clientHeight);
+  const p1 = screenToWorld(e.clientX, e.clientY, { ...camera.value, centerX: dragStartCamX, centerY: dragStartCamY }, canvas.clientWidth, canvas.clientHeight);
+  camera.value.centerX = Math.max(0, Math.min(599, dragStartCamX - (p1.wx - p0.wx)));
+  camera.value.centerY = Math.max(0, Math.min(599, dragStartCamY - (p1.wy - p0.wy)));
+}
+
+function onPointerUp(e: PointerEvent) {
+  if (!isDragging) return;
+  isDragging = false;
+  if (!dragMoved) {
+    handleCanvasClick(e.clientX, e.clientY);
+  }
+}
+
+function onWheel(e: WheelEvent) {
+  e.preventDefault();
+  const factor = e.deltaY < 0 ? 1.16 : 1 / 1.16;
+  camera.value.targetZoom = Math.max(0.12, Math.min(2.35, camera.value.targetZoom * factor));
+}
+
+function handleCanvasClick(clientX: number, clientY: number) {
+  const canvas = canvasRef.value;
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  const sx = clientX - rect.left;
+  const sy = clientY - rect.top;
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  const { wx, wy } = screenToWorld(sx, sy, camera.value, w, h);
+  const tx = Math.max(0, Math.min(599, Math.round(wx)));
+  const ty = Math.max(0, Math.min(599, Math.round(wy)));
+
+  // 若正处于改道/换目标模式，优先执行自由行军改道！
+  if (redirectModeTroopId.value) {
+    const tid = redirectModeTroopId.value;
+    redirectModeTroopId.value = null;
+    // 检查是否点击了敌方部队
+    let hitTroopId = '0';
+    for (const tr of slg.troopsList) {
+      if (tr.troopId === tid) continue;
+      const p = worldToScreen(tr.curX / 100, tr.curY / 100, camera.value, w, h);
+      if (Math.hypot(p.sx - sx, p.sy - sy) < 32) {
+        hitTroopId = tr.troopId;
+        break;
+      }
+    }
+    void slg.redirectMarch(tid, tx, ty, '0', hitTroopId);
+    return;
+  }
+
+  // 1. 优先命中在外部队
+  for (const tr of slg.troopsList) {
+    const p = worldToScreen(tr.curX / 100, tr.curY / 100, camera.value, w, h);
+    if (Math.hypot(p.sx - sx, p.sy - sy) < 28) {
+      selectedTroopId.value = tr.troopId;
+      selectedObjId.value = null;
+      selectedTile.value = null;
+      return;
+    }
+  }
+
+  // 2. 命中大地图实体
+  let bestObj: SlgMapObjView | null = null;
+  let bestDist = 42;
+  for (const obj of slg.objsList) {
+    const p = worldToScreen(obj.x, obj.y, camera.value, w, h);
+    const d = Math.hypot(p.sx - sx, p.sy - sy);
+    if (d < bestDist) {
+      bestDist = d;
+      bestObj = obj;
+    }
+  }
+  if (bestObj) {
+    selectedObjId.value = bestObj.objId;
+    selectedTroopId.value = null;
+    selectedTile.value = null;
+    void slg.fetchObjDetail(bestObj.objId);
+    return;
+  }
+
+  // 3. 选中空地格
+  selectedObjId.value = null;
+  selectedTroopId.value = null;
+  slg.selectedObjDetail = null;
+  selectedTile.value = { x: tx, y: ty };
+}
+
+function openMarch(marchType: number, targetName: string, x: number, y: number, targetObjId = '0', targetTroopId = '0') {
+  marchModal.value = {
+    visible: true,
+    mode: 'march',
+    marchType,
+    targetObjId,
+    targetTroopId,
+    rallyId: '0',
+    targetName,
+    targetX: x,
+    targetY: y,
+  };
+}
+
+function openRallyCreate(obj: SlgMapObjView) {
+  marchModal.value = {
+    visible: true,
+    mode: 'rallyCreate',
+    marchType: SlgMarchType.SLG_MARCH_RALLY_START,
+    targetObjId: obj.objId,
+    targetTroopId: '0',
+    rallyId: '0',
+    targetName: obj.name,
+    targetX: obj.x,
+    targetY: obj.y,
+  };
+}
+
+function openRallyJoin(rallyId: string, targetName: string, x: number, y: number) {
+  marchModal.value = {
+    visible: true,
+    mode: 'rallyJoin',
+    marchType: SlgMarchType.SLG_MARCH_RALLY_JOIN,
+    targetObjId: '0',
+    targetTroopId: '0',
+    rallyId,
+    targetName,
+    targetX: x,
+    targetY: y,
+  };
+}
+
+function isResourceNode(objType: number): boolean {
+  return objType >= SlgMapObjType.SLG_MAP_OBJ_FARM_NODE && objType <= SlgMapObjType.SLG_MAP_OBJ_GOLD_NODE;
+}
+
+function isStrategicBuilding(objType: number): boolean {
+  return objType >= SlgMapObjType.SLG_MAP_OBJ_ALLIANCE_FLAG && objType <= SlgMapObjType.SLG_MAP_OBJ_WONDER;
+}
+</script>
+
+<template>
+  <div class="world-container">
+    <canvas
+      ref="canvasRef"
+      class="world-canvas"
+      @pointerdown="onPointerDown"
+      @pointermove="onPointerMove"
+      @pointerup="onPointerUp"
+      @pointerleave="isDragging = false"
+      @wheel.prevent="onWheel"
+    />
+
+    <!-- 顶部帝国 HUD -->
+    <div class="top-hud">
+      <div class="lord-pill" @click="slg.city && focusOn(slg.city.cityX, slg.city.cityY, 1.1)">
+        <div class="srv-badge" :class="{ kvk: game.isKvkServer }">
+          {{ game.isKvkServer ? `⚔️ KvK S${game.currentServerId}` : `S${game.currentServerId}` }}
+        </div>
+        <div class="lord-info">
+          <div class="l-name">
+            <span v-if="game.brief?.allianceTag" class="a-tag">[{{ game.brief.allianceTag }}]</span>
+            {{ game.brief?.nickname || game.account }}
+          </div>
+          <div class="l-sub">
+            主城 Lv.{{ game.brief?.castleLevel || 1 }} · ⚔️ {{ (slg.city?.attrs.power ?? game.brief?.power ?? 0).toLocaleString() }}
+          </div>
+        </div>
+      </div>
+
+      <div class="res-bar" v-if="slg.city">
+        <span class="res-chip">🌾 {{ slg.city.food.toLocaleString() }}</span>
+        <span class="res-chip">🪵 {{ slg.city.wood.toLocaleString() }}</span>
+        <span class="res-chip">🪨 {{ slg.city.stone.toLocaleString() }}</span>
+        <span class="res-chip">🪙 {{ slg.city.gold.toLocaleString() }}</span>
+        <span class="res-chip stamina">⚡ {{ slg.city.stamina }}/{{ slg.city.maxStamina }}</span>
+      </div>
+
+      <div class="right-meta">
+        <span class="clock-pill">🕒 {{ clockText }}</span>
+        <button class="slg-btn-secondary mini" @click="game.logoutToLogin()">换服</button>
+      </div>
+    </div>
+
+    <!-- 敌袭告警横幅 -->
+    <div v-if="slg.attackWarns.length > 0" class="attack-warn-banner">
+      ⚠️ 敌袭告警：{{ slg.attackWarns[0].attackerName }} 正在逼近 ({{ slg.attackWarns[0].targetX }}, {{ slg.attackWarns[0].targetY }})！
+      <button class="slg-btn-secondary mini" @click="focusOn(slg.attackWarns[0].targetX, slg.attackWarns[0].targetY, 1.2)">定位</button>
+    </div>
+
+    <!-- 改道模式提示 -->
+    <div v-if="redirectModeTroopId" class="redirect-banner">
+      🎯 自由行军改道中：点击大地图任意坐标或敌军部队即可立即改道！
+      <button class="slg-btn-secondary mini" @click="redirectModeTroopId = null">取消</button>
+    </div>
+
+    <!-- 左侧：坐标跳转 + 雷达搜索 + 我的在外部队 -->
+    <div class="left-stack">
+      <div class="mini-panel">
+        <div class="coord-row">
+          <input type="number" v-model.number="jumpX" class="coord-in" />
+          <input type="number" v-model.number="jumpY" class="coord-in" />
+          <button class="slg-btn mini" @click="focusOn(jumpX, jumpY, 1.1)">飞往</button>
+          <button class="slg-btn-secondary mini" @click="slg.city && focusOn(slg.city.cityX, slg.city.cityY, 1.1)">回城</button>
+        </div>
+        <div class="coord-row">
+          <button class="slg-btn-secondary mini" @click="camera.targetZoom = 0.25">🔭 穿云沙盘</button>
+          <button class="slg-btn-secondary mini" @click="camera.targetZoom = 1.1">🔍 战术视角</button>
+          <button class="slg-btn-secondary mini" @click="showRadarBox = !showRadarBox">📡 雷达</button>
+          <button class="slg-btn-secondary mini" @click="showGridCoords = !showGridCoords">网格</button>
+        </div>
+      </div>
+
+      <!-- 雷达快速搜索 -->
+      <div v-if="showRadarBox" class="mini-panel radar-box">
+        <div class="panel-t">📡 周边目标雷达搜索</div>
+        <div class="radar-grid">
+          <button class="slg-btn-secondary mini" @click="slg.searchMapObj(6, 0)">👹 蛮族野怪</button>
+          <button class="slg-btn-secondary mini" @click="slg.searchMapObj(7, 0)">🐉 暗焰巨龙</button>
+          <button class="slg-btn-secondary mini" @click="slg.searchMapObj(2, 0)">🌾 粮食矿</button>
+          <button class="slg-btn-secondary mini" @click="slg.searchMapObj(3, 0)">🪵 木材矿</button>
+          <button class="slg-btn-secondary mini" @click="slg.searchMapObj(4, 0)">🪨 石料矿</button>
+          <button class="slg-btn-secondary mini" @click="slg.searchMapObj(5, 0)">🪙 金矿</button>
+          <button class="slg-btn-secondary mini" @click="slg.searchMapObj(13, 0)">✨ 远古遗迹</button>
+          <button class="slg-btn-secondary mini" @click="focusOn(300, 300, 1.0)">👑 帝国王座</button>
+        </div>
+      </div>
+
+      <!-- 书签快捷 -->
+      <div v-if="slg.bookmarks.length > 0" class="mini-panel">
+        <div class="panel-t">⭐ 坐标书签 ({{ slg.bookmarks.length }})</div>
+        <div v-for="bm in slg.bookmarks.slice(0, 4)" :key="bm.id" class="bm-row">
+          <span class="bm-link" @click="focusOn(bm.x, bm.y, 1.1)">{{ bm.label }} ({{ bm.x }},{{ bm.y }})</span>
+          <button class="x-btn" @click="slg.removeBookmark(bm.id)">×</button>
+        </div>
+      </div>
+
+      <!-- 己方活跃部队列表 -->
+      <div v-if="slg.myTroops.length > 0" class="mini-panel">
+        <div class="panel-t">⚔️ 我的在外部队 ({{ slg.myTroops.length }})</div>
+        <div v-for="tr in slg.myTroops" :key="tr.troopId" class="troop-item">
+          <div class="tr-head" @click="focusOn(tr.curX / 100, tr.curY / 100, 1.25); selectedTroopId = tr.troopId">
+            <strong>部队 #{{ tr.troopId.slice(-4) }}</strong>
+            <span>兵力 {{ tr.currentTroops }}/{{ tr.maxTroops }}</span>
+          </div>
+          <div class="tr-ops">
+            <button class="slg-btn-secondary mini" @click="redirectModeTroopId = tr.troopId">改道</button>
+            <button class="slg-btn-secondary mini" @click="slg.speedupMarch(tr.troopId)">加速</button>
+            <button class="slg-btn-danger mini" @click="slg.recallMarch(tr.troopId)">撤军</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右下浮动交互卡片：选中实体 / 部队 / 空地 -->
+    <div v-if="selectedObj" class="inspect-card">
+      <div class="ic-head">
+        <div>
+          <strong>{{ selectedObj.name || `实体#${selectedObj.objId}` }}</strong>
+          <span class="ic-lv"> Lv.{{ selectedObj.level }}</span>
+          <div class="ic-sub">
+            坐标 ({{ selectedObj.x }}, {{ selectedObj.y }})
+            <span v-if="selectedObj.guildName"> · [{{ selectedObj.guildName }}]</span>
+            <span v-if="selectedObj.crossShadow"> · 👻 跨服虚影免战中</span>
+          </div>
+        </div>
+        <button class="modal-close" @click="selectedObjId = null">×</button>
+      </div>
+
+      <div v-if="slg.selectedObjDetail && slg.selectedObjDetail.brief.objId === selectedObj.objId" class="ic-detail">
+        <div v-if="slg.selectedObjDetail.totalResource > 0">
+          矿点储量：{{ slg.selectedObjDetail.remainResource.toLocaleString() }} / {{ slg.selectedObjDetail.totalResource.toLocaleString() }}
+          <span v-if="slg.selectedObjDetail.gatheringPlayerName">（{{ slg.selectedObjDetail.gatheringPlayerName }} 采集中）</span>
+        </div>
+        <div v-if="slg.selectedObjDetail.garrisonTroopCount > 0">
+          守军/驻防兵力：{{ slg.selectedObjDetail.garrisonTroopCount.toLocaleString() }}
+        </div>
+        <div v-if="slg.selectedObjDetail.maxWallHp > 0">
+          城墙耐久：{{ slg.selectedObjDetail.wallHp }} / {{ slg.selectedObjDetail.maxWallHp }}
+        </div>
+      </div>
+
+      <div class="ic-actions">
+        <!-- 己方主城 -->
+        <template v-if="selectedObj.objType === 1 && selectedObj.ownerPlayerId === game.myPlayerId">
+          <button class="slg-btn" @click="showInnerCity = true">🏰 进入内城</button>
+          <button class="slg-btn-secondary" @click="slg.openPeaceShield(50101)">🛡️ 开启护盾</button>
+          <button class="slg-btn-secondary" @click="slg.relocateCity(1)">🎲 随机迁城</button>
+        </template>
+        <!-- 资源矿点 -->
+        <template v-else-if="isResourceNode(selectedObj.objType)">
+          <button class="slg-btn" @click="openMarch(SlgMarchType.SLG_MARCH_GATHER_RESOURCE, selectedObj.name, selectedObj.x, selectedObj.y, selectedObj.objId)">
+            ⛏️ 派兵采集
+          </button>
+        </template>
+        <!-- 远古遗迹 -->
+        <template v-else-if="selectedObj.objType === 13">
+          <button class="slg-btn" @click="openMarch(SlgMarchType.SLG_MARCH_EXPLORE_DISCOVERY, selectedObj.name, selectedObj.x, selectedObj.y, selectedObj.objId)">
+            ✨ 探索遗迹
+          </button>
+        </template>
+        <!-- 野怪 / 巨龙 Boss / 敌方主城 / 战略据点 -->
+        <template v-else>
+          <button
+            class="slg-btn"
+            @click="
+              openMarch(
+                selectedObj.objType === 1
+                  ? SlgMarchType.SLG_MARCH_ATTACK_CITY
+                  : isStrategicBuilding(selectedObj.objType)
+                    ? SlgMarchType.SLG_MARCH_ATTACK_BUILDING
+                    : SlgMarchType.SLG_MARCH_ATTACK_MONSTER,
+                selectedObj.name,
+                selectedObj.x,
+                selectedObj.y,
+                selectedObj.objId,
+              )
+            "
+          >
+            ⚔️ 攻击
+          </button>
+          <button v-if="game.myAllianceId" class="slg-btn-secondary" @click="openRallyCreate(selectedObj)">🚩 发起集结</button>
+          <button class="slg-btn-secondary" @click="slg.scoutTarget(selectedObj.objId)">🔍 斥候侦查</button>
+          <button
+            v-if="game.myAllianceId && selectedObj.guildId === game.myAllianceId"
+            class="slg-btn-secondary"
+            @click="openMarch(SlgMarchType.SLG_MARCH_REINFORCE_GARRISON, selectedObj.name, selectedObj.x, selectedObj.y, selectedObj.objId)"
+          >
+            🛡️ 增援驻防
+          </button>
+        </template>
+        <button class="slg-btn-secondary" @click="slg.addBookmark(selectedObj.name || '标记点', selectedObj.x, selectedObj.y)">⭐ 收藏</button>
+      </div>
+    </div>
+
+    <!-- 选中部队悬浮卡 -->
+    <div v-else-if="selectedTroop" class="inspect-card">
+      <div class="ic-head">
+        <div>
+          <strong>{{ selectedTroop.ownerName }} 的部队</strong>
+          <div class="ic-sub">
+            兵力 {{ selectedTroop.currentTroops }}/{{ selectedTroop.maxTroops }} · 位置 ({{ Math.round(selectedTroop.curX / 100) }}, {{ Math.round(selectedTroop.curY / 100) }})
+          </div>
+        </div>
+        <button class="modal-close" @click="selectedTroopId = null">×</button>
+      </div>
+      <div class="ic-actions">
+        <template v-if="selectedTroop.ownerPlayerId === game.myPlayerId">
+          <button class="slg-btn" @click="redirectModeTroopId = selectedTroop.troopId; selectedTroopId = null">🎯 自由改道</button>
+          <button class="slg-btn-secondary" @click="slg.speedupMarch(selectedTroop.troopId)">⚡ 加速</button>
+          <button class="slg-btn-danger" @click="slg.recallMarch(selectedTroop.troopId)">🏠 撤军回城</button>
+        </template>
+        <template v-else>
+          <button
+            class="slg-btn-danger"
+            @click="openMarch(SlgMarchType.SLG_MARCH_ATTACK_TROOP, selectedTroop.ownerName, Math.round(selectedTroop.curX / 100), Math.round(selectedTroop.curY / 100), '0', selectedTroop.troopId)"
+          >
+            ⚔️ 野外截击 PvP
+          </button>
+        </template>
+      </div>
+    </div>
+
+    <!-- 选中空地悬浮卡 -->
+    <div v-else-if="selectedTile" class="inspect-card">
+      <div class="ic-head">
+        <div>
+          <strong>野外空地 ({{ selectedTile.x }}, {{ selectedTile.y }})</strong>
+          <div class="ic-sub">可自由行军扎营、定点迁城或插联盟旗帜</div>
+        </div>
+        <button class="modal-close" @click="selectedTile = null">×</button>
+      </div>
+      <div class="ic-actions">
+        <button class="slg-btn" @click="openMarch(SlgMarchType.SLG_MARCH_MOVE_AND_CAMP, `空地(${selectedTile.x},${selectedTile.y})`, selectedTile.x, selectedTile.y)">
+          ⛺ 行军扎营
+        </button>
+        <button class="slg-btn-secondary" @click="slg.relocateCity(2, selectedTile.x, selectedTile.y); selectedTile = null">
+          🏰 定点迁城
+        </button>
+        <button v-if="game.myAllianceId" class="slg-btn-secondary" @click="game.buildAllianceFlag(8, selectedTile.x, selectedTile.y); selectedTile = null">
+          🚩 建联盟旗
+        </button>
+        <button class="slg-btn-secondary" @click="slg.addBookmark(`(${selectedTile.x},${selectedTile.y})`, selectedTile.x, selectedTile.y)">
+          ⭐ 收藏
+        </button>
+      </div>
+    </div>
+
+    <!-- 底部功能导航栏 -->
+    <div class="bottom-dock">
+      <button class="dock-btn primary" @click="showInnerCity = true">🏰 内城</button>
+      <button class="dock-btn" @click="showWarModal = true">⚔️ 战争/集结</button>
+      <button class="dock-btn" @click="showAllianceModal = true">🚩 联盟</button>
+      <button class="dock-btn" @click="showBagModal = true">🎒 背包</button>
+      <button class="dock-btn" @click="showMailModal = true">
+        ✉️ 邮件
+        <span v-if="game.unreadMailCount > 0" class="red-dot">{{ game.unreadMailCount }}</span>
+      </button>
+      <button class="dock-btn" @click="showRankModal = true">🏆 排行</button>
+      <button class="dock-btn" @click="showMigrateModal = true">🌍 迁服</button>
+      <button class="dock-btn kvk-btn" @click="showKvkModal = true">🔥 KvK</button>
+      <button class="dock-btn" @click="showChatDrawer = !showChatDrawer">💬 聊天</button>
+      <button class="dock-btn gm-btn" @click="showGmModal = true">🛠️ GM</button>
+    </div>
+
+    <!-- 全屏内城视图 -->
+    <SlgInnerCityView v-if="showInnerCity" @exit-city="showInnerCity = false" />
+
+    <!-- 所有 SLG 交互弹窗 -->
+    <SlgMarchModal
+      :visible="marchModal.visible"
+      :mode="marchModal.mode"
+      :march-type="marchModal.marchType"
+      :target-obj-id="marchModal.targetObjId"
+      :target-troop-id="marchModal.targetTroopId"
+      :rally-id="marchModal.rallyId"
+      :target-name="marchModal.targetName"
+      :target-x="marchModal.targetX"
+      :target-y="marchModal.targetY"
+      @close="marchModal.visible = false"
+    />
+    <SlgAllianceWarModal
+      :visible="showWarModal"
+      @close="showWarModal = false"
+      @join-rally="openRallyJoin"
+      @jump-to="(x, y) => focusOn(x, y, 1.15)"
+    />
+    <SlgMigrateDialog :visible="showMigrateModal" @close="showMigrateModal = false" />
+    <SlgKvkDialog :visible="showKvkModal" @close="showKvkModal = false" />
+    <AllianceModal :visible="showAllianceModal" @close="showAllianceModal = false" />
+    <BagModal :visible="showBagModal" @close="showBagModal = false" />
+    <MailModal :visible="showMailModal" @close="showMailModal = false" />
+    <RankModal :visible="showRankModal" @close="showRankModal = false" />
+    <ChatDrawer :visible="showChatDrawer" @close="showChatDrawer = false" />
+    <GmDebugDrawer :visible="showGmModal" @close="showGmModal = false" />
+  </div>
+</template>
+
+<style scoped>
+.world-container {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #1b2217;
+}
+.world-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+}
+.world-canvas:active {
+  cursor: grabbing;
+}
+.top-hud {
+  position: fixed;
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+  flex-wrap: wrap;
+}
+.lord-pill,
+.res-bar,
+.right-meta {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(15, 21, 32, 0.9);
+  border: 1px solid var(--border-gold);
+  border-radius: 12px;
+  padding: 6px 12px;
+  backdrop-filter: blur(6px);
+}
+.lord-pill {
+  cursor: pointer;
+}
+.srv-badge {
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  background: rgba(56, 189, 248, 0.2);
+  color: #7dd3fc;
+}
+.srv-badge.kvk {
+  background: rgba(249, 115, 22, 0.28);
+  color: #fdba74;
+}
+.l-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+.a-tag {
+  color: #38bdf8;
+  margin-right: 4px;
+}
+.l-sub {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.res-chip {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 6px;
+}
+.res-chip.stamina {
+  color: #fde047;
+}
+.clock-pill {
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  color: var(--gold-bright);
+}
+.attack-warn-banner,
+.redirect-banner {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 410;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.attack-warn-banner {
+  background: rgba(185, 28, 28, 0.92);
+  border: 1px solid #fca5a5;
+  color: #fff;
+}
+.redirect-banner {
+  background: rgba(14, 116, 144, 0.94);
+  border: 1px solid #67e8f9;
+  color: #fff;
+}
+.left-stack {
+  position: fixed;
+  top: 72px;
+  left: 12px;
+  z-index: 390;
+  width: 248px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: calc(100vh - 150px);
+  overflow-y: auto;
+}
+.mini-panel {
+  background: rgba(15, 21, 32, 0.88);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  backdrop-filter: blur(6px);
+}
+.panel-t {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+.coord-row {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.coord-in {
+  width: 58px;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+.radar-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+}
+.bm-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+}
+.bm-link {
+  cursor: pointer;
+  color: #7dd3fc;
+}
+.x-btn {
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 14px;
+}
+.troop-item {
+  background: rgba(30, 41, 59, 0.72);
+  border-radius: 7px;
+  padding: 6px 8px;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.tr-head {
+  display: flex;
+  justify-content: space-between;
+  cursor: pointer;
+  color: var(--gold-bright);
+}
+.tr-ops {
+  display: flex;
+  gap: 4px;
+}
+.mini {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+.inspect-card {
+  position: fixed;
+  right: 16px;
+  bottom: 78px;
+  z-index: 420;
+  width: min(370px, 92vw);
+  background: rgba(15, 21, 32, 0.95);
+  border: 1px solid var(--border-gold);
+  border-radius: 14px;
+  padding: 12px 14px;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ic-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  font-size: 14px;
+  color: var(--gold-bright);
+}
+.ic-lv {
+  font-size: 12px;
+  color: #34d399;
+}
+.ic-sub {
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-top: 2px;
+}
+.ic-detail {
+  font-size: 12px;
+  color: var(--text-main);
+  background: rgba(30, 41, 59, 0.65);
+  padding: 8px 10px;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ic-actions {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.bottom-dock {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 410;
+  display: flex;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: rgba(15, 21, 32, 0.92);
+  border: 1px solid var(--border-gold);
+  backdrop-filter: blur(8px);
+  max-width: 96vw;
+  overflow-x: auto;
+}
+.dock-btn {
+  position: relative;
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: rgba(30, 41, 59, 0.85);
+  color: var(--text-main);
+  border: 1px solid var(--border-subtle);
+}
+.dock-btn:hover {
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+.dock-btn.primary {
+  background: linear-gradient(135deg, #b88732, #e5b963);
+  color: #161108;
+  border-color: transparent;
+}
+.dock-btn.kvk-btn {
+  background: rgba(234, 88, 12, 0.25);
+  border-color: rgba(251, 146, 60, 0.65);
+  color: #fed7aa;
+}
+.dock-btn.gm-btn {
+  background: rgba(139, 92, 246, 0.22);
+  border-color: rgba(167, 139, 250, 0.55);
+  color: #ddd6fe;
+}
+.red-dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+</style>
