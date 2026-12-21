@@ -121,35 +121,6 @@ func (sessionService *SessionService) NotifySendRaw(sessionID int64, msgID int32
 }
 
 /*
-功能: NotifyBindAuth 通知 SessionActor 绑定账号与角色 ID
-*/
-func (sessionService *SessionService) NotifyBindAuth(sessionID int64, account string, playerID int64) {
-	_ = sessionService.actorManager.PostProto(
-		sessionactor.SessionActorID{SessionID: sessionID},
-		&rpcpb.SessionBindAuthAsk{
-			Account:  account,
-			PlayerId: playerID,
-		},
-	)
-}
-
-/*
-功能: NotifyForceClose 通知 SessionActor 推送登出原因并主动关闭连接
-*/
-func (sessionService *SessionService) NotifyForceClose(sessionID int64, reason clientpb.LogoutReason, message string) {
-	if sessionID <= 0 {
-		return
-	}
-	_ = sessionService.actorManager.PostProto(
-		sessionactor.SessionActorID{SessionID: sessionID},
-		&rpcpb.SessionForceCloseAsk{
-			LogoutReason: int32(reason),
-			Message:      message,
-		},
-	)
-}
-
-/*
 功能: NotifySessionDisconnected 通知 SessionActor 底层连接已断开
 */
 func (sessionService *SessionService) NotifySessionDisconnected(sessionID int64, reason string) {

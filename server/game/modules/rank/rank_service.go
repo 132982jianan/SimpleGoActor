@@ -1,7 +1,6 @@
 package rank
 
 import (
-	"encoding/json"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -64,7 +63,7 @@ func (rankService *RankService) Start() error {
 			case <-rankService.stopCh:
 				return
 			case <-ticker.C:
-				_ = rankService.actorManager.PostProto(rankService.actorID(), &rpcpb.ServerRankOpAsk{OpType: manager.LocalRankOpFlush})
+				_ = rankService.actorManager.PostProto(rankService.actorID(), &rpcpb.ServerRankFlushAsk{})
 			}
 		}
 	}()
@@ -86,34 +85,51 @@ func (rankService *RankService) Stop() error {
 }
 
 /*
-功能: HandleServerRankOp 在 ServerRankActor 邮箱内处理本服跳表榜更新、查询、删除与刷盘
+功能: HandleUpsertServerRankScore Actor 邮箱回调：更新或插入本服榜单分值
 */
-func (rankService *RankService) HandleServerRankOp(rankActor *rankactor.ServerRankActor, ask *rpcpb.ServerRankOpAsk) (*rpcpb.ServerRankOpAnswer, error) {
-	return rankService.rankManager.HandleServerRankOp(rankActor, ask)
+func (rankService *RankService) HandleUpsertServerRankScore(rankActor *rankactor.ServerRankActor, ask *rpcpb.ServerRankUpsertAsk) (*rpcpb.ServerRankUpsertAnswer, error) {
+	return rankService.rankManager.HandleUpsertServerRankScore(rankActor, ask)
 }
 
 /*
-功能: HandleServerRankShutdown 优雅停服时刷盘本服排行榜并关闭 ServerRankActor
+功能: HandleDeleteServerRankEntity Actor 邮箱回调：从本服榜单摘除实体
 */
-func (rankService *RankService) HandleServerRankShutdown(rankActor *rankactor.ServerRankActor, _ *rpcpb.ServerRankShutdownAsk) (*rpcpb.ServerRankShutdownAnswer, error) {
-	return rankService.rankManager.HandleServerRankShutdown(rankActor)
+func (rankService *RankService) HandleDeleteServerRankEntity(rankActor *rankactor.ServerRankActor, ask *rpcpb.ServerRankDeleteAsk) (*rpcpb.ServerRankDeleteAnswer, error) {
+	return rankService.rankManager.HandleDeleteServerRankEntity(rankActor, ask)
+}
+
+/*
+功能: HandleQueryServerRankBoard Actor 邮箱回调：查询本服榜单 Top-N 与自身名次
+*/
+func (rankService *RankService) HandleQueryServerRankBoard(rankActor *rankactor.ServerRankActor, ask *rpcpb.ServerRankQueryAsk) (*rpcpb.ServerRankQueryAnswer, error) {
+	return rankService.rankManager.HandleQueryServerRankBoard(rankActor, ask)
+}
+
+/*
+功能: HandleFlushServerRankBoards Actor 邮箱回调：定时持久化本服脏排行榜快照
+*/
+func (rankService *RankService) HandleFlushServerRankBoards(rankActor *rankactor.ServerRankActor, ask *rpcpb.ServerRankFlushAsk) (*rpcpb.ServerRankFlushAnswer, error) {
+	return rankService.rankManager.HandleFlushServerRankBoards(rankActor, ask)
+}
+
+/*
+功能: HandleShutdownServerRank 优雅停服时刷盘本服排行榜并关闭 ServerRankActor
+*/
+func (rankService *RankService) HandleShutdownServerRank(rankActor *rankactor.ServerRankActor, _ *rpcpb.ServerRankShutdownAsk) (*rpcpb.ServerRankShutdownAnswer, error) {
+	return rankService.rankManager.HandleShutdownServerRank(rankActor)
 }
 
 /*
 功能: PostUpdateScore 异步更新本服跳表分值（战力/击杀/联盟战力）
 */
 func (rankService *RankService) PostUpdateScore(rankType clientpb.RankType, entityID int64, name string, tag string, sectorID int32, score int64) {
-	payload, _ := json.Marshal(map[string]any{
-		"rankType": int32(rankType),
-		"entityId": entityID,
-		"name":     name,
-		"tag":      tag,
-		"sectorId": sectorID,
-		"score":    score,
-	})
-	_ = rankService.actorManager.PostProto(rankService.actorID(), &rpcpb.ServerRankOpAsk{
-		OpType:  manager.LocalRankOpUpsert,
-		Payload: payload,
+	_ = rankService.actorManager.PostProto(rankService.actorID(), &rpcpb.ServerRankUpsertAsk{
+		RankType: int32(rankType),
+		EntityId: entityID,
+		Name:     name,
+		Tag:      tag,
+		SectorId: sectorID,
+		Score:    score,
 	})
 }
 
@@ -121,13 +137,9 @@ func (rankService *RankService) PostUpdateScore(rankType clientpb.RankType, enti
 功能: PostRemovePlayer 迁服时从本服跳表摘除玩家条目
 */
 func (rankService *RankService) PostRemovePlayer(playerID int64) {
-	payload, _ := json.Marshal(map[string]any{
-		"rankType": int32(0),
-		"entityId": playerID,
-	})
-	_ = rankService.actorManager.PostProto(rankService.actorID(), &rpcpb.ServerRankOpAsk{
-		OpType:  manager.LocalRankOpDelete,
-		Payload: payload,
+	_ = rankService.actorManager.PostProto(rankService.actorID(), &rpcpb.ServerRankDeleteAsk{
+		RankType: 0,
+		EntityId: playerID,
 	})
 }
 
@@ -158,19 +170,19 @@ func (rankService *RankService) QueryRank(rankType clientpb.RankType, topN int32
 		return &resp
 	}
 
-	payload, _ := json.Marshal(map[string]any{
-		"rankType": int32(rankType),
-		"topN":     topN,
-		"entityId": entityID,
-	})
-	ans, err := actor.CallProtoWith[*rpcpb.ServerRankOpAnswer](rankService.actorManager, rankService.actorID(), &rpcpb.ServerRankOpAsk{
-		OpType:  manager.LocalRankOpQuery,
-		Payload: payload,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.ServerRankQueryAnswer](
+		rankService.actorManager,
+		rankService.actorID(),
+		&rpcpb.ServerRankQueryAsk{
+			RankType: int32(rankType),
+			TopN:     topN,
+			EntityId: entityID,
+		},
+	)
 	if err != nil || ans == nil || !ans.GetOk() {
 		return &clientpb.RankListResp{Code: clientpb.ErrorCode_RANK_TYPE_INVALID, RankType: rankType}
 	}
 	var resp clientpb.RankListResp
-	_ = proto.Unmarshal(ans.GetPayload(), &resp)
+	_ = proto.Unmarshal(ans.GetPayloadRaw(), &resp)
 	return &resp
 }

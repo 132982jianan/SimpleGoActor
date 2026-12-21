@@ -22,36 +22,16 @@ import (
 	"simplegoactor/server/common/rpc"
 	"simplegoactor/server/common/xls"
 	"simplegoactor/server/game/modules/player"
+	playeractor "simplegoactor/server/game/modules/player/actor"
 	"simplegoactor/server/game/modules/slgbattle"
 	battleactor "simplegoactor/server/game/modules/slgbattle/actor"
 	battlemgr "simplegoactor/server/game/modules/slgbattle/manager"
+	battlemodel "simplegoactor/server/game/modules/slgbattle/model"
 	rallymgr "simplegoactor/server/game/modules/slgrally/manager"
 	regionactor "simplegoactor/server/game/modules/slgregion/actor"
+	regionmodel "simplegoactor/server/game/modules/slgregion/model"
 	regionutil "simplegoactor/server/game/modules/slgregion/util"
 	worldmodel "simplegoactor/server/game/modules/slgworld/model"
-)
-
-// Region 操作码
-const (
-	RegionOpPlaceCity         int32 = 1  // 占格建城（同步 CallProto）
-	RegionOpRemoveObj         int32 = 2  // 摘除实体/主城（同步 CallProto）
-	RegionOpSetShadow         int32 = 3  // 设置/解除主城跨服虚影
-	RegionOpSyncCityMeta      int32 = 4  // 同步主城等级/战力/联盟/护盾/燃烧
-	RegionOpSubscribeViewport int32 = 5  // 订阅/更新视口 AOI 桶并返回桶内快照
-	RegionOpObjDetail         int32 = 6  // 查询单个实体详情
-	RegionOpSearchNearest     int32 = 7  // 搜索本块内匹配类型与等级的实体
-	RegionOpSpawnTroop        int32 = 8  // 生成出征部队（14种行军）
-	RegionOpTroopHandover     int32 = 9  // 跨 Region 单向异步交接（严禁 Call，只准 Post！）
-	RegionOpLineSync          int32 = 10 // 维度二穿格行军光轨跨 Region 异步同步
-	RegionOpRedirectTroop     int32 = 11 // 自由行军改道/战中拉扯换目标
-	RegionOpSpeedupTroop      int32 = 12 // 行军加速
-	RegionOpRecallTroop       int32 = 13 // 撤军回城或脱战
-	RegionOpBroadcastBattle   int32 = 14 // 广播 1Hz 战斗帧至所在 AOI 观察者
-	RegionOpBattleFinished    int32 = 15 // 接收 SlgBattleActor 战毕回写
-	RegionOpPlaceFlag         int32 = 16 // 放置联盟旗帜或要塞
-	RegionOpQueryStrategics   int32 = 17 // 查询本块内王座/关隘/圣坛/联盟疆域摘要
-	RegionOpRecallAllOfPlayer int32 = 18 // 强制召回某玩家全部部队（KvK 返乡）
-	RegionOpCountPlayerTroops int32 = 19 // 统计玩家在外部队数量
 )
 
 /*
@@ -90,9 +70,9 @@ func (slgRegionManager *SlgRegionManager) regionCellOf(rx, ry, x, y int32) (int3
 }
 
 /*
-功能: HandleRegionInit 初始化单个 100×100 Region（从本服库恢复持久化实体与部队 -> 补偿离线进度 -> 按生态带配额补刷矿点/野怪/Boss/遗迹）
+功能: HandleInitRegion 初始化单个 100×100 Region（从本服库恢复持久化实体与部队 -> 补偿离线进度 -> 按生态带配额补刷矿点/野怪/Boss/遗迹）
 */
-func (slgRegionManager *SlgRegionManager) HandleRegionInit(slgRegionActor *regionactor.SlgRegionActor, ask *rpcpb.SlgRegionInitAsk) (*rpcpb.SlgRegionInitAnswer, error) {
+func (slgRegionManager *SlgRegionManager) HandleInitRegion(slgRegionActor *regionactor.SlgRegionActor, ask *rpcpb.SlgRegionInitAsk) (*rpcpb.SlgRegionInitAnswer, error) {
 	state := slgRegionActor.State
 	if state.Initialized {
 		return &rpcpb.SlgRegionInitAnswer{Ok: true}, nil
@@ -115,7 +95,7 @@ func (slgRegionManager *SlgRegionManager) HandleRegionInit(slgRegionActor *regio
 	state.DeletedTroopIDs = make(map[int64]bool)
 	for cx := 0; cx < 5; cx++ {
 		for cy := 0; cy < 5; cy++ {
-			state.AoiCells[cx][cy] = regionactor.NewSlgAoiCell()
+			state.AoiCells[cx][cy] = regionmodel.NewSlgAoiCell()
 		}
 	}
 
@@ -385,649 +365,712 @@ func (slgRegionManager *SlgRegionManager) removeTroopFromState(state *regionacto
 }
 
 /*
-功能: HandleRegionOp 在 Region 邮箱内串行处理建城、摘城、AOI、行军、跨区 Handover、穿格光轨、战斗回写等全量操作
+功能: ensureRegionInitialized 确保单块 Region 在处理任意邮箱消息前已完成初始化
 */
-func (slgRegionManager *SlgRegionManager) HandleRegionOp(
-	slgRegionActor *regionactor.SlgRegionActor,
-	ask *rpcpb.SlgRegionOpAsk,
-) (*rpcpb.SlgRegionOpAnswer, error) {
+func (slgRegionManager *SlgRegionManager) ensureRegionInitialized(slgRegionActor *regionactor.SlgRegionActor) *regionactor.SlgRegionActorState {
 	state := slgRegionActor.State
 	if !state.Initialized {
-		_, _ = slgRegionManager.HandleRegionInit(slgRegionActor, &rpcpb.SlgRegionInitAsk{Rx: slgRegionActor.ID.RX, Ry: slgRegionActor.ID.RY})
+		_, _ = slgRegionManager.HandleInitRegion(slgRegionActor, &rpcpb.SlgRegionInitAsk{
+			Rx: slgRegionActor.ID.RX,
+			Ry: slgRegionActor.ID.RY,
+		})
+	}
+	return state
+}
+
+/*
+功能: HandlePlaceRegionCity 在目标 Region 占格建城（幂等防双城、支持定点与块内随机落位）
+*/
+func (slgRegionManager *SlgRegionManager) HandlePlaceRegionCity(
+	slgRegionActor *regionactor.SlgRegionActor,
+	ask *rpcpb.SlgRegionPlaceCityAsk,
+) (*rpcpb.SlgRegionPlaceCityAnswer, error) {
+	// 1. 幂等校验：若玩家在本块已有主城则直接返回现有坐标
+	state := slgRegionManager.ensureRegionInitialized(slgRegionActor)
+	for _, existing := range state.ObjMap {
+		if existing.ObjType == 1 && existing.OwnerPlayerID == ask.GetPlayerId() {
+			return &rpcpb.SlgRegionPlaceCityAnswer{
+				Ok:    true,
+				ObjId: existing.ObjID,
+				X:     existing.X,
+				Y:     existing.Y,
+			}, nil
+		}
 	}
 
-	switch ask.GetOpType() {
-	case RegionOpPlaceCity:
-		var req struct {
-			ObjID        int64  `json:"objId"`
-			PlayerID     int64  `json:"playerId"`
-			Nickname     string `json:"nickname"`
-			AllianceID   int64  `json:"allianceId"`
-			AllianceTag  string `json:"allianceTag"`
-			HomeSectorID int32  `json:"homeSectorId"`
-			CastleLevel  int32  `json:"castleLevel"`
-			Power        int64  `json:"power"`
-			TargetX      int32  `json:"targetX"` // <=0 表示块内安全区随机找空位
-			TargetY      int32  `json:"targetY"`
-			CrossShadow  bool   `json:"crossShadow"`
-			ShieldEndMs  int64  `json:"shieldEndMs"`
+	// 2. 校验指定坐标或在本块内随机寻找可容纳 2×2 主城的合法空地
+	var placeX, placeY int32
+	found := false
+	if ask.GetTargetX() > 0 && ask.GetTargetY() > 0 {
+		if slgRegionManager.canPlaceFootprint(state, ask.GetTargetX(), ask.GetTargetY(), 2) {
+			placeX, placeY, found = ask.GetTargetX(), ask.GetTargetY(), true
 		}
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-
-		// 幂等防双城：若该玩家在本块已有主城则直接返回现有坐标
-		for _, existing := range state.ObjMap {
-			if existing.ObjType == 1 && existing.OwnerPlayerID == req.PlayerID {
-				out, _ := json.Marshal(map[string]any{"objId": existing.ObjID, "x": existing.X, "y": existing.Y})
-				return &rpcpb.SlgRegionOpAnswer{Ok: true, Payload: out}, nil
-			}
-		}
-
-		var placeX, placeY int32
-		found := false
-		if req.TargetX > 0 && req.TargetY > 0 {
-			if slgRegionManager.canPlaceFootprint(state, req.TargetX, req.TargetY, 2) {
-				placeX, placeY, found = req.TargetX, req.TargetY, true
-			}
-		} else {
-			baseX := state.RX * worldmodel.DefaultRegionSize
-			baseY := state.RY * worldmodel.DefaultRegionSize
-			rng := rand.New(rand.NewPCG(uint64(clock.NowMillis()+req.PlayerID), uint64(state.RX*31+state.RY+7)))
-			for attempt := 0; attempt < 200; attempt++ {
-				x := baseX + int32(rng.IntN(int(worldmodel.DefaultRegionSize-8))) + 4
-				y := baseY + int32(rng.IntN(int(worldmodel.DefaultRegionSize-8))) + 4
-				if slgRegionManager.canPlaceFootprint(state, x, y, 2) {
-					placeX, placeY, found = x, y, true
-					break
-				}
-			}
-		}
-		if !found {
-			return &rpcpb.SlgRegionOpAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_SLG_RELOCATE_BLOCKED)}, nil
-		}
-
-		objID := req.ObjID
-		if objID <= 0 {
-			var err error
-			objID, err = slgRegionManager.idService.NextMapObjID()
-			if err != nil {
-				return &rpcpb.SlgRegionOpAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)}, nil
-			}
-		}
-		cityObj := &db.DbSlgMapObj{
-			ObjID:         objID,
-			ObjType:       1,
-			ConfigID:      1,
-			RegionX:       state.RX,
-			RegionY:       state.RY,
-			X:             placeX,
-			Y:             placeY,
-			Footprint:     2,
-			Level:         req.CastleLevel,
-			Name:          req.Nickname + "的城堡",
-			OwnerPlayerID: req.PlayerID,
-			OwnerName:     req.Nickname,
-			AllianceID:    req.AllianceID,
-			AllianceTag:   req.AllianceTag,
-			HomeSectorID:  req.HomeSectorID,
-			ShieldEndMs:   req.ShieldEndMs,
-			WallHP:        10000,
-			MaxWallHP:     10000,
-			CrossShadow:   req.CrossShadow,
-			Power:         req.Power,
-			UpdatedAt:     clock.NowMillis(),
-		}
-		// 主城建城立即同步落盘（保证唯一部分索引 uniq_owner_city 硬约束生效）
-		if mongo.Db.DbSlgMapObj != nil {
-			if err := mongo.Db.DbSlgMapObj.Replace(cityObj.ObjID, cityObj); err != nil {
-				slog.Warn("replace city obj failed", "playerId", req.PlayerID, "error", err)
-			}
-		}
-		slgRegionManager.addObjToState(state, cityObj, false)
-		cx, cy := slgRegionManager.regionCellOf(state.RX, state.RY, placeX, placeY)
-		slgRegionManager.broadcastObjEnter(state, cx, cy, cityObj)
-
-		out, _ := json.Marshal(map[string]any{"objId": cityObj.ObjID, "x": placeX, "y": placeY})
-		return &rpcpb.SlgRegionOpAnswer{Ok: true, Payload: out}, nil
-
-	case RegionOpRemoveObj:
-		var req struct {
-			ObjID int64 `json:"objId"`
-		}
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-		removed := slgRegionManager.removeObjFromState(state, req.ObjID)
-		if removed != nil && mongo.Db.DbSlgMapObj != nil {
-			_, _ = mongo.Db.DbSlgMapObj.DeleteOne(req.ObjID)
-			delete(state.DeletedObjIDs, req.ObjID)
-		}
-		return &rpcpb.SlgRegionOpAnswer{Ok: true}, nil
-
-	case RegionOpSetShadow:
-		var req struct {
-			ObjID       int64 `json:"objId"`
-			CrossShadow bool  `json:"crossShadow"`
-		}
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-		if obj := state.ObjMap[req.ObjID]; obj != nil {
-			obj.CrossShadow = req.CrossShadow
-			state.DirtyObjIDs[obj.ObjID] = true
-			if mongo.Db.DbSlgMapObj != nil {
-				_ = mongo.Db.DbSlgMapObj.Replace(obj.ObjID, obj)
-			}
-			cx, cy := slgRegionManager.regionCellOf(state.RX, state.RY, obj.X, obj.Y)
-			slgRegionManager.broadcastObjEnter(state, cx, cy, obj)
-		}
-		return &rpcpb.SlgRegionOpAnswer{Ok: true}, nil
-
-	case RegionOpSyncCityMeta:
-		var req struct {
-			ObjID       int64  `json:"objId"`
-			Nickname    string `json:"nickname"`
-			AllianceID  int64  `json:"allianceId"`
-			AllianceTag string `json:"allianceTag"`
-			CastleLevel int32  `json:"castleLevel"`
-			Power       int64  `json:"power"`
-			ShieldEndMs int64  `json:"shieldEndMs"`
-			WallHP      int32  `json:"wallHp"`
-			MaxWallHP   int32  `json:"maxWallHp"`
-			BurnEndMs   int64  `json:"burnEndMs"`
-		}
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-		if obj := state.ObjMap[req.ObjID]; obj != nil {
-			if req.Nickname != "" {
-				obj.OwnerName = req.Nickname
-				obj.Name = req.Nickname + "的城堡"
-			}
-			obj.AllianceID = req.AllianceID
-			obj.AllianceTag = req.AllianceTag
-			if req.CastleLevel > 0 {
-				obj.Level = req.CastleLevel
-			}
-			obj.Power = req.Power
-			obj.ShieldEndMs = req.ShieldEndMs
-			if req.MaxWallHP > 0 {
-				obj.MaxWallHP = req.MaxWallHP
-				obj.WallHP = req.WallHP
-			}
-			obj.BurnEndMs = req.BurnEndMs
-			state.DirtyObjIDs[obj.ObjID] = true
-			cx, cy := slgRegionManager.regionCellOf(state.RX, state.RY, obj.X, obj.Y)
-			slgRegionManager.broadcastObjEnter(state, cx, cy, obj)
-		}
-		return &rpcpb.SlgRegionOpAnswer{Ok: true}, nil
-
-	case RegionOpSubscribeViewport:
-		var req struct {
-			PlayerID int64 `json:"playerId"`
-			MinX     int32 `json:"minX"`
-			MinY     int32 `json:"minY"`
-			MaxX     int32 `json:"maxX"`
-			MaxY     int32 `json:"maxY"`
-			Unsub    bool  `json:"unsub"`
-		}
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-		oldCells := state.WatcherCells[req.PlayerID]
-		for cKey := range oldCells {
-			delete(state.AoiCells[cKey[0]][cKey[1]].Watchers, req.PlayerID)
-		}
-		if req.Unsub {
-			delete(state.WatcherCells, req.PlayerID)
-			return &rpcpb.SlgRegionOpAnswer{Ok: true}, nil
-		}
-
-		// 计算本 Region 内覆盖的 20×20 桶（带 +10 格滞后防抖缓冲）
+	} else {
 		baseX := state.RX * worldmodel.DefaultRegionSize
 		baseY := state.RY * worldmodel.DefaultRegionSize
-		lMinX := regionutil.Max32(0, req.MinX-10-baseX)
-		lMinY := regionutil.Max32(0, req.MinY-10-baseY)
-		lMaxX := regionutil.Min32(worldmodel.DefaultRegionSize-1, req.MaxX+10-baseX)
-		lMaxY := regionutil.Min32(worldmodel.DefaultRegionSize-1, req.MaxY+10-baseY)
+		rng := rand.New(rand.NewPCG(uint64(clock.NowMillis()+ask.GetPlayerId()), uint64(state.RX*31+state.RY+7)))
+		for attempt := 0; attempt < 200; attempt++ {
+			x := baseX + int32(rng.IntN(int(worldmodel.DefaultRegionSize-8))) + 4
+			y := baseY + int32(rng.IntN(int(worldmodel.DefaultRegionSize-8))) + 4
+			if slgRegionManager.canPlaceFootprint(state, x, y, 2) {
+				placeX, placeY, found = x, y, true
+				break
+			}
+		}
+	}
+	if !found {
+		return &rpcpb.SlgRegionPlaceCityAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_SLG_RELOCATE_BLOCKED)}, nil
+	}
 
-		newCells := make(map[[2]int32]bool)
-		seenObj := make(map[int64]bool)
-		seenTroop := make(map[int64]bool)
-		seenLine := make(map[int64]bool)
-		objs := make([]*clientpb.SlgMapObjBrief, 0)
-		troops := make([]*clientpb.SlgTroopBrief, 0)
-		lines := make([]*clientpb.SlgMarchLine, 0)
+	// 3. 构造主城实体文档立即落盘并广播至所在 AOI 桶观察者
+	objID := ask.GetObjId()
+	if objID <= 0 {
+		var err error
+		objID, err = slgRegionManager.idService.NextMapObjID()
+		if err != nil {
+			return &rpcpb.SlgRegionPlaceCityAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)}, nil
+		}
+	}
+	cityObj := &db.DbSlgMapObj{
+		ObjID:         objID,
+		ObjType:       1,
+		ConfigID:      1,
+		RegionX:       state.RX,
+		RegionY:       state.RY,
+		X:             placeX,
+		Y:             placeY,
+		Footprint:     2,
+		Level:         ask.GetCastleLevel(),
+		Name:          ask.GetNickname() + "的城堡",
+		OwnerPlayerID: ask.GetPlayerId(),
+		OwnerName:     ask.GetNickname(),
+		AllianceID:    ask.GetAllianceId(),
+		AllianceTag:   ask.GetAllianceTag(),
+		HomeSectorID:  ask.GetHomeSectorId(),
+		ShieldEndMs:   ask.GetShieldEndMs(),
+		WallHP:        10000,
+		MaxWallHP:     10000,
+		CrossShadow:   ask.GetCrossShadow(),
+		Power:         ask.GetPower(),
+		UpdatedAt:     clock.NowMillis(),
+	}
+	if mongo.Db.DbSlgMapObj != nil {
+		if err := mongo.Db.DbSlgMapObj.Replace(cityObj.ObjID, cityObj); err != nil {
+			slog.Warn("replace city obj failed", "playerId", ask.GetPlayerId(), "error", err)
+		}
+	}
+	slgRegionManager.addObjToState(state, cityObj, false)
+	cx, cy := slgRegionManager.regionCellOf(state.RX, state.RY, placeX, placeY)
+	slgRegionManager.broadcastObjEnter(state, cx, cy, cityObj)
+	return &rpcpb.SlgRegionPlaceCityAnswer{
+		Ok:    true,
+		ObjId: cityObj.ObjID,
+		X:     placeX,
+		Y:     placeY,
+	}, nil
+}
 
-		if lMinX <= lMaxX && lMinY <= lMaxY {
-			cMinX := lMinX / worldmodel.DefaultAoiCell
-			cMaxX := lMaxX / worldmodel.DefaultAoiCell
-			cMinY := lMinY / worldmodel.DefaultAoiCell
-			cMaxY := lMaxY / worldmodel.DefaultAoiCell
-			for cx := cMinX; cx <= cMaxX && cx < 5; cx++ {
-				for cy := cMinY; cy <= cMaxY && cy < 5; cy++ {
-					newCells[[2]int32{cx, cy}] = true
-					cell := state.AoiCells[cx][cy]
-					cell.Watchers[req.PlayerID] = true
-					for objID := range cell.ObjIDs {
-						if !seenObj[objID] {
-							seenObj[objID] = true
-							if obj := state.ObjMap[objID]; obj != nil {
-								objs = append(objs, slgRegionManager.slgRegionProtoManager.ToObjBriefProto(state, obj))
-							}
+/*
+功能: HandleRemoveRegionObj 从 Region 摘除指定静态对象并持久化删除
+*/
+func (slgRegionManager *SlgRegionManager) HandleRemoveRegionObj(
+	slgRegionActor *regionactor.SlgRegionActor,
+	ask *rpcpb.SlgRegionRemoveObjAsk,
+) (*rpcpb.SlgRegionRemoveObjAnswer, error) {
+	state := slgRegionManager.ensureRegionInitialized(slgRegionActor)
+	removed := slgRegionManager.removeObjFromState(state, ask.GetObjId())
+	if removed != nil && mongo.Db.DbSlgMapObj != nil {
+		_, _ = mongo.Db.DbSlgMapObj.DeleteOne(ask.GetObjId())
+		delete(state.DeletedObjIDs, ask.GetObjId())
+	}
+	return &rpcpb.SlgRegionRemoveObjAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandleSetRegionCityShadow 设置或解除本块内主城跨服免战虚影状态
+*/
+func (slgRegionManager *SlgRegionManager) HandleSetRegionCityShadow(
+	slgRegionActor *regionactor.SlgRegionActor,
+	ask *rpcpb.SlgRegionSetShadowAsk,
+) (*rpcpb.SlgRegionSetShadowAnswer, error) {
+	state := slgRegionManager.ensureRegionInitialized(slgRegionActor)
+	if obj := state.ObjMap[ask.GetObjId()]; obj != nil {
+		obj.CrossShadow = ask.GetCrossShadow()
+		state.DirtyObjIDs[obj.ObjID] = true
+		if mongo.Db.DbSlgMapObj != nil {
+			_ = mongo.Db.DbSlgMapObj.Replace(obj.ObjID, obj)
+		}
+		cx, cy := slgRegionManager.regionCellOf(state.RX, state.RY, obj.X, obj.Y)
+		slgRegionManager.broadcastObjEnter(state, cx, cy, obj)
+	}
+	return &rpcpb.SlgRegionSetShadowAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandleSyncRegionCityMeta 同步本块内主城等级、战力、联盟标签与护盾燃烧状态
+*/
+func (slgRegionManager *SlgRegionManager) HandleSyncRegionCityMeta(
+	slgRegionActor *regionactor.SlgRegionActor,
+	ask *rpcpb.SlgRegionSyncCityMetaAsk,
+) (*rpcpb.SlgRegionSyncCityMetaAnswer, error) {
+	state := slgRegionManager.ensureRegionInitialized(slgRegionActor)
+	if obj := state.ObjMap[ask.GetObjId()]; obj != nil {
+		if ask.GetNickname() != "" {
+			obj.OwnerName = ask.GetNickname()
+			obj.Name = ask.GetNickname() + "的城堡"
+		}
+		obj.AllianceID = ask.GetAllianceId()
+		obj.AllianceTag = ask.GetAllianceTag()
+		if ask.GetCastleLevel() > 0 {
+			obj.Level = ask.GetCastleLevel()
+		}
+		obj.Power = ask.GetPower()
+		obj.ShieldEndMs = ask.GetShieldEndMs()
+		if ask.GetMaxWallHp() > 0 {
+			obj.MaxWallHP = ask.GetMaxWallHp()
+			obj.WallHP = ask.GetWallHp()
+		}
+		obj.BurnEndMs = ask.GetBurnEndMs()
+		state.DirtyObjIDs[obj.ObjID] = true
+		cx, cy := slgRegionManager.regionCellOf(state.RX, state.RY, obj.X, obj.Y)
+		slgRegionManager.broadcastObjEnter(state, cx, cy, obj)
+	}
+	return &rpcpb.SlgRegionSyncCityMetaAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandleSubscribeRegionViewport 订阅或退订本块 AOI 桶并返回可见对象与行军光轨快照
+*/
+func (slgRegionManager *SlgRegionManager) HandleSubscribeRegionViewport(
+	slgRegionActor *regionactor.SlgRegionActor,
+	ask *rpcpb.SlgRegionSubscribeViewportAsk,
+) (*rpcpb.SlgRegionSubscribeViewportAnswer, error) {
+	// 1. 清理玩家旧桶订阅，若为退订指令则直接返回
+	state := slgRegionManager.ensureRegionInitialized(slgRegionActor)
+	oldCells := state.WatcherCells[ask.GetPlayerId()]
+	for cellKey := range oldCells {
+		delete(state.AoiCells[cellKey[0]][cellKey[1]].Watchers, ask.GetPlayerId())
+	}
+	if ask.GetUnsub() {
+		delete(state.WatcherCells, ask.GetPlayerId())
+		return &rpcpb.SlgRegionSubscribeViewportAnswer{Ok: true}, nil
+	}
+
+	// 2. 计算本块内带 +10 格滞后缓冲的 20×20 AOI 桶集合并汇总可见实体、部队与行军光轨
+	baseX := state.RX * worldmodel.DefaultRegionSize
+	baseY := state.RY * worldmodel.DefaultRegionSize
+	lMinX := regionutil.Max32(0, ask.GetMinX()-10-baseX)
+	lMinY := regionutil.Max32(0, ask.GetMinY()-10-baseY)
+	lMaxX := regionutil.Min32(worldmodel.DefaultRegionSize-1, ask.GetMaxX()+10-baseX)
+	lMaxY := regionutil.Min32(worldmodel.DefaultRegionSize-1, ask.GetMaxY()+10-baseY)
+
+	newCells := make(map[[2]int32]bool)
+	seenObj := make(map[int64]bool)
+	seenTroop := make(map[int64]bool)
+	seenLine := make(map[int64]bool)
+	objs := make([]*clientpb.SlgMapObjBrief, 0)
+	troops := make([]*clientpb.SlgTroopBrief, 0)
+	lines := make([]*clientpb.SlgMarchLine, 0)
+
+	if lMinX <= lMaxX && lMinY <= lMaxY {
+		cMinX := lMinX / worldmodel.DefaultAoiCell
+		cMaxX := lMaxX / worldmodel.DefaultAoiCell
+		cMinY := lMinY / worldmodel.DefaultAoiCell
+		cMaxY := lMaxY / worldmodel.DefaultAoiCell
+		for cx := cMinX; cx <= cMaxX && cx < 5; cx++ {
+			for cy := cMinY; cy <= cMaxY && cy < 5; cy++ {
+				newCells[[2]int32{cx, cy}] = true
+				cell := state.AoiCells[cx][cy]
+				cell.Watchers[ask.GetPlayerId()] = true
+				for objID := range cell.ObjIDs {
+					if !seenObj[objID] {
+						seenObj[objID] = true
+						if obj := state.ObjMap[objID]; obj != nil {
+							objs = append(objs, slgRegionManager.slgRegionProtoManager.ToObjBriefProto(state, obj))
 						}
 					}
-					for trID := range cell.TroopIDs {
-						if !seenTroop[trID] {
-							seenTroop[trID] = true
-							if tr := state.TroopMap[trID]; tr != nil {
-								troops = append(troops, slgRegionManager.slgRegionProtoManager.ToTroopBriefProto(state, tr))
-							}
-						}
-					}
-					for lineID := range cell.PassingLineIDs {
-						if !seenLine[lineID] {
-							seenLine[lineID] = true
-							if ln := state.PassingLines[lineID]; ln != nil {
-								lines = append(lines, ln)
-							}
+				}
+				for troopID := range cell.TroopIDs {
+					if !seenTroop[troopID] {
+						seenTroop[troopID] = true
+						if troopDoc := state.TroopMap[troopID]; troopDoc != nil {
+							troops = append(troops, slgRegionManager.slgRegionProtoManager.ToTroopBriefProto(state, troopDoc))
 						}
 					}
 				}
-			}
-		}
-		if len(newCells) == 0 {
-			delete(state.WatcherCells, req.PlayerID)
-		} else {
-			state.WatcherCells[req.PlayerID] = newCells
-		}
-
-		snapBytes, _ := proto.Marshal(&clientpb.SlgViewportSnapshotPush{
-			ServerId:     state.ServerID,
-			MapSize:      worldmodel.DefaultMapSize,
-			Objs:         objs,
-			Troops:       troops,
-			Lines:        lines,
-			ServerTimeMs: clock.NowMillis(),
-		})
-		return &rpcpb.SlgRegionOpAnswer{Ok: true, Payload: snapBytes}, nil
-
-	case RegionOpObjDetail:
-		var req struct {
-			ObjID int64 `json:"objId"`
-		}
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-		obj := state.ObjMap[req.ObjID]
-		if obj == nil {
-			return &rpcpb.SlgRegionOpAnswer{Ok: false}, nil
-		}
-		detail := &clientpb.SlgMapObjDetail{
-			Brief:                 slgRegionManager.slgRegionProtoManager.ToObjBriefProto(state, obj),
-			RemainResource:        obj.RemainResource,
-			TotalResource:         obj.TotalResource,
-			GarrisonTroopCount:    obj.MonsterTroops,
-			BuildProgressPermille: obj.BuildProgressPermille,
-			OccupyAllianceName:    obj.AllianceName,
-			Power:                 obj.Power,
-			ResourceItemId:        obj.ResourceItemID,
-			BaseGatherRatePm:      obj.BaseGatherRatePerMin,
-			WallHp:                obj.WallHP,
-			MaxWallHp:             obj.MaxWallHP,
-			BurnEndMs:             obj.BurnEndMs,
-		}
-		if trID := state.ObjGatherTroop[obj.ObjID]; trID > 0 {
-			if tr := state.TroopMap[trID]; tr != nil {
-				detail.GatheringTroopId = tr.TroopID
-				detail.GatheringPlayerId = tr.OwnerPlayerID
-				detail.GatheringPlayerName = tr.OwnerName
-				detail.GatheringTroopCount = regionutil.SumUnits(tr.Units)
-				detail.GatheredAmount = tr.CarriedAmount
-				detail.GatherLoadCap = tr.LoadCap
-				detail.GatherSpeedPm = tr.GatherRatePerMin
-				if tr.GatherRatePerMin > 0 {
-					remRes := regionutil.Min64(obj.RemainResource, tr.LoadCap-tr.CarriedAmount)
-					if remRes > 0 {
-						detail.GatherRemainSec = int32(remRes * 60 / int64(tr.GatherRatePerMin))
+				for lineID := range cell.PassingLineIDs {
+					if !seenLine[lineID] {
+						seenLine[lineID] = true
+						if lineProto := state.PassingLines[lineID]; lineProto != nil {
+							lines = append(lines, lineProto)
+						}
 					}
 				}
 			}
 		}
-		raw, _ := proto.Marshal(detail)
-		return &rpcpb.SlgRegionOpAnswer{Ok: true, Payload: raw}, nil
+	}
+	if len(newCells) == 0 {
+		delete(state.WatcherCells, ask.GetPlayerId())
+	} else {
+		state.WatcherCells[ask.GetPlayerId()] = newCells
+	}
 
-	case RegionOpSearchNearest:
-		var req struct {
-			ObjType int32 `json:"objType"`
-			Level   int32 `json:"level"`
-			OriginX int32 `json:"originX"`
-			OriginY int32 `json:"originY"`
-		}
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-		var best *db.DbSlgMapObj
-		bestDist := math.MaxFloat64
-		for _, obj := range state.ObjMap {
-			if obj.ObjType != req.ObjType {
-				continue
-			}
-			if req.Level > 0 && obj.Level != req.Level {
-				continue
-			}
-			d := math.Hypot(float64(obj.X-req.OriginX), float64(obj.Y-req.OriginY))
-			if d < bestDist {
-				bestDist = d
-				best = obj
-			}
-		}
-		if best == nil {
-			return &rpcpb.SlgRegionOpAnswer{Ok: false}, nil
-		}
-		raw, _ := proto.Marshal(slgRegionManager.slgRegionProtoManager.ToObjBriefProto(state, best))
-		return &rpcpb.SlgRegionOpAnswer{Ok: true, Payload: raw}, nil
+	// 3. 序列化本块视口快照并返回
+	snapBytes, _ := proto.Marshal(&clientpb.SlgViewportSnapshotPush{
+		ServerId:     state.ServerID,
+		MapSize:      worldmodel.DefaultMapSize,
+		Objs:         objs,
+		Troops:       troops,
+		Lines:        lines,
+		ServerTimeMs: clock.NowMillis(),
+	})
+	return &rpcpb.SlgRegionSubscribeViewportAnswer{Ok: true, PayloadRaw: snapBytes}, nil
+}
 
-	case RegionOpSpawnTroop:
-		var tr db.DbSlgTroop
-		_ = json.Unmarshal(ask.GetPayload(), &tr)
-		if tr.TroopID <= 0 {
-			tr.TroopID, _ = slgRegionManager.idService.NextTroopID()
-		}
-		// 按目标实际占地半径校准抵达时间，使客户端 60fps 插值与服务端接战停靠时刻严丝合缝
-		if len(tr.Waypoints) >= 2 && tr.MoveSpeedTilesPerSec > 0 {
-			targetFootprint := int32(1)
-			if tr.TargetObjID > 0 {
-				if targetObj := state.ObjMap[tr.TargetObjID]; targetObj != nil && targetObj.Footprint > 0 {
-					targetFootprint = targetObj.Footprint
+/*
+功能: HandleQueryRegionObjDetail 查询本块内单个静态实体的详细信息与当前采集进度
+*/
+func (slgRegionManager *SlgRegionManager) HandleQueryRegionObjDetail(
+	slgRegionActor *regionactor.SlgRegionActor,
+	ask *rpcpb.SlgRegionObjDetailAsk,
+) (*rpcpb.SlgRegionObjDetailAnswer, error) {
+	state := slgRegionManager.ensureRegionInitialized(slgRegionActor)
+	obj := state.ObjMap[ask.GetObjId()]
+	if obj == nil {
+		return &rpcpb.SlgRegionObjDetailAnswer{Ok: false}, nil
+	}
+	detail := &clientpb.SlgMapObjDetail{
+		Brief:                 slgRegionManager.slgRegionProtoManager.ToObjBriefProto(state, obj),
+		RemainResource:        obj.RemainResource,
+		TotalResource:         obj.TotalResource,
+		GarrisonTroopCount:    obj.MonsterTroops,
+		BuildProgressPermille: obj.BuildProgressPermille,
+		OccupyAllianceName:    obj.AllianceName,
+		Power:                 obj.Power,
+		ResourceItemId:        obj.ResourceItemID,
+		BaseGatherRatePm:      obj.BaseGatherRatePerMin,
+		WallHp:                obj.WallHP,
+		MaxWallHp:             obj.MaxWallHP,
+		BurnEndMs:             obj.BurnEndMs,
+	}
+	if troopID := state.ObjGatherTroop[obj.ObjID]; troopID > 0 {
+		if troopDoc := state.TroopMap[troopID]; troopDoc != nil {
+			detail.GatheringTroopId = troopDoc.TroopID
+			detail.GatheringPlayerId = troopDoc.OwnerPlayerID
+			detail.GatheringPlayerName = troopDoc.OwnerName
+			detail.GatheringTroopCount = regionutil.SumUnits(troopDoc.Units)
+			detail.GatheredAmount = troopDoc.CarriedAmount
+			detail.GatherLoadCap = troopDoc.LoadCap
+			detail.GatherSpeedPm = troopDoc.GatherRatePerMin
+			if troopDoc.GatherRatePerMin > 0 {
+				remRes := regionutil.Min64(obj.RemainResource, troopDoc.LoadCap-troopDoc.CarriedAmount)
+				if remRes > 0 {
+					detail.GatherRemainSec = int32(remRes * 60 / int64(troopDoc.GatherRatePerMin))
 				}
 			}
-			stopDistTiles := regionutil.ResolveMarchStopDistX100(
-				tr.MarchType,
-				tr.AttackRangeX100,
-				targetFootprint,
-				tr.State == int32(clientpb.SlgTroopState_SLG_TROOP_RETURNING),
-			) / 100.0
-			totalDist := worldmodel.PathLengthTiles(tr.Waypoints)
-			effectiveDist := math.Max(0.3, totalDist-stopDistTiles)
-			tr.ArriveTimeMs = tr.DepartTimeMs + int64(math.Max(400, effectiveDist/tr.MoveSpeedTilesPerSec*1000))
 		}
-		slgRegionManager.addTroopToState(state, &tr, true)
-		slgRegionManager.syncMarchLineAcrossRegions(state.ServerID, &tr, false)
-		cx, cy := slgRegionManager.regionCellOf(state.RX, state.RY, tr.CurX100/100, tr.CurY100/100)
-		slgRegionManager.broadcastTroopEnter(state, cx, cy, &tr)
-		raw, _ := proto.Marshal(slgRegionManager.slgRegionProtoManager.ToTroopBriefProto(state, &tr))
-		return &rpcpb.SlgRegionOpAnswer{Ok: true, Payload: raw}, nil
+	}
+	raw, _ := proto.Marshal(detail)
+	return &rpcpb.SlgRegionObjDetailAnswer{Ok: true, PayloadRaw: raw}, nil
+}
 
-	case RegionOpTroopHandover:
-		// 严格单向异步跨 Region 交接（幂等防重：若已存在则忽略）
-		var tr db.DbSlgTroop
-		_ = json.Unmarshal(ask.GetPayload(), &tr)
-		if _, exists := state.TroopMap[tr.TroopID]; exists {
-			return &rpcpb.SlgRegionOpAnswer{Ok: true}, nil
+/*
+功能: HandleSearchNearestRegionObj 在本块内按对象类型与等级搜索距起点最近的静态目标
+*/
+func (slgRegionManager *SlgRegionManager) HandleSearchNearestRegionObj(
+	slgRegionActor *regionactor.SlgRegionActor,
+	ask *rpcpb.SlgRegionSearchNearestAsk,
+) (*rpcpb.SlgRegionSearchNearestAnswer, error) {
+	state := slgRegionManager.ensureRegionInitialized(slgRegionActor)
+	var best *db.DbSlgMapObj
+	bestDist := math.MaxFloat64
+	for _, obj := range state.ObjMap {
+		if obj.ObjType != ask.GetObjType() {
+			continue
 		}
-		slgRegionManager.addTroopToState(state, &tr, true)
-		cx, cy := slgRegionManager.regionCellOf(state.RX, state.RY, tr.CurX100/100, tr.CurY100/100)
-		slgRegionManager.broadcastTroopEnter(state, cx, cy, &tr)
-		return &rpcpb.SlgRegionOpAnswer{Ok: true}, nil
+		if ask.GetLevel() > 0 && obj.Level != ask.GetLevel() {
+			continue
+		}
+		dist := math.Hypot(float64(obj.X-ask.GetOriginX()), float64(obj.Y-ask.GetOriginY()))
+		if dist < bestDist {
+			bestDist = dist
+			best = obj
+		}
+	}
+	if best == nil {
+		return &rpcpb.SlgRegionSearchNearestAnswer{Ok: false}, nil
+	}
+	raw, _ := proto.Marshal(slgRegionManager.slgRegionProtoManager.ToObjBriefProto(state, best))
+	return &rpcpb.SlgRegionSearchNearestAnswer{Ok: true, PayloadRaw: raw}, nil
+}
 
-	case RegionOpLineSync:
-		var req struct {
-			Remove  bool       `json:"remove"`
-			TroopID int64      `json:"troopId"`
-			Cells   [][2]int32 `json:"cells"`
-			LineRaw []byte     `json:"lineRaw"`
-		}
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-		if req.Remove {
-			delete(state.PassingLines, req.TroopID)
-			for cx := 0; cx < 5; cx++ {
-				for cy := 0; cy < 5; cy++ {
-					cell := state.AoiCells[cx][cy]
-					if cell.PassingLineIDs[req.TroopID] {
-						delete(cell.PassingLineIDs, req.TroopID)
-						slgRegionManager.pushDeltaToCellWatchers(state, cell, &clientpb.SlgMapDeltaPush{
-							ServerId:     state.ServerID,
-							LeaveLineIds: []int64{req.TroopID},
-							ServerTimeMs: clock.NowMillis(),
-						})
-					}
-				}
+/*
+功能: HandleSpawnRegionTroop 在本块落位新出征部队、校准停靠抵达时间并同步穿格行军光轨
+*/
+func (slgRegionManager *SlgRegionManager) HandleSpawnRegionTroop(
+	slgRegionActor *regionactor.SlgRegionActor,
+	ask *rpcpb.SlgRegionSpawnTroopAsk,
+) (*rpcpb.SlgRegionSpawnTroopAnswer, error) {
+	state := slgRegionManager.ensureRegionInitialized(slgRegionActor)
+	var troopDoc db.DbSlgTroop
+	_ = json.Unmarshal(ask.GetTroopJson(), &troopDoc)
+	if troopDoc.TroopID <= 0 {
+		troopDoc.TroopID, _ = slgRegionManager.idService.NextTroopID()
+	}
+	if len(troopDoc.Waypoints) >= 2 && troopDoc.MoveSpeedTilesPerSec > 0 {
+		targetFootprint := int32(1)
+		if troopDoc.TargetObjID > 0 {
+			if targetObj := state.ObjMap[troopDoc.TargetObjID]; targetObj != nil && targetObj.Footprint > 0 {
+				targetFootprint = targetObj.Footprint
 			}
-			return &rpcpb.SlgRegionOpAnswer{Ok: true}, nil
 		}
-		var line clientpb.SlgMarchLine
-		if err := proto.Unmarshal(req.LineRaw, &line); err == nil {
-			state.PassingLines[line.GetTroopId()] = &line
-			for _, c := range req.Cells {
-				if c[0] >= 0 && c[0] < 5 && c[1] >= 0 && c[1] < 5 {
-					cell := state.AoiCells[c[0]][c[1]]
-					cell.PassingLineIDs[line.GetTroopId()] = true
+		stopDistTiles := regionutil.ResolveMarchStopDistX100(
+			troopDoc.MarchType,
+			troopDoc.AttackRangeX100,
+			targetFootprint,
+			troopDoc.State == int32(clientpb.SlgTroopState_SLG_TROOP_RETURNING),
+		) / 100.0
+		totalDist := worldmodel.PathLengthTiles(troopDoc.Waypoints)
+		effectiveDist := math.Max(0.3, totalDist-stopDistTiles)
+		troopDoc.ArriveTimeMs = troopDoc.DepartTimeMs + int64(math.Max(400, effectiveDist/troopDoc.MoveSpeedTilesPerSec*1000))
+	}
+	slgRegionManager.addTroopToState(state, &troopDoc, true)
+	slgRegionManager.syncMarchLineAcrossRegions(state.ServerID, &troopDoc, false)
+	cx, cy := slgRegionManager.regionCellOf(state.RX, state.RY, troopDoc.CurX100/100, troopDoc.CurY100/100)
+	slgRegionManager.broadcastTroopEnter(state, cx, cy, &troopDoc)
+	raw, _ := proto.Marshal(slgRegionManager.slgRegionProtoManager.ToTroopBriefProto(state, &troopDoc))
+	return &rpcpb.SlgRegionSpawnTroopAnswer{Ok: true, PayloadRaw: raw}, nil
+}
+
+/*
+功能: HandleHandoverRegionTroop 幂等接收相邻 Region 异步单向交接的跨界行军部队
+*/
+func (slgRegionManager *SlgRegionManager) HandleHandoverRegionTroop(
+	slgRegionActor *regionactor.SlgRegionActor,
+	ask *rpcpb.SlgRegionTroopHandoverAsk,
+) (*rpcpb.SlgRegionTroopHandoverAnswer, error) {
+	state := slgRegionManager.ensureRegionInitialized(slgRegionActor)
+	var troopDoc db.DbSlgTroop
+	_ = json.Unmarshal(ask.GetTroopJson(), &troopDoc)
+	if _, exists := state.TroopMap[troopDoc.TroopID]; exists {
+		return &rpcpb.SlgRegionTroopHandoverAnswer{Ok: true}, nil
+	}
+	slgRegionManager.addTroopToState(state, &troopDoc, true)
+	cx, cy := slgRegionManager.regionCellOf(state.RX, state.RY, troopDoc.CurX100/100, troopDoc.CurY100/100)
+	slgRegionManager.broadcastTroopEnter(state, cx, cy, &troopDoc)
+	return &rpcpb.SlgRegionTroopHandoverAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandleSyncRegionMarchLine 同步或移除穿过本块 AOI 桶的维度二行军光轨
+*/
+func (slgRegionManager *SlgRegionManager) HandleSyncRegionMarchLine(
+	slgRegionActor *regionactor.SlgRegionActor,
+	ask *rpcpb.SlgRegionLineSyncAsk,
+) (*rpcpb.SlgRegionLineSyncAnswer, error) {
+	state := slgRegionManager.ensureRegionInitialized(slgRegionActor)
+	if ask.GetRemove() {
+		delete(state.PassingLines, ask.GetTroopId())
+		for cx := 0; cx < 5; cx++ {
+			for cy := 0; cy < 5; cy++ {
+				cell := state.AoiCells[cx][cy]
+				if cell.PassingLineIDs[ask.GetTroopId()] {
+					delete(cell.PassingLineIDs, ask.GetTroopId())
 					slgRegionManager.pushDeltaToCellWatchers(state, cell, &clientpb.SlgMapDeltaPush{
 						ServerId:     state.ServerID,
-						EnterLines:   []*clientpb.SlgMarchLine{&line},
+						LeaveLineIds: []int64{ask.GetTroopId()},
 						ServerTimeMs: clock.NowMillis(),
 					})
 				}
 			}
 		}
-		return &rpcpb.SlgRegionOpAnswer{Ok: true}, nil
-
-	case RegionOpRedirectTroop:
-		var req struct {
-			PlayerID      int64 `json:"playerId"`
-			TroopID       int64 `json:"troopId"`
-			TargetX       int32 `json:"targetX"`
-			TargetY       int32 `json:"targetY"`
-			TargetObjID   int64 `json:"targetObjId"`
-			TargetTroopID int64 `json:"targetTroopId"`
-		}
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-		tr := state.TroopMap[req.TroopID]
-		if tr == nil || tr.OwnerPlayerID != req.PlayerID {
-			return &rpcpb.SlgRegionOpAnswer{Ok: false}, nil
-		}
-		// 若正在战斗中，转发给 SlgBattleActor 执行实时换目标/风筝走位
-		if bID := state.TroopBattleID[tr.TroopID]; bID > 0 {
-			slgRegionManager.slgBattleService.PostRedirectBattle(bID, tr.TroopID, req.TargetTroopID, req.TargetX*100, req.TargetY*100)
-			raw, _ := proto.Marshal(slgRegionManager.slgRegionProtoManager.ToTroopBriefProto(state, tr))
-			return &rpcpb.SlgRegionOpAnswer{Ok: true, Payload: raw}, nil
-		}
-		slgRegionManager.redirectMarch(state, tr, req.TargetX, req.TargetY, req.TargetObjID, req.TargetTroopID, int32(clientpb.SlgMarchType_SLG_MARCH_MOVE_AND_CAMP))
-		raw, _ := proto.Marshal(slgRegionManager.slgRegionProtoManager.ToTroopBriefProto(state, tr))
-		return &rpcpb.SlgRegionOpAnswer{Ok: true, Payload: raw}, nil
-
-	case RegionOpSpeedupTroop:
-		var req struct {
-			PlayerID int64 `json:"playerId"`
-			TroopID  int64 `json:"troopId"`
-			RatioPct int32 `json:"ratioPct"` // 默认 25%
-		}
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-		tr := state.TroopMap[req.TroopID]
-		if tr == nil || tr.OwnerPlayerID != req.PlayerID {
-			return &rpcpb.SlgRegionOpAnswer{Ok: false}, nil
-		}
-		nowMs := clock.NowMillis()
-		tr.MoveSpeedTilesPerSec *= 1.35
-		rem := tr.ArriveTimeMs - nowMs
-		if rem > 1000 {
-			tr.ArriveTimeMs = nowMs + rem*75/100
-		}
-		state.DirtyTroopIDs[tr.TroopID] = true
-		raw, _ := proto.Marshal(slgRegionManager.slgRegionProtoManager.ToTroopBriefProto(state, tr))
-		return &rpcpb.SlgRegionOpAnswer{Ok: true, Payload: raw}, nil
-
-	case RegionOpRecallTroop:
-		var req struct {
-			PlayerID int64 `json:"playerId"`
-			TroopID  int64 `json:"troopId"`
-		}
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-		tr := state.TroopMap[req.TroopID]
-		if tr == nil || tr.OwnerPlayerID != req.PlayerID {
-			return &rpcpb.SlgRegionOpAnswer{Ok: false}, nil
-		}
-		if bID := state.TroopBattleID[tr.TroopID]; bID > 0 {
-			slgRegionManager.slgBattleService.PostRetreatBattle(bID, tr.TroopID)
-		} else {
-			slgRegionManager.startReturnHome(state, tr)
-		}
-		raw, _ := proto.Marshal(slgRegionManager.slgRegionProtoManager.ToTroopBriefProto(state, tr))
-		return &rpcpb.SlgRegionOpAnswer{Ok: true, Payload: raw}, nil
-
-	case RegionOpBroadcastBattle:
-		var frame clientpb.SlgBattleFramePush
-		if err := proto.Unmarshal(ask.GetPayload(), &frame); err == nil {
-			cx, cy := slgRegionManager.regionCellOf(state.RX, state.RY, frame.GetCenterX(), frame.GetCenterY())
-			watchers := slgRegionManager.collectCellAndNeighborWatchers(state, cx, cy)
-			for pid := range watchers {
-				slgRegionManager.playerService.PushProtoToPlayer(pid, clientpb.MsgId_SLG_BATTLE_FRAME_PUSH, &frame)
-			}
-		}
-		return &rpcpb.SlgRegionOpAnswer{Ok: true}, nil
-
-	case RegionOpBattleFinished:
-		var res battlemgr.BattleFinishResult
-		_ = json.Unmarshal(ask.GetPayload(), &res)
-		slgRegionManager.handleBattleFinishedInRegion(state, &res)
-		return &rpcpb.SlgRegionOpAnswer{Ok: true}, nil
-
-	case RegionOpPlaceFlag:
-		var req struct {
-			ObjType      int32  `json:"objType"`
-			X            int32  `json:"x"`
-			Y            int32  `json:"y"`
-			PlayerID     int64  `json:"playerId"`
-			Nickname     string `json:"nickname"`
-			AllianceID   int64  `json:"allianceId"`
-			AllianceTag  string `json:"allianceTag"`
-			HomeSectorID int32  `json:"homeSectorId"`
-		}
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-		fp := int32(1)
-		name := fmt.Sprintf("[%s]联盟旗帜", req.AllianceTag)
-		if req.ObjType == int32(clientpb.SlgMapObjType_SLG_MAP_OBJ_ALLIANCE_FORT) {
-			fp = 2
-			name = fmt.Sprintf("[%s]联盟要塞", req.AllianceTag)
-		}
-		if !slgRegionManager.canPlaceFootprint(state, req.X, req.Y, fp) {
-			return &rpcpb.SlgRegionOpAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_SLG_RELOCATE_BLOCKED)}, nil
-		}
-		objID, _ := slgRegionManager.idService.NextMapObjID()
-		obj := &db.DbSlgMapObj{
-			ObjID:                 objID,
-			ObjType:               req.ObjType,
-			ConfigID:              req.ObjType * 100,
-			RegionX:               state.RX,
-			RegionY:               state.RY,
-			X:                     req.X,
-			Y:                     req.Y,
-			Footprint:             fp,
-			Level:                 1,
-			Name:                  name,
-			OwnerPlayerID:         req.PlayerID,
-			OwnerName:             req.Nickname,
-			AllianceID:            req.AllianceID,
-			AllianceTag:           req.AllianceTag,
-			AllianceName:          req.AllianceTag,
-			HomeSectorID:          req.HomeSectorID,
-			BuildProgressPermille: 1000,
-			MonsterTroops:         500,
-			MonsterMaxTroops:      500,
-			UpdatedAt:             clock.NowMillis(),
-		}
-		slgRegionManager.addObjToState(state, obj, true)
-		cx, cy := slgRegionManager.regionCellOf(state.RX, state.RY, obj.X, obj.Y)
-		slgRegionManager.broadcastObjEnter(state, cx, cy, obj)
-		out, _ := json.Marshal(map[string]any{"objId": objID})
-		return &rpcpb.SlgRegionOpAnswer{Ok: true, Payload: out}, nil
-
-	case RegionOpQueryStrategics:
-		nodes := make([]*clientpb.SlgStrategicNode, 0)
-		territories := make([]*clientpb.SlgMacroTerritory, 0)
-		hotspots := make([]*clientpb.SlgMacroHotspot, 0)
-		for _, obj := range state.ObjMap {
-			if obj.ObjType == 10 || obj.ObjType == 11 || obj.ObjType == 12 {
-				nodes = append(nodes, &clientpb.SlgStrategicNode{
-					ObjId:             obj.ObjID,
-					ObjType:           clientpb.SlgMapObjType(obj.ObjType),
-					Name:              obj.Name,
-					X:                 obj.X,
-					Y:                 obj.Y,
-					OwnerAllianceId:   obj.AllianceID,
-					OwnerAllianceName: obj.AllianceName,
-				})
-				hsType := int32(2)
-				if obj.ObjType == 12 {
-					hsType = 1
-				} else if obj.ObjType == 11 {
-					hsType = 3
-				}
-				hotspots = append(hotspots, &clientpb.SlgMacroHotspot{
-					HotspotType:     hsType,
-					X:               obj.X,
-					Y:               obj.Y,
-					Label:           obj.Name,
-					OwnerAllianceId: obj.AllianceID,
-				})
-			} else if obj.ObjType == 8 || obj.ObjType == 9 {
-				rad := int32(7)
-				if obj.ObjType == 9 {
-					rad = 14
-				}
-				territories = append(territories, &clientpb.SlgMacroTerritory{
-					AllianceId:   obj.AllianceID,
-					AllianceName: obj.AllianceTag,
-					CenterX:      obj.X,
-					CenterY:      obj.Y,
-					Radius:       rad,
-					HomeSectorId: obj.HomeSectorID,
-				})
-			}
-			if state.ObjBattleID[obj.ObjID] > 0 {
-				hotspots = append(hotspots, &clientpb.SlgMacroHotspot{
-					HotspotType: 4,
-					X:           obj.X,
-					Y:           obj.Y,
-					Label:       "激烈交火",
-				})
-			}
-		}
-		out, _ := json.Marshal(map[string]any{
-			"nodes":       nodes,
-			"territories": territories,
-			"hotspots":    hotspots,
-		})
-		return &rpcpb.SlgRegionOpAnswer{Ok: true, Payload: out}, nil
-
-	case RegionOpCountPlayerTroops:
-		var req struct {
-			PlayerID int64 `json:"playerId"`
-		}
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-		var count int32
-		for _, tr := range state.TroopMap {
-			if tr.OwnerPlayerID == req.PlayerID {
-				count++
-			}
-		}
-		out, _ := json.Marshal(map[string]any{"count": count})
-		return &rpcpb.SlgRegionOpAnswer{Ok: true, Payload: out}, nil
-
-	case RegionOpRecallAllOfPlayer:
-		var req struct {
-			PlayerID int64 `json:"playerId"`
-		}
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-		for tid, tr := range state.TroopMap {
-			if tr.OwnerPlayerID != req.PlayerID {
-				continue
-			}
-			if bID := state.TroopBattleID[tid]; bID > 0 {
-				slgRegionManager.slgBattleService.PostRetreatBattle(bID, tid)
-			}
-			slgRegionManager.removeTroopFromState(state, tid, true)
-			slgRegionManager.syncMarchLineAcrossRegions(state.ServerID, tr, true)
-			slgRegionManager.creditTroopBackHome(tr)
-		}
-		return &rpcpb.SlgRegionOpAnswer{Ok: true}, nil
+		return &rpcpb.SlgRegionLineSyncAnswer{Ok: true}, nil
 	}
-
-	return &rpcpb.SlgRegionOpAnswer{Ok: false}, nil
+	var line clientpb.SlgMarchLine
+	if err := proto.Unmarshal(ask.GetLineRaw(), &line); err == nil {
+		state.PassingLines[line.GetTroopId()] = &line
+		for _, coord := range ask.GetCells() {
+			cx, cy := coord.GetCx(), coord.GetCy()
+			if cx >= 0 && cx < 5 && cy >= 0 && cy < 5 {
+				cell := state.AoiCells[cx][cy]
+				cell.PassingLineIDs[line.GetTroopId()] = true
+				slgRegionManager.pushDeltaToCellWatchers(state, cell, &clientpb.SlgMapDeltaPush{
+					ServerId:     state.ServerID,
+					EnterLines:   []*clientpb.SlgMarchLine{&line},
+					ServerTimeMs: clock.NowMillis(),
+				})
+			}
+		}
+	}
+	return &rpcpb.SlgRegionLineSyncAnswer{Ok: true}, nil
 }
 
 /*
-功能: HandleRegionTick 2Hz（500ms）推进本 Region 全部在外部队移动、采集、跨区单向 Handover 与 30s 脏盘批量落库
+功能: HandleRedirectRegionTroop 处理本块内行军部队改道或战中拉扯换目标指令
 */
-func (slgRegionManager *SlgRegionManager) HandleRegionTick(slgRegionActor *regionactor.SlgRegionActor, ask *rpcpb.SlgRegionTickAsk) (*rpcpb.SlgRegionTickAnswer, error) {
+func (slgRegionManager *SlgRegionManager) HandleRedirectRegionTroop(
+	slgRegionActor *regionactor.SlgRegionActor,
+	ask *rpcpb.SlgRegionRedirectTroopAsk,
+) (*rpcpb.SlgRegionRedirectTroopAnswer, error) {
+	state := slgRegionManager.ensureRegionInitialized(slgRegionActor)
+	troopDoc := state.TroopMap[ask.GetTroopId()]
+	if troopDoc == nil || troopDoc.OwnerPlayerID != ask.GetPlayerId() {
+		return &rpcpb.SlgRegionRedirectTroopAnswer{Ok: false}, nil
+	}
+	if battleID := state.TroopBattleID[troopDoc.TroopID]; battleID > 0 {
+		_ = slgRegionManager.actorManager.PostProto(
+			battleactor.SlgBattleActorID{BattleID: battleID},
+			&rpcpb.SlgBattleRedirectAsk{
+				UnitEntityId:  troopDoc.TroopID,
+				TargetTroopId: ask.GetTargetTroopId(),
+				MoveX100:      ask.GetTargetX() * 100,
+				MoveY100:      ask.GetTargetY() * 100,
+			},
+		)
+		raw, _ := proto.Marshal(slgRegionManager.slgRegionProtoManager.ToTroopBriefProto(state, troopDoc))
+		return &rpcpb.SlgRegionRedirectTroopAnswer{Ok: true, PayloadRaw: raw}, nil
+	}
+	slgRegionManager.redirectMarch(state, troopDoc, ask.GetTargetX(), ask.GetTargetY(), ask.GetTargetObjId(), ask.GetTargetTroopId(), int32(clientpb.SlgMarchType_SLG_MARCH_MOVE_AND_CAMP))
+	raw, _ := proto.Marshal(slgRegionManager.slgRegionProtoManager.ToTroopBriefProto(state, troopDoc))
+	return &rpcpb.SlgRegionRedirectTroopAnswer{Ok: true, PayloadRaw: raw}, nil
+}
+
+/*
+功能: HandleSpeedupRegionTroop 缩短本块内行军部队的剩余行军耗时
+*/
+func (slgRegionManager *SlgRegionManager) HandleSpeedupRegionTroop(
+	slgRegionActor *regionactor.SlgRegionActor,
+	ask *rpcpb.SlgRegionSpeedupTroopAsk,
+) (*rpcpb.SlgRegionSpeedupTroopAnswer, error) {
+	state := slgRegionManager.ensureRegionInitialized(slgRegionActor)
+	troopDoc := state.TroopMap[ask.GetTroopId()]
+	if troopDoc == nil || troopDoc.OwnerPlayerID != ask.GetPlayerId() {
+		return &rpcpb.SlgRegionSpeedupTroopAnswer{Ok: false}, nil
+	}
+	nowMs := clock.NowMillis()
+	troopDoc.MoveSpeedTilesPerSec *= 1.35
+	rem := troopDoc.ArriveTimeMs - nowMs
+	if rem > 1000 {
+		troopDoc.ArriveTimeMs = nowMs + rem*75/100
+	}
+	state.DirtyTroopIDs[troopDoc.TroopID] = true
+	raw, _ := proto.Marshal(slgRegionManager.slgRegionProtoManager.ToTroopBriefProto(state, troopDoc))
+	return &rpcpb.SlgRegionSpeedupTroopAnswer{Ok: true, PayloadRaw: raw}, nil
+}
+
+/*
+功能: HandleRecallRegionTroop 召回本块内单支行军、采集或参战部队返城
+*/
+func (slgRegionManager *SlgRegionManager) HandleRecallRegionTroop(
+	slgRegionActor *regionactor.SlgRegionActor,
+	ask *rpcpb.SlgRegionRecallTroopAsk,
+) (*rpcpb.SlgRegionRecallTroopAnswer, error) {
+	state := slgRegionManager.ensureRegionInitialized(slgRegionActor)
+	troopDoc := state.TroopMap[ask.GetTroopId()]
+	if troopDoc == nil || troopDoc.OwnerPlayerID != ask.GetPlayerId() {
+		return &rpcpb.SlgRegionRecallTroopAnswer{Ok: false}, nil
+	}
+	if battleID := state.TroopBattleID[troopDoc.TroopID]; battleID > 0 {
+		_ = slgRegionManager.actorManager.PostProto(
+			battleactor.SlgBattleActorID{BattleID: battleID},
+			&rpcpb.SlgBattleRetreatAsk{UnitEntityId: troopDoc.TroopID},
+		)
+	} else {
+		slgRegionManager.startReturnHome(state, troopDoc)
+	}
+	raw, _ := proto.Marshal(slgRegionManager.slgRegionProtoManager.ToTroopBriefProto(state, troopDoc))
+	return &rpcpb.SlgRegionRecallTroopAnswer{Ok: true, PayloadRaw: raw}, nil
+}
+
+/*
+功能: HandleBroadcastRegionBattleFrame 向战局周边九宫格 AOI 观察者广播 1Hz 战斗帧
+*/
+func (slgRegionManager *SlgRegionManager) HandleBroadcastRegionBattleFrame(
+	slgRegionActor *regionactor.SlgRegionActor,
+	ask *rpcpb.SlgRegionBroadcastBattleAsk,
+) (*rpcpb.SlgRegionBroadcastBattleAnswer, error) {
+	state := slgRegionManager.ensureRegionInitialized(slgRegionActor)
+	var frame clientpb.SlgBattleFramePush
+	if err := proto.Unmarshal(ask.GetFrameRaw(), &frame); err == nil {
+		cx, cy := slgRegionManager.regionCellOf(state.RX, state.RY, frame.GetCenterX(), frame.GetCenterY())
+		watchers := slgRegionManager.collectCellAndNeighborWatchers(state, cx, cy)
+		for playerID := range watchers {
+			slgRegionManager.playerService.PushProtoToPlayer(playerID, clientpb.MsgId_SLG_BATTLE_FRAME_PUSH, &frame)
+		}
+	}
+	return &rpcpb.SlgRegionBroadcastBattleAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandleSettleRegionBattleResult 接收 SlgBattleActor 战毕回写并结算实体归属与部队返城
+*/
+func (slgRegionManager *SlgRegionManager) HandleSettleRegionBattleResult(
+	slgRegionActor *regionactor.SlgRegionActor,
+	ask *rpcpb.SlgRegionBattleFinishedAsk,
+) (*rpcpb.SlgRegionBattleFinishedAnswer, error) {
+	state := slgRegionManager.ensureRegionInitialized(slgRegionActor)
+	var res battlemgr.BattleFinishResult
+	_ = json.Unmarshal(ask.GetResultJson(), &res)
+	slgRegionManager.handleBattleFinishedInRegion(state, &res)
+	return &rpcpb.SlgRegionBattleFinishedAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandlePlaceRegionAllianceFlag 校验占地并在本块放置联盟领地旗帜或要塞
+*/
+func (slgRegionManager *SlgRegionManager) HandlePlaceRegionAllianceFlag(
+	slgRegionActor *regionactor.SlgRegionActor,
+	ask *rpcpb.SlgRegionPlaceFlagAsk,
+) (*rpcpb.SlgRegionPlaceFlagAnswer, error) {
+	state := slgRegionManager.ensureRegionInitialized(slgRegionActor)
+	footprint := int32(1)
+	name := fmt.Sprintf("[%s]联盟旗帜", ask.GetAllianceTag())
+	if ask.GetObjType() == int32(clientpb.SlgMapObjType_SLG_MAP_OBJ_ALLIANCE_FORT) {
+		footprint = 2
+		name = fmt.Sprintf("[%s]联盟要塞", ask.GetAllianceTag())
+	}
+	if !slgRegionManager.canPlaceFootprint(state, ask.GetX(), ask.GetY(), footprint) {
+		return &rpcpb.SlgRegionPlaceFlagAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_SLG_RELOCATE_BLOCKED)}, nil
+	}
+	objID, _ := slgRegionManager.idService.NextMapObjID()
+	obj := &db.DbSlgMapObj{
+		ObjID:                 objID,
+		ObjType:               ask.GetObjType(),
+		ConfigID:              ask.GetObjType() * 100,
+		RegionX:               state.RX,
+		RegionY:               state.RY,
+		X:                     ask.GetX(),
+		Y:                     ask.GetY(),
+		Footprint:             footprint,
+		Level:                 1,
+		Name:                  name,
+		OwnerPlayerID:         ask.GetPlayerId(),
+		OwnerName:             ask.GetNickname(),
+		AllianceID:            ask.GetAllianceId(),
+		AllianceTag:           ask.GetAllianceTag(),
+		AllianceName:          ask.GetAllianceTag(),
+		HomeSectorID:          ask.GetHomeSectorId(),
+		BuildProgressPermille: 1000,
+		MonsterTroops:         500,
+		MonsterMaxTroops:      500,
+		UpdatedAt:             clock.NowMillis(),
+	}
+	slgRegionManager.addObjToState(state, obj, true)
+	cx, cy := slgRegionManager.regionCellOf(state.RX, state.RY, obj.X, obj.Y)
+	slgRegionManager.broadcastObjEnter(state, cx, cy, obj)
+	return &rpcpb.SlgRegionPlaceFlagAnswer{Ok: true, ObjId: objID}, nil
+}
+
+/*
+功能: HandleQueryRegionStrategics 汇总本块战略节点、联盟疆域与交火热点信息
+*/
+func (slgRegionManager *SlgRegionManager) HandleQueryRegionStrategics(
+	slgRegionActor *regionactor.SlgRegionActor,
+	_ *rpcpb.SlgRegionQueryStrategicsAsk,
+) (*rpcpb.SlgRegionQueryStrategicsAnswer, error) {
+	state := slgRegionManager.ensureRegionInitialized(slgRegionActor)
+	summary := regionmodel.RegionStrategicSummary{
+		Nodes:       make([]*clientpb.SlgStrategicNode, 0),
+		Territories: make([]*clientpb.SlgMacroTerritory, 0),
+		Hotspots:    make([]*clientpb.SlgMacroHotspot, 0),
+	}
+	for _, obj := range state.ObjMap {
+		if obj.ObjType == 10 || obj.ObjType == 11 || obj.ObjType == 12 {
+			summary.Nodes = append(summary.Nodes, &clientpb.SlgStrategicNode{
+				ObjId:             obj.ObjID,
+				ObjType:           clientpb.SlgMapObjType(obj.ObjType),
+				Name:              obj.Name,
+				X:                 obj.X,
+				Y:                 obj.Y,
+				OwnerAllianceId:   obj.AllianceID,
+				OwnerAllianceName: obj.AllianceName,
+			})
+			hsType := int32(2)
+			if obj.ObjType == 12 {
+				hsType = 1
+			} else if obj.ObjType == 11 {
+				hsType = 3
+			}
+			summary.Hotspots = append(summary.Hotspots, &clientpb.SlgMacroHotspot{
+				HotspotType:     hsType,
+				X:               obj.X,
+				Y:               obj.Y,
+				Label:           obj.Name,
+				OwnerAllianceId: obj.AllianceID,
+			})
+		} else if obj.ObjType == 8 || obj.ObjType == 9 {
+			rad := int32(7)
+			if obj.ObjType == 9 {
+				rad = 14
+			}
+			summary.Territories = append(summary.Territories, &clientpb.SlgMacroTerritory{
+				AllianceId:   obj.AllianceID,
+				AllianceName: obj.AllianceTag,
+				CenterX:      obj.X,
+				CenterY:      obj.Y,
+				Radius:       rad,
+				HomeSectorId: obj.HomeSectorID,
+			})
+		}
+		if state.ObjBattleID[obj.ObjID] > 0 {
+			summary.Hotspots = append(summary.Hotspots, &clientpb.SlgMacroHotspot{
+				HotspotType: 4,
+				X:           obj.X,
+				Y:           obj.Y,
+				Label:       "激烈交火",
+			})
+		}
+	}
+	out, _ := json.Marshal(summary)
+	return &rpcpb.SlgRegionQueryStrategicsAnswer{Ok: true, PayloadRaw: out}, nil
+}
+
+/*
+功能: HandleCountRegionPlayerTroops 统计指定玩家在本块内的在外部队数量
+*/
+func (slgRegionManager *SlgRegionManager) HandleCountRegionPlayerTroops(
+	slgRegionActor *regionactor.SlgRegionActor,
+	ask *rpcpb.SlgRegionCountPlayerTroopsAsk,
+) (*rpcpb.SlgRegionCountPlayerTroopsAnswer, error) {
+	state := slgRegionManager.ensureRegionInitialized(slgRegionActor)
+	var count int32
+	for _, troopDoc := range state.TroopMap {
+		if troopDoc.OwnerPlayerID == ask.GetPlayerId() {
+			count++
+		}
+	}
+	return &rpcpb.SlgRegionCountPlayerTroopsAnswer{Ok: true, Count: count}, nil
+}
+
+/*
+功能: HandleRecallAllRegionPlayerTroops 强制召回并瞬归指定玩家在本块内的全部部队
+*/
+func (slgRegionManager *SlgRegionManager) HandleRecallAllRegionPlayerTroops(
+	slgRegionActor *regionactor.SlgRegionActor,
+	ask *rpcpb.SlgRegionRecallAllOfPlayerAsk,
+) (*rpcpb.SlgRegionRecallAllOfPlayerAnswer, error) {
+	state := slgRegionManager.ensureRegionInitialized(slgRegionActor)
+	for troopID, troopDoc := range state.TroopMap {
+		if troopDoc.OwnerPlayerID != ask.GetPlayerId() {
+			continue
+		}
+		if battleID := state.TroopBattleID[troopID]; battleID > 0 {
+			_ = slgRegionManager.actorManager.PostProto(
+				battleactor.SlgBattleActorID{BattleID: battleID},
+				&rpcpb.SlgBattleRetreatAsk{UnitEntityId: troopID},
+			)
+		}
+		slgRegionManager.removeTroopFromState(state, troopID, true)
+		slgRegionManager.syncMarchLineAcrossRegions(state.ServerID, troopDoc, true)
+		slgRegionManager.creditTroopBackHome(troopDoc)
+	}
+	return &rpcpb.SlgRegionRecallAllOfPlayerAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandleTickRegionTroops 2Hz（500ms）推进本 Region 全部在外部队移动、采集、跨区单向 Handover 与 30s 脏盘批量落库
+*/
+func (slgRegionManager *SlgRegionManager) HandleTickRegionTroops(slgRegionActor *regionactor.SlgRegionActor, ask *rpcpb.SlgRegionTickAsk) (*rpcpb.SlgRegionTickAnswer, error) {
 	state := slgRegionActor.State
 	if !state.Initialized {
 		return &rpcpb.SlgRegionTickAnswer{Ok: true}, nil
@@ -1056,9 +1099,9 @@ func (slgRegionManager *SlgRegionManager) HandleRegionTick(slgRegionActor *regio
 }
 
 /*
-功能: HandleRegionShutdown 停服全量刷盘后关闭 RegionActor
+功能: HandleShutdownRegion 停服全量刷盘后关闭 RegionActor
 */
-func (slgRegionManager *SlgRegionManager) HandleRegionShutdown(slgRegionActor *regionactor.SlgRegionActor) (*rpcpb.SlgRegionShutdownAnswer, error) {
+func (slgRegionManager *SlgRegionManager) HandleShutdownRegion(slgRegionActor *regionactor.SlgRegionActor) (*rpcpb.SlgRegionShutdownAnswer, error) {
 	if slgRegionActor.State != nil && slgRegionActor.State.Initialized {
 		for objID := range slgRegionActor.State.ObjMap {
 			slgRegionActor.State.DirtyObjIDs[objID] = true
@@ -1176,7 +1219,7 @@ func (slgRegionManager *SlgRegionManager) advanceTroop(state *regionactor.SlgReg
 		raw, _ := json.Marshal(&trCopy)
 		_ = slgRegionManager.actorManager.PostProto(
 			regionactor.SlgRegionActorID{ServerID: state.ServerID, RX: newRX, RY: newRY},
-			&rpcpb.SlgRegionOpAsk{OpType: RegionOpTroopHandover, Payload: raw},
+			&rpcpb.SlgRegionTroopHandoverAsk{TroopJson: raw},
 		)
 		return
 	}
@@ -1289,16 +1332,22 @@ func (slgRegionManager *SlgRegionManager) onTroopArrived(state *regionactor.SlgR
 		// 高速斥候侦查：瞬采目标情报发侦查邮件并立刻返程
 		obj := state.ObjMap[tr.TargetObjID]
 		intel := map[string]any{
-			"targetX": tr.TargetX,
-			"targetY": tr.TargetY,
-			"name":    "未知坐标",
+			"type":       "scout",
+			"x":          tr.TargetX,
+			"y":          tr.TargetY,
+			"targetX":    tr.TargetX,
+			"targetY":    tr.TargetY,
+			"name":       "未知坐标",
+			"targetName": "未知坐标",
 		}
 		if obj != nil {
 			intel["name"] = obj.Name
+			intel["targetName"] = obj.Name
 			intel["level"] = obj.Level
 			intel["ownerName"] = obj.OwnerName
 			intel["allianceTag"] = obj.AllianceTag
 			intel["power"] = obj.Power
+			intel["garrison"] = obj.MonsterTroops
 			intel["garrisonTroops"] = obj.MonsterTroops
 			intel["wallHp"] = obj.WallHP
 			intel["remainResource"] = obj.RemainResource
@@ -1400,9 +1449,10 @@ func (slgRegionManager *SlgRegionManager) onTroopArrived(state *regionactor.SlgR
 					delivered[itemID] = amt * 95 / 100 // 5% 商栈税率
 				}
 			}
-			slgRegionManager.playerService.PostMarchReturn(obj.OwnerPlayerID, &rpcpb.PlayerMarchReturnAsk{
-				RewardItems: delivered,
-			})
+			_ = slgRegionManager.actorManager.PostProto(
+				playeractor.PlayerActorID{PlayerID: obj.OwnerPlayerID},
+				&rpcpb.PlayerMarchReturnAsk{RewardItems: delivered},
+			)
 			tr.TradeResMap = nil
 		}
 		slgRegionManager.startReturnHome(state, tr)
@@ -1550,13 +1600,13 @@ func (slgRegionManager *SlgRegionManager) redirectMarch(state *regionactor.SlgRe
 /*
 功能: troopToBattleParticipant 将大地图行军部队转换为 SlgBattleActor 所需的参战单位快照
 */
-func (slgRegionManager *SlgRegionManager) troopToBattleParticipant(tr *db.DbSlgTroop, side int32) *battleactor.BattleParticipant {
+func (slgRegionManager *SlgRegionManager) troopToBattleParticipant(tr *db.DbSlgTroop, side int32) *battlemodel.BattleParticipant {
 	var leadHero int32
 	if len(tr.HeroIDs) > 0 {
 		leadHero = tr.HeroIDs[0]
 	}
 	total := regionutil.SumUnits(tr.Units)
-	return &battleactor.BattleParticipant{
+	return &battlemodel.BattleParticipant{
 		UnitEntityID:    tr.TroopID,
 		Side:            side,
 		OwnerPlayerID:   tr.OwnerPlayerID,
@@ -1610,7 +1660,7 @@ func (slgRegionManager *SlgRegionManager) launchTroopVsObjBattle(state *regionac
 	if obj.ObjType == 6 || obj.ObjType == 7 {
 		leash = 1000 // 野怪 10 格仇恨拉脱半径
 	}
-	defPart := &battleactor.BattleParticipant{
+	defPart := &battlemodel.BattleParticipant{
 		UnitEntityID:    obj.ObjID,
 		IsStaticObj:     true,
 		Side:            2,
@@ -1649,7 +1699,7 @@ func (slgRegionManager *SlgRegionManager) launchTroopVsObjBattle(state *regionac
 		TargetObjID:  obj.ObjID,
 		CenterX:      obj.X,
 		CenterY:      obj.Y,
-		Participants: []*battleactor.BattleParticipant{slgRegionManager.troopToBattleParticipant(tr, 1), defPart},
+		Participants: []*battlemodel.BattleParticipant{slgRegionManager.troopToBattleParticipant(tr, 1), defPart},
 	})
 }
 
@@ -1680,7 +1730,7 @@ func (slgRegionManager *SlgRegionManager) launchTroopVsTroopBattle(state *region
 		TargetObjID:  objID,
 		CenterX:      defTr.CurX100 / 100,
 		CenterY:      defTr.CurY100 / 100,
-		Participants: []*battleactor.BattleParticipant{slgRegionManager.troopToBattleParticipant(atkTr, 1), slgRegionManager.troopToBattleParticipant(defTr, 2)},
+		Participants: []*battlemodel.BattleParticipant{slgRegionManager.troopToBattleParticipant(atkTr, 1), slgRegionManager.troopToBattleParticipant(defTr, 2)},
 	})
 }
 
@@ -1708,12 +1758,16 @@ func (slgRegionManager *SlgRegionManager) handleBattleFinishedInRegion(state *re
 				state.DirtyObjIDs[obj.ObjID] = true
 				if obj.OwnerPlayerID > 0 {
 					lootReq := map[int32]int64{1001: 15000, 1002: 15000, 1003: 8000, 1004: 5000}
-					if ans, err := slgRegionManager.playerService.RequestCityAttacked(obj.OwnerPlayerID, &rpcpb.PlayerCityAttackedAsk{
-						WallDamage:  2500,
-						BurnEndMs:   obj.BurnEndMs,
-						LootRequest: lootReq,
-						WallBroken:  obj.WallHP == 0,
-					}); err == nil && ans != nil {
+					if ans, err := actor.CallProtoWith[*rpcpb.PlayerCityAttackedAnswer](
+						slgRegionManager.actorManager,
+						playeractor.PlayerActorID{PlayerID: obj.OwnerPlayerID},
+						&rpcpb.PlayerCityAttackedAsk{
+							WallDamage:  2500,
+							BurnEndMs:   obj.BurnEndMs,
+							LootRequest: lootReq,
+							WallBroken:  obj.WallHP == 0,
+						},
+					); err == nil && ans != nil {
 						for _, u := range res.Units {
 							if u.Side == 1 && !u.IsStaticObj {
 								if tr := state.TroopMap[u.UnitEntityID]; tr != nil {
@@ -1801,16 +1855,19 @@ func (slgRegionManager *SlgRegionManager) creditTroopBackHome(tr *db.DbSlgTroop)
 	if slgRegionManager.appConfig != nil && slgRegionManager.appConfig.Node.IsKvkMode() && tr.KillsGain > 0 {
 		kvkScore = tr.KillsGain * 10
 	}
-	slgRegionManager.playerService.PostMarchReturn(tr.OwnerPlayerID, &rpcpb.PlayerMarchReturnAsk{
-		TroopId:        tr.TroopID,
-		HeroIds:        tr.HeroIDs,
-		SurvivedTroops: tr.Units,
-		WoundedTroops:  tr.WoundedUnits,
-		RewardItems:    tr.RewardItems,
-		HeroExpGain:    tr.HeroExpGain,
-		KillsGain:      tr.KillsGain,
-		KvkScoreGain:   kvkScore,
-	})
+	_ = slgRegionManager.actorManager.PostProto(
+		playeractor.PlayerActorID{PlayerID: tr.OwnerPlayerID},
+		&rpcpb.PlayerMarchReturnAsk{
+			TroopId:        tr.TroopID,
+			HeroIds:        tr.HeroIDs,
+			SurvivedTroops: tr.Units,
+			WoundedTroops:  tr.WoundedUnits,
+			RewardItems:    tr.RewardItems,
+			HeroExpGain:    tr.HeroExpGain,
+			KillsGain:      tr.KillsGain,
+			KvkScoreGain:   kvkScore,
+		},
+	)
 }
 
 /*
@@ -1852,15 +1909,21 @@ func (slgRegionManager *SlgRegionManager) syncMarchLineAcrossRegions(serverID in
 		})
 	}
 	for rk, cellCoords := range byRegion {
-		payload, _ := json.Marshal(map[string]any{
-			"remove":  remove,
-			"troopId": tr.TroopID,
-			"cells":   cellCoords,
-			"lineRaw": lineRaw,
-		})
+		protoCells := make([]*rpcpb.SlgRegionAoiCellCoord, 0, len(cellCoords))
+		for _, coord := range cellCoords {
+			protoCells = append(protoCells, &rpcpb.SlgRegionAoiCellCoord{
+				Cx: coord[0],
+				Cy: coord[1],
+			})
+		}
 		_ = slgRegionManager.actorManager.PostProto(
 			regionactor.SlgRegionActorID{ServerID: serverID, RX: rk[0], RY: rk[1]},
-			&rpcpb.SlgRegionOpAsk{OpType: RegionOpLineSync, Payload: payload},
+			&rpcpb.SlgRegionLineSyncAsk{
+				Remove:  remove,
+				TroopId: tr.TroopID,
+				Cells:   protoCells,
+				LineRaw: lineRaw,
+			},
 		)
 	}
 }
@@ -1868,7 +1931,7 @@ func (slgRegionManager *SlgRegionManager) syncMarchLineAcrossRegions(serverID in
 /*
 功能: pushDeltaToCellWatchers 向指定 AOI 桶及周边九宫格在线订阅玩家批量推送增量事件
 */
-func (slgRegionManager *SlgRegionManager) pushDeltaToCellWatchers(state *regionactor.SlgRegionActorState, cell *regionactor.SlgAoiCell, delta *clientpb.SlgMapDeltaPush) {
+func (slgRegionManager *SlgRegionManager) pushDeltaToCellWatchers(state *regionactor.SlgRegionActorState, cell *regionmodel.SlgAoiCell, delta *clientpb.SlgMapDeltaPush) {
 	if len(cell.Watchers) == 0 || slgRegionManager.playerService == nil {
 		return
 	}

@@ -721,7 +721,7 @@ function isStrategicBuilding(objType: number): boolean {
             ⚔️ 攻击
           </button>
           <button v-if="game.myAllianceId" class="slg-btn-secondary" @click="openRallyCreate(selectedObj)">🚩 发起集结</button>
-          <button class="slg-btn-secondary" @click="slg.scoutTarget(selectedObj.objId)">🔍 斥候侦查</button>
+          <button class="slg-btn-secondary" @click="slg.scoutTarget(selectedObj.objId, selectedObj.x, selectedObj.y)">🔍 斥候侦查</button>
           <button
             v-if="game.myAllianceId && selectedObj.guildId === game.myAllianceId"
             class="slg-btn-secondary"

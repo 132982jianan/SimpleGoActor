@@ -109,8 +109,8 @@ func Init(container *di.Container) {
 		&actorhandler.SlgRegionActorHandler{},     //向 ActorManager 绑定 SlgRegionActor 邮箱消息处理器
 		&actorhandler.SlgRallyActorHandler{},      //向 ActorManager 绑定 SlgRallyActor 邮箱消息处理器
 		&actorhandler.SlgBattleActorHandler{},     //向 ActorManager 绑定 SlgBattleActor 邮箱消息处理器
-		&actorhandler.ServerRankActorHandler{},    //向 ActorManager 绑定 ServerRankActor 邮箱消息处理器
-		&actorhandler.ServerChatActorHandler{},    //向 ActorManager 绑定 ServerChatActor 邮箱消息处理器
+		&actorhandler.RankActorHandler{},          //向 ActorManager 绑定 ServerRankActor 邮箱消息处理器
+		&actorhandler.ChatActorHandler{},          //向 ActorManager 绑定 ServerChatActor 邮箱消息处理器
 
 		////////// 8. 对外 gRPC 服务（1）//////////
 		&gamerpc.GameRpcImpl{}, //Game 逻辑服对外 gRPC 接口实现（互踢、切服接档、推包、联盟回调与时钟同步）

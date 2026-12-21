@@ -9,6 +9,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/proto"
 
+	"simplegoactor/server/common/actor"
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/mongo"
@@ -16,6 +17,7 @@ import (
 	"simplegoactor/server/common/proto/rpcpb"
 	"simplegoactor/server/game/modules/account"
 	"simplegoactor/server/game/modules/player"
+	playeractor "simplegoactor/server/game/modules/player/actor"
 	"simplegoactor/server/game/modules/player/model"
 	"simplegoactor/server/game/modules/slgbattle"
 	"simplegoactor/server/game/modules/slgrally"
@@ -29,6 +31,7 @@ Game 逻辑服对外跨进程 gRPC 服务实现（常规服 game1/game2 与 KvK 
 type GameRpcImpl struct {
 	rpcpb.UnimplementedGameRpcServiceServer                                 //gRPC 生成的默认未实现游戏服接口内嵌基类
 	appConfig                               *config.AppConfig               `inject:""` //读取当前节点配置、业务服号、监听端口与运行模式
+	actorManager                            *actor.ActorManager             `inject:""` //直接向 PlayerActor 发起显式邮箱同步/异步投递
 	accountService                          *account.AccountService         `inject:""` //在 AccountActor 邮箱内串行处理账号登录认证与跨服顶号
 	playerService                           *player.PlayerService           `inject:""` //调度 PlayerActor 回发客户端消息、更新数据与持久化主档
 	slgWorldService                         *slgworld.SlgWorldService       `inject:""` //协调大地图落城、摘城、迁城、视口订阅、出征与部队召回
@@ -102,16 +105,19 @@ func (gameRpcImpl *GameRpcImpl) AllianceNotify(_ context.Context, ask *rpcpb.Gam
 	if ask.GetPlayerId() <= 0 {
 		return &rpcpb.GameAllianceNotifyAnswer{Ok: false}, nil
 	}
-	gameRpcImpl.playerService.PostAllianceNotify(ask.GetPlayerId(), &rpcpb.PlayerAllianceNotifyInternalAsk{
-		EventType:       ask.GetEventType(),
-		AllianceId:      ask.GetAllianceId(),
-		AllianceTag:     ask.GetAllianceTag(),
-		QueueId:         ask.GetQueueId(),
-		HelpCount:       ask.GetHelpCount(),
-		TechLevels:      ask.GetTechLevels(),
-		Notice:          ask.GetNotice(),
-		AlliancePushRaw: ask.GetAlliancePushRaw(),
-	})
+	_ = gameRpcImpl.actorManager.PostProto(
+		playeractor.PlayerActorID{PlayerID: ask.GetPlayerId()},
+		&rpcpb.PlayerAllianceNotifyInternalAsk{
+			EventType:       ask.GetEventType(),
+			AllianceId:      ask.GetAllianceId(),
+			AllianceTag:     ask.GetAllianceTag(),
+			QueueId:         ask.GetQueueId(),
+			HelpCount:       ask.GetHelpCount(),
+			TechLevels:      ask.GetTechLevels(),
+			Notice:          ask.GetNotice(),
+			AlliancePushRaw: ask.GetAlliancePushRaw(),
+		},
+	)
 	return &rpcpb.GameAllianceNotifyAnswer{Ok: true}, nil
 }
 
@@ -175,12 +181,16 @@ func (gameRpcImpl *GameRpcImpl) GmGrantPlayer(_ context.Context, ask *rpcpb.Game
 		return &rpcpb.GameGmGrantPlayerAnswer{Ok: false, Message: "player not found on this server"}, nil
 	}
 
-	// 1. 尝试发给在线 PlayerActor
-	ans, err := gameRpcImpl.playerService.RequestGmGrant(playerID, &rpcpb.PlayerGmGrantInternalAsk{
-		Items:      ask.GetItems(),
-		Troops:     ask.GetTroops(),
-		AddStamina: ask.GetAddStamina(),
-	})
+	// 1. 尝试显式调用在线 PlayerActor 邮箱实时发奖
+	ans, err := actor.CallProtoWith[*rpcpb.PlayerGmGrantInternalAnswer](
+		gameRpcImpl.actorManager,
+		playeractor.PlayerActorID{PlayerID: playerID},
+		&rpcpb.PlayerGmGrantInternalAsk{
+			Items:      ask.GetItems(),
+			Troops:     ask.GetTroops(),
+			AddStamina: ask.GetAddStamina(),
+		},
+	)
 	if err == nil && ans != nil && ans.GetOk() {
 		return &rpcpb.GameGmGrantPlayerAnswer{Ok: true, Message: fmt.Sprintf("granted online player %d", playerID)}, nil
 	}

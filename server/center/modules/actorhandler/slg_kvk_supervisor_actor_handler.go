@@ -23,11 +23,17 @@ func (slgKvkSupervisorActorHandler *SlgKvkSupervisorActorHandler) RegisterActorH
 
 	/***************玩家请求***************/
 
-	//功能：（Game.PlayerActor / Portal.GmManager -> Center.SlgKvkSupervisorActor）处理 KvK 赛程查询、阶段推进、积分累计与赛季结算。
-	actor.ProtoRequestSpawn[*rpcpb.CenterKvkOpAsk, *rpcpb.CenterKvkOpAnswer](kvkBuilder, slgKvkSupervisorActorHandler.slgKvkService.HandleKvkOp)
+	//功能：（Game.PlayerActor -> Center.SlgKvkSupervisorActor）查询当前 KvK 赛季阶段、个人积分与各区服阵营积分。
+	actor.ProtoRequestSpawn[*rpcpb.KvkActorGetInfoAsk, *rpcpb.KvkActorGetInfoAnswer](kvkBuilder, slgKvkSupervisorActorHandler.slgKvkService.HandleQueryKvkSeasonInfo)
 
 	/***************非玩家请求***************/
 
+	//功能：（Portal.GmManager -> Center.SlgKvkSupervisorActor）GM 手动推进或切换至指定 KvK 赛程阶段。
+	actor.ProtoRequestSpawn[*rpcpb.KvkActorAdvanceAsk, *rpcpb.KvkActorAdvanceAnswer](kvkBuilder, slgKvkSupervisorActorHandler.slgKvkService.HandleAdvanceKvkPhase)
+
+	//功能：（Center.SlgKvkService 定时驱动 -> Center.SlgKvkSupervisorActor）2 秒周期逻辑时钟检查并自动切换到期赛程阶段。
+	actor.ProtoRequestSpawn[*rpcpb.KvkActorTickAsk, *rpcpb.KvkActorTickAnswer](kvkBuilder, slgKvkSupervisorActorHandler.slgKvkService.HandleTickKvkSchedule)
+
 	//功能：（Center.SlgKvkService.Stop -> Center.SlgKvkSupervisorActor）优雅停服时持久化赛季状态并关闭 KvK 总控协调器。
-	actor.ProtoRequest[*rpcpb.CenterKvkShutdownAsk, *rpcpb.CenterKvkShutdownAnswer](kvkBuilder, slgKvkSupervisorActorHandler.slgKvkService.HandleKvkShutdown)
+	actor.ProtoRequest[*rpcpb.CenterKvkShutdownAsk, *rpcpb.CenterKvkShutdownAnswer](kvkBuilder, slgKvkSupervisorActorHandler.slgKvkService.HandleShutdownKvkSupervisor)
 }

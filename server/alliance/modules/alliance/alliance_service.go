@@ -1,8 +1,6 @@
 package alliance
 
 import (
-	"encoding/json"
-
 	"google.golang.org/protobuf/proto"
 
 	allianceactor "simplegoactor/server/alliance/modules/alliance/actor"
@@ -45,17 +43,101 @@ func (allianceService *AllianceService) Stop() error {
 }
 
 /*
-功能: HandleAllianceOp Actor 邮箱回调：处理单联盟串行操作
+功能: HandleInitNewAlliance Actor 邮箱回调：初始化新建联盟
 */
-func (allianceService *AllianceService) HandleAllianceOp(allianceActor *allianceactor.AllianceActor, ask *rpcpb.AllianceActorOpAsk) (*rpcpb.AllianceActorOpAnswer, error) {
-	return allianceService.allianceManager.HandleAllianceOp(allianceActor, ask)
+func (allianceService *AllianceService) HandleInitNewAlliance(allianceActor *allianceactor.AllianceActor, ask *rpcpb.AllianceActorInitNewAsk) (*rpcpb.AllianceActorInitNewAnswer, error) {
+	return allianceService.allianceManager.HandleInitNewAlliance(allianceActor, ask)
 }
 
 /*
-功能: HandleAllianceShutdown Actor 邮箱回调：停服持久化并关闭单联盟 Actor
+功能: HandleQueryAllianceDetail Actor 邮箱回调：查询联盟完整详情
 */
-func (allianceService *AllianceService) HandleAllianceShutdown(allianceActor *allianceactor.AllianceActor, _ *rpcpb.AllianceActorShutdownAsk) (*rpcpb.AllianceActorShutdownAnswer, error) {
-	return allianceService.allianceManager.HandleAllianceShutdown(allianceActor)
+func (allianceService *AllianceService) HandleQueryAllianceDetail(allianceActor *allianceactor.AllianceActor, ask *rpcpb.AllianceActorGetDetailAsk) (*rpcpb.AllianceActorGetDetailAnswer, error) {
+	return allianceService.allianceManager.HandleQueryAllianceDetail(allianceActor, ask)
+}
+
+/*
+功能: HandleSubmitAllianceApply Actor 邮箱回调：提交入盟申请
+*/
+func (allianceService *AllianceService) HandleSubmitAllianceApply(allianceActor *allianceactor.AllianceActor, ask *rpcpb.AllianceActorApplyAsk) (*rpcpb.AllianceActorApplyAnswer, error) {
+	return allianceService.allianceManager.HandleSubmitAllianceApply(allianceActor, ask)
+}
+
+/*
+功能: HandleReviewAllianceApply Actor 邮箱回调：审批入盟申请
+*/
+func (allianceService *AllianceService) HandleReviewAllianceApply(allianceActor *allianceactor.AllianceActor, ask *rpcpb.AllianceActorApproveAsk) (*rpcpb.AllianceActorApproveAnswer, error) {
+	return allianceService.allianceManager.HandleReviewAllianceApply(allianceActor, ask)
+}
+
+/*
+功能: HandleLeaveOrKickMember Actor 邮箱回调：主动退盟或踢出成员
+*/
+func (allianceService *AllianceService) HandleLeaveOrKickMember(allianceActor *allianceactor.AllianceActor, ask *rpcpb.AllianceActorLeaveOrKickAsk) (*rpcpb.AllianceActorLeaveOrKickAnswer, error) {
+	return allianceService.allianceManager.HandleLeaveOrKickMember(allianceActor, ask)
+}
+
+/*
+功能: HandleChangeMemberRank Actor 邮箱回调：调整成员职级与官职
+*/
+func (allianceService *AllianceService) HandleChangeMemberRank(allianceActor *allianceactor.AllianceActor, ask *rpcpb.AllianceActorSetRankAsk) (*rpcpb.AllianceActorSetRankAnswer, error) {
+	return allianceService.allianceManager.HandleChangeMemberRank(allianceActor, ask)
+}
+
+/*
+功能: HandleQueryAllianceHelpList Actor 邮箱回调：查询盟友待帮助队列列表
+*/
+func (allianceService *AllianceService) HandleQueryAllianceHelpList(allianceActor *allianceactor.AllianceActor, ask *rpcpb.AllianceActorListHelpAsk) (*rpcpb.AllianceActorListHelpAnswer, error) {
+	return allianceService.allianceManager.HandleQueryAllianceHelpList(allianceActor, ask)
+}
+
+/*
+功能: HandleSubmitAllianceHelp Actor 邮箱回调：发起队列联盟求助
+*/
+func (allianceService *AllianceService) HandleSubmitAllianceHelp(allianceActor *allianceactor.AllianceActor, ask *rpcpb.AllianceActorRequestHelpAsk) (*rpcpb.AllianceActorRequestHelpAnswer, error) {
+	return allianceService.allianceManager.HandleSubmitAllianceHelp(allianceActor, ask)
+}
+
+/*
+功能: HandleHelpAllAllianceMembers Actor 邮箱回调：一键帮助全部盟友
+*/
+func (allianceService *AllianceService) HandleHelpAllAllianceMembers(allianceActor *allianceactor.AllianceActor, ask *rpcpb.AllianceActorClickHelpAllAsk) (*rpcpb.AllianceActorClickHelpAllAnswer, error) {
+	return allianceService.allianceManager.HandleHelpAllAllianceMembers(allianceActor, ask)
+}
+
+/*
+功能: HandleDonateAllianceTech Actor 邮箱回调：捐献联盟科技
+*/
+func (allianceService *AllianceService) HandleDonateAllianceTech(allianceActor *allianceactor.AllianceActor, ask *rpcpb.AllianceActorDonateTechAsk) (*rpcpb.AllianceActorDonateTechAnswer, error) {
+	return allianceService.allianceManager.HandleDonateAllianceTech(allianceActor, ask)
+}
+
+/*
+功能: HandleReserveAllianceTerritory Actor 邮箱回调：校验并增减联盟领地配额
+*/
+func (allianceService *AllianceService) HandleReserveAllianceTerritory(allianceActor *allianceactor.AllianceActor, ask *rpcpb.AllianceActorReserveTerritoryAsk) (*rpcpb.AllianceActorReserveTerritoryAnswer, error) {
+	return allianceService.allianceManager.HandleReserveAllianceTerritory(allianceActor, ask)
+}
+
+/*
+功能: HandleSyncAllianceMemberState Actor 邮箱回调：同步成员当前所在服与战力
+*/
+func (allianceService *AllianceService) HandleSyncAllianceMemberState(allianceActor *allianceactor.AllianceActor, ask *rpcpb.AllianceActorUpdateMemberAsk) (*rpcpb.AllianceActorUpdateMemberAnswer, error) {
+	return allianceService.allianceManager.HandleSyncAllianceMemberState(allianceActor, ask)
+}
+
+/*
+功能: HandleQueryPlayerAllianceInfo Actor 邮箱回调：查询玩家所属联盟与成员分布
+*/
+func (allianceService *AllianceService) HandleQueryPlayerAllianceInfo(allianceActor *allianceactor.AllianceActor, ask *rpcpb.AllianceActorGetPlayerInfoAsk) (*rpcpb.AllianceActorGetPlayerInfoAnswer, error) {
+	return allianceService.allianceManager.HandleQueryPlayerAllianceInfo(allianceActor, ask)
+}
+
+/*
+功能: HandleShutdownAlliance Actor 邮箱回调：停服持久化并关闭单联盟 Actor
+*/
+func (allianceService *AllianceService) HandleShutdownAlliance(allianceActor *allianceactor.AllianceActor, _ *rpcpb.AllianceActorShutdownAsk) (*rpcpb.AllianceActorShutdownAnswer, error) {
+	return allianceService.allianceManager.HandleShutdownAlliance(allianceActor)
 }
 
 /*
@@ -79,13 +161,15 @@ func (allianceService *AllianceService) HandleGetAllianceDetail(req *rpcpb.Allia
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcDetailAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorOpAnswer](allianceService.actorManager, allianceactor.AllianceActorID{AllianceID: allianceID}, &rpcpb.AllianceActorOpAsk{
-		OpType: manager.ActOpGetDetail,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorGetDetailAnswer](
+		allianceService.actorManager,
+		allianceactor.AllianceActorID{AllianceID: allianceID},
+		&rpcpb.AllianceActorGetDetailAsk{},
+	)
 	if err != nil || ans == nil {
 		return &rpcpb.AllianceRpcDetailAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_FOUND)}, nil
 	}
-	return &rpcpb.AllianceRpcDetailAnswer{ErrorCode: ans.GetErrorCode(), PayloadRaw: ans.GetPayload()}, nil
+	return &rpcpb.AllianceRpcDetailAnswer{ErrorCode: ans.GetErrorCode(), PayloadRaw: ans.GetPayloadRaw()}, nil
 }
 
 /*
@@ -97,21 +181,21 @@ func (allianceService *AllianceService) HandleCreateAlliance(req *rpcpb.Alliance
 		return &rpcpb.AllianceRpcCreateAnswer{ErrorCode: errCode}, nil
 	}
 
-	initPayload, _ := json.Marshal(map[string]any{
-		"allianceId":      allianceID,
-		"sectorId":        req.GetSectorId(),
-		"currentServerId": req.GetCurrentServerId(),
-		"playerId":        req.GetPlayerId(),
-		"nickname":        req.GetNickname(),
-		"power":           req.GetPower(),
-		"name":            name,
-		"tag":             tag,
-		"notice":          req.GetNotice(),
-	})
-	actAns, err := actor.CallProtoWith[*rpcpb.AllianceActorOpAnswer](allianceService.actorManager, allianceactor.AllianceActorID{AllianceID: allianceID}, &rpcpb.AllianceActorOpAsk{
-		OpType:  manager.ActOpInitNew,
-		Payload: initPayload,
-	})
+	actAns, err := actor.CallProtoWith[*rpcpb.AllianceActorInitNewAnswer](
+		allianceService.actorManager,
+		allianceactor.AllianceActorID{AllianceID: allianceID},
+		&rpcpb.AllianceActorInitNewAsk{
+			AllianceId:      allianceID,
+			SectorId:        req.GetSectorId(),
+			CurrentServerId: req.GetCurrentServerId(),
+			PlayerId:        req.GetPlayerId(),
+			Nickname:        req.GetNickname(),
+			Power:           req.GetPower(),
+			Name:            name,
+			Tag:             tag,
+			Notice:          req.GetNotice(),
+		},
+	)
 	if err != nil || actAns == nil || !actAns.GetOk() {
 		return &rpcpb.AllianceRpcCreateAnswer{ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)}, nil
 	}
@@ -120,7 +204,7 @@ func (allianceService *AllianceService) HandleCreateAlliance(req *rpcpb.Alliance
 		AllianceId:  allianceID,
 		AllianceTag: tag,
 		TechLevels:  map[int32]int32{301: 0, 302: 0, 303: 0},
-		PayloadRaw:  actAns.GetPayload(),
+		PayloadRaw:  actAns.GetPayloadRaw(),
 	}, nil
 }
 
@@ -131,18 +215,18 @@ func (allianceService *AllianceService) HandleApplyAlliance(req *rpcpb.AllianceR
 	if allianceService.allianceMgrService.LookupPlayerAllianceID(req.GetSectorId(), req.GetPlayerId()) > 0 {
 		return &rpcpb.AllianceRpcApplyAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_ALREADY_IN)}, nil
 	}
-	payload, _ := json.Marshal(map[string]any{
-		"sectorId":        req.GetSectorId(),
-		"currentServerId": req.GetCurrentServerId(),
-		"playerId":        req.GetPlayerId(),
-		"nickname":        req.GetNickname(),
-		"power":           req.GetPower(),
-		"message":         req.GetMessage(),
-	})
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorOpAnswer](allianceService.actorManager, allianceactor.AllianceActorID{AllianceID: req.GetAllianceId()}, &rpcpb.AllianceActorOpAsk{
-		OpType:  manager.ActOpApply,
-		Payload: payload,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorApplyAnswer](
+		allianceService.actorManager,
+		allianceactor.AllianceActorID{AllianceID: req.GetAllianceId()},
+		&rpcpb.AllianceActorApplyAsk{
+			SectorId:        req.GetSectorId(),
+			CurrentServerId: req.GetCurrentServerId(),
+			PlayerId:        req.GetPlayerId(),
+			Nickname:        req.GetNickname(),
+			Power:           req.GetPower(),
+			Message:         req.GetMessage(),
+		},
+	)
 	if err != nil || ans == nil {
 		return &rpcpb.AllianceRpcApplyAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_FOUND)}, nil
 	}
@@ -157,19 +241,19 @@ func (allianceService *AllianceService) HandleApproveApply(req *rpcpb.AllianceRp
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcApproveAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	payload, _ := json.Marshal(map[string]any{
-		"operatorId":  req.GetOperatorPlayerId(),
-		"applicantId": req.GetApplicantPlayerId(),
-		"approve":     req.GetApprove(),
-	})
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorOpAnswer](allianceService.actorManager, allianceactor.AllianceActorID{AllianceID: allianceID}, &rpcpb.AllianceActorOpAsk{
-		OpType:  manager.ActOpApprove,
-		Payload: payload,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorApproveAnswer](
+		allianceService.actorManager,
+		allianceactor.AllianceActorID{AllianceID: allianceID},
+		&rpcpb.AllianceActorApproveAsk{
+			OperatorId:  req.GetOperatorPlayerId(),
+			ApplicantId: req.GetApplicantPlayerId(),
+			Approve:     req.GetApprove(),
+		},
+	)
 	if err != nil || ans == nil {
 		return &rpcpb.AllianceRpcApproveAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_FOUND)}, nil
 	}
-	return &rpcpb.AllianceRpcApproveAnswer{ErrorCode: ans.GetErrorCode(), PayloadRaw: ans.GetPayload()}, nil
+	return &rpcpb.AllianceRpcApproveAnswer{ErrorCode: ans.GetErrorCode(), PayloadRaw: ans.GetPayloadRaw()}, nil
 }
 
 /*
@@ -180,14 +264,14 @@ func (allianceService *AllianceService) HandleLeaveOrKick(req *rpcpb.AllianceRpc
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcLeaveKickAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	payload, _ := json.Marshal(map[string]any{
-		"operatorId": req.GetOperatorPlayerId(),
-		"targetId":   req.GetTargetPlayerId(),
-	})
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorOpAnswer](allianceService.actorManager, allianceactor.AllianceActorID{AllianceID: allianceID}, &rpcpb.AllianceActorOpAsk{
-		OpType:  manager.ActOpLeaveOrKick,
-		Payload: payload,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorLeaveOrKickAnswer](
+		allianceService.actorManager,
+		allianceactor.AllianceActorID{AllianceID: allianceID},
+		&rpcpb.AllianceActorLeaveOrKickAsk{
+			OperatorId: req.GetOperatorPlayerId(),
+			TargetId:   req.GetTargetPlayerId(),
+		},
+	)
 	if err != nil || ans == nil {
 		return &rpcpb.AllianceRpcLeaveKickAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_FOUND)}, nil
 	}
@@ -202,20 +286,20 @@ func (allianceService *AllianceService) HandleSetMemberRank(req *rpcpb.AllianceR
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcSetRankAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	payload, _ := json.Marshal(map[string]any{
-		"operatorId":   req.GetOperatorPlayerId(),
-		"targetId":     req.GetTargetPlayerId(),
-		"rank":         req.GetRank(),
-		"officialType": req.GetOfficialType(),
-	})
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorOpAnswer](allianceService.actorManager, allianceactor.AllianceActorID{AllianceID: allianceID}, &rpcpb.AllianceActorOpAsk{
-		OpType:  manager.ActOpSetRank,
-		Payload: payload,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorSetRankAnswer](
+		allianceService.actorManager,
+		allianceactor.AllianceActorID{AllianceID: allianceID},
+		&rpcpb.AllianceActorSetRankAsk{
+			OperatorId:   req.GetOperatorPlayerId(),
+			TargetId:     req.GetTargetPlayerId(),
+			Rank:         req.GetRank(),
+			OfficialType: req.GetOfficialType(),
+		},
+	)
 	if err != nil || ans == nil {
 		return &rpcpb.AllianceRpcSetRankAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_FOUND)}, nil
 	}
-	return &rpcpb.AllianceRpcSetRankAnswer{ErrorCode: ans.GetErrorCode(), PayloadRaw: ans.GetPayload()}, nil
+	return &rpcpb.AllianceRpcSetRankAnswer{ErrorCode: ans.GetErrorCode(), PayloadRaw: ans.GetPayloadRaw()}, nil
 }
 
 /*
@@ -226,15 +310,15 @@ func (allianceService *AllianceService) HandleListHelp(req *rpcpb.AllianceRpcHel
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcHelpListAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	payload, _ := json.Marshal(map[string]any{"playerId": req.GetPlayerId()})
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorOpAnswer](allianceService.actorManager, allianceactor.AllianceActorID{AllianceID: allianceID}, &rpcpb.AllianceActorOpAsk{
-		OpType:  manager.ActOpListHelp,
-		Payload: payload,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorListHelpAnswer](
+		allianceService.actorManager,
+		allianceactor.AllianceActorID{AllianceID: allianceID},
+		&rpcpb.AllianceActorListHelpAsk{PlayerId: req.GetPlayerId()},
+	)
 	if err != nil || ans == nil {
 		return &rpcpb.AllianceRpcHelpListAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_FOUND)}, nil
 	}
-	return &rpcpb.AllianceRpcHelpListAnswer{ErrorCode: ans.GetErrorCode(), PayloadRaw: ans.GetPayload()}, nil
+	return &rpcpb.AllianceRpcHelpListAnswer{ErrorCode: ans.GetErrorCode(), PayloadRaw: ans.GetPayloadRaw()}, nil
 }
 
 /*
@@ -245,18 +329,18 @@ func (allianceService *AllianceService) HandleRequestHelp(req *rpcpb.AllianceRpc
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcHelpRequestAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	payload, _ := json.Marshal(map[string]any{
-		"playerId":        req.GetPlayerId(),
-		"nickname":        req.GetNickname(),
-		"currentServerId": req.GetCurrentServerId(),
-		"queueId":         req.GetQueueId(),
-		"queueType":       req.GetQueueType(),
-		"maxHelpCount":    req.GetMaxHelpCount(),
-	})
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorOpAnswer](allianceService.actorManager, allianceactor.AllianceActorID{AllianceID: allianceID}, &rpcpb.AllianceActorOpAsk{
-		OpType:  manager.ActOpRequestHelp,
-		Payload: payload,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorRequestHelpAnswer](
+		allianceService.actorManager,
+		allianceactor.AllianceActorID{AllianceID: allianceID},
+		&rpcpb.AllianceActorRequestHelpAsk{
+			PlayerId:        req.GetPlayerId(),
+			Nickname:        req.GetNickname(),
+			CurrentServerId: req.GetCurrentServerId(),
+			QueueId:         req.GetQueueId(),
+			QueueType:       req.GetQueueType(),
+			MaxHelpCount:    req.GetMaxHelpCount(),
+		},
+	)
 	if err != nil || ans == nil {
 		return &rpcpb.AllianceRpcHelpRequestAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_FOUND)}, nil
 	}
@@ -271,22 +355,18 @@ func (allianceService *AllianceService) HandleClickHelpAll(req *rpcpb.AllianceRp
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcHelpClickAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	payload, _ := json.Marshal(map[string]any{
-		"helperId":   req.GetHelperId(),
-		"helperName": req.GetHelperName(),
-	})
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorOpAnswer](allianceService.actorManager, allianceactor.AllianceActorID{AllianceID: allianceID}, &rpcpb.AllianceActorOpAsk{
-		OpType:  manager.ActOpClickHelpAll,
-		Payload: payload,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorClickHelpAllAnswer](
+		allianceService.actorManager,
+		allianceactor.AllianceActorID{AllianceID: allianceID},
+		&rpcpb.AllianceActorClickHelpAllAsk{
+			HelperId:   req.GetHelperId(),
+			HelperName: req.GetHelperName(),
+		},
+	)
 	if err != nil || ans == nil {
 		return &rpcpb.AllianceRpcHelpClickAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_FOUND)}, nil
 	}
-	var out struct {
-		HelpedCount int32 `json:"helpedCount"`
-	}
-	_ = json.Unmarshal(ans.GetPayload(), &out)
-	return &rpcpb.AllianceRpcHelpClickAnswer{ErrorCode: ans.GetErrorCode(), HelpedCount: out.HelpedCount}, nil
+	return &rpcpb.AllianceRpcHelpClickAnswer{ErrorCode: ans.GetErrorCode(), HelpedCount: ans.GetHelpedCount()}, nil
 }
 
 /*
@@ -297,29 +377,23 @@ func (allianceService *AllianceService) HandleDonateTech(req *rpcpb.AllianceRpcT
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcTechDonateAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	payload, _ := json.Marshal(map[string]any{
-		"playerId": req.GetPlayerId(),
-		"techId":   req.GetTechId(),
-		"expGain":  req.GetExpGain(),
-	})
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorOpAnswer](allianceService.actorManager, allianceactor.AllianceActorID{AllianceID: allianceID}, &rpcpb.AllianceActorOpAsk{
-		OpType:  manager.ActOpDonateTech,
-		Payload: payload,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorDonateTechAnswer](
+		allianceService.actorManager,
+		allianceactor.AllianceActorID{AllianceID: allianceID},
+		&rpcpb.AllianceActorDonateTechAsk{
+			PlayerId: req.GetPlayerId(),
+			TechId:   req.GetTechId(),
+			ExpGain:  req.GetExpGain(),
+		},
+	)
 	if err != nil || ans == nil {
 		return &rpcpb.AllianceRpcTechDonateAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_FOUND)}, nil
 	}
-	var out struct {
-		TechLevels map[int32]int32 `json:"techLevels"`
-		TechExp    map[int32]int64 `json:"techExp"`
-		LeveledUp  bool            `json:"leveledUp"`
-	}
-	_ = json.Unmarshal(ans.GetPayload(), &out)
 	return &rpcpb.AllianceRpcTechDonateAnswer{
 		ErrorCode:  ans.GetErrorCode(),
-		TechLevels: out.TechLevels,
-		TechExp:    out.TechExp,
-		LeveledUp:  out.LeveledUp,
+		TechLevels: ans.GetTechLevels(),
+		TechExp:    ans.GetTechExp(),
+		LeveledUp:  ans.GetLeveledUp(),
 	}, nil
 }
 
@@ -331,26 +405,21 @@ func (allianceService *AllianceService) HandleReserveTerritory(req *rpcpb.Allian
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcReserveTerritoryAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	payload, _ := json.Marshal(map[string]any{
-		"playerId": req.GetPlayerId(),
-		"delta":    req.GetDelta(),
-	})
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorOpAnswer](allianceService.actorManager, allianceactor.AllianceActorID{AllianceID: allianceID}, &rpcpb.AllianceActorOpAsk{
-		OpType:  manager.ActOpReserveTerritory,
-		Payload: payload,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorReserveTerritoryAnswer](
+		allianceService.actorManager,
+		allianceactor.AllianceActorID{AllianceID: allianceID},
+		&rpcpb.AllianceActorReserveTerritoryAsk{
+			PlayerId: req.GetPlayerId(),
+			Delta:    req.GetDelta(),
+		},
+	)
 	if err != nil || ans == nil {
 		return &rpcpb.AllianceRpcReserveTerritoryAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_FOUND)}, nil
 	}
-	var out struct {
-		TerritoryCount int32 `json:"territoryCount"`
-		TerritoryLimit int32 `json:"territoryLimit"`
-	}
-	_ = json.Unmarshal(ans.GetPayload(), &out)
 	return &rpcpb.AllianceRpcReserveTerritoryAnswer{
 		ErrorCode:      ans.GetErrorCode(),
-		TerritoryCount: out.TerritoryCount,
-		TerritoryLimit: out.TerritoryLimit,
+		TerritoryCount: ans.GetTerritoryCount(),
+		TerritoryLimit: ans.GetTerritoryLimit(),
 	}, nil
 }
 
@@ -362,17 +431,17 @@ func (allianceService *AllianceService) HandleUpdateMemberServer(req *rpcpb.Alli
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcUpdateMemberServerAnswer{Ok: false}, nil
 	}
-	payload, _ := json.Marshal(map[string]any{
-		"playerId":        req.GetPlayerId(),
-		"currentServerId": req.GetCurrentServerId(),
-		"online":          req.GetOnline(),
-		"power":           req.GetPower(),
-		"nickname":        req.GetNickname(),
-	})
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorOpAnswer](allianceService.actorManager, allianceactor.AllianceActorID{AllianceID: allianceID}, &rpcpb.AllianceActorOpAsk{
-		OpType:  manager.ActOpUpdateMember,
-		Payload: payload,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorUpdateMemberAnswer](
+		allianceService.actorManager,
+		allianceactor.AllianceActorID{AllianceID: allianceID},
+		&rpcpb.AllianceActorUpdateMemberAsk{
+			PlayerId:        req.GetPlayerId(),
+			CurrentServerId: req.GetCurrentServerId(),
+			Online:          req.GetOnline(),
+			Power:           req.GetPower(),
+			Nickname:        req.GetNickname(),
+		},
+	)
 	if err != nil || ans == nil {
 		return &rpcpb.AllianceRpcUpdateMemberServerAnswer{Ok: false}, nil
 	}
@@ -387,15 +456,15 @@ func (allianceService *AllianceService) HandleGetPlayerAlliance(req *rpcpb.Allia
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcGetPlayerAllianceAnswer{}, nil
 	}
-	payload, _ := json.Marshal(map[string]any{"playerId": req.GetPlayerId()})
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorOpAnswer](allianceService.actorManager, allianceactor.AllianceActorID{AllianceID: allianceID}, &rpcpb.AllianceActorOpAsk{
-		OpType:  manager.ActOpGetPlayerInfo,
-		Payload: payload,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorGetPlayerInfoAnswer](
+		allianceService.actorManager,
+		allianceactor.AllianceActorID{AllianceID: allianceID},
+		&rpcpb.AllianceActorGetPlayerInfoAsk{PlayerId: req.GetPlayerId()},
+	)
 	if err != nil || ans == nil || !ans.GetOk() {
 		return &rpcpb.AllianceRpcGetPlayerAllianceAnswer{}, nil
 	}
 	var out rpcpb.AllianceRpcGetPlayerAllianceAnswer
-	_ = proto.Unmarshal(ans.GetPayload(), &out)
+	_ = proto.Unmarshal(ans.GetPayloadRaw(), &out)
 	return &out, nil
 }

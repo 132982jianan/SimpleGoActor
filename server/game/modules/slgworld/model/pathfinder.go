@@ -116,33 +116,41 @@ var dirs8 = [8][2]int32{
 }
 
 /*
+功能: tileFlatKey 将二维地图瓦片坐标映射为一维扁平索引键
+*/
+func tileFlatKey(x, y int32, size int) int {
+	return int(y)*size + int(x)
+}
+
+/*
+功能: octileHeuristic 计算 8 方向 A* 寻路的精确 Octile 启发式距离
+*/
+func octileHeuristic(x, y, ex, ey int32) float64 {
+	dx := math.Abs(float64(x - ex))
+	dy := math.Abs(float64(y - ey))
+	return math.Max(dx, dy) + (math.Sqrt2-1)*math.Min(dx, dy)
+}
+
+/*
 功能: astar8Dir 在地形网格上执行 8 方向 A* 寻路并避开不可通行障碍物
 */
 func astar8Dir(tm *SlgTerrainMap, sx, sy, ex, ey int32, maxExpand int) []worldsub.SlgTilePos {
 	size := int(tm.Size)
-	keyOf := func(x, y int32) int { return int(y)*size + int(x) }
-	heuristic := func(x, y int32) float64 {
-		dx := math.Abs(float64(x - ex))
-		dy := math.Abs(float64(y - ey))
-		// Octile distance（8 方向精确启发）
-		return math.Max(dx, dy) + (math.Sqrt2-1)*math.Min(dx, dy)
-	}
-
 	gScore := make(map[int]float64, 1024)
 	cameFrom := make(map[int]int, 1024)
 	closed := make(map[int]bool, 1024)
 
-	startKey := keyOf(sx, sy)
-	endKey := keyOf(ex, ey)
+	startKey := tileFlatKey(sx, sy, size)
+	endKey := tileFlatKey(ex, ey, size)
 	gScore[startKey] = 0
 
-	open := &astarHeap{{x: sx, y: sy, g: 0, f: heuristic(sx, sy)}}
+	open := &astarHeap{{x: sx, y: sy, g: 0, f: octileHeuristic(sx, sy, ex, ey)}}
 	heap.Init(open)
 
 	expanded := 0
 	for open.Len() > 0 && expanded < maxExpand {
 		curr := heap.Pop(open).(astarNode)
-		currKey := keyOf(curr.x, curr.y)
+		currKey := tileFlatKey(curr.x, curr.y, size)
 		if closed[currKey] {
 			continue
 		}
@@ -157,7 +165,7 @@ func astar8Dir(tm *SlgTerrainMap, sx, sy, ex, ey int32, maxExpand int) []worldsu
 			if !tm.InBounds(nx, ny) {
 				continue
 			}
-			nKey := keyOf(nx, ny)
+			nKey := tileFlatKey(nx, ny, size)
 			if closed[nKey] {
 				continue
 			}
@@ -166,7 +174,6 @@ func astar8Dir(tm *SlgTerrainMap, sx, sy, ex, ey int32, maxExpand int) []worldsu
 			}
 			stepCost := 1.0
 			if idx >= 4 {
-				// 防止斜穿山角
 				if tm.IsBlocked(curr.x+d[0], curr.y) || tm.IsBlocked(curr.x, curr.y+d[1]) {
 					continue
 				}
@@ -176,7 +183,7 @@ func astar8Dir(tm *SlgTerrainMap, sx, sy, ex, ey int32, maxExpand int) []worldsu
 			if oldG, ok := gScore[nKey]; !ok || tentativeG < oldG {
 				gScore[nKey] = tentativeG
 				cameFrom[nKey] = currKey
-				heap.Push(open, astarNode{x: nx, y: ny, g: tentativeG, f: tentativeG + heuristic(nx, ny)})
+				heap.Push(open, astarNode{x: nx, y: ny, g: tentativeG, f: tentativeG + octileHeuristic(nx, ny, ex, ey)})
 			}
 		}
 	}

@@ -1,4 +1,4 @@
-package actor
+package model
 
 /*
 Center 节点排行榜条目展示元数据

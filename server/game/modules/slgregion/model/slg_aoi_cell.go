@@ -1,4 +1,4 @@
-package actor
+package model
 
 /*
 Region 内 20×20 AOI 实体与穿格行军线双重索引桶（每 Region 含 5×5 = 25 桶）

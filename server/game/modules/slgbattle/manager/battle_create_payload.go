@@ -1,6 +1,6 @@
 package manager
 
-import battleactor "simplegoactor/server/game/modules/slgbattle/actor"
+import battlemodel "simplegoactor/server/game/modules/slgbattle/model"
 
 /*
 创建新战局载荷
@@ -14,5 +14,5 @@ type BattleCreatePayload struct {
 	TargetObjID  int64                            `json:"targetObjId"`  //目标地图静态对象 ID
 	CenterX      int32                            `json:"centerX"`      //战场中心 X 瓦片坐标
 	CenterY      int32                            `json:"centerY"`      //战场中心 Y 瓦片坐标
-	Participants []*battleactor.BattleParticipant `json:"participants"` //初始参战单位列表
+	Participants []*battlemodel.BattleParticipant `json:"participants"` //初始参战单位列表
 }

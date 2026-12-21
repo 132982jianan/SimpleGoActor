@@ -1,4 +1,4 @@
-package actor
+package model
 
 import (
 	"simplegoactor/server/common/datastructure/skiplist"

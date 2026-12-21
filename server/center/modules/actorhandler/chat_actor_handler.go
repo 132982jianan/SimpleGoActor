@@ -23,11 +23,14 @@ func (chatActorHandler *ChatActorHandler) RegisterActorHandlers() {
 
 	/***************玩家请求***************/
 
-	//功能：（Game.PlayerActor -> Center.ChatActor）处理跨服战区与跨服联盟频道发言、历史拉取及全服实时广播。
-	actor.ProtoRequestSpawn[*rpcpb.CenterCrossChatOpAsk, *rpcpb.CenterCrossChatOpAnswer](chatBuilder, chatActorHandler.chatService.HandleChatOp)
+	//功能：（Game.PlayerActor -> Center.ChatActor）处理跨服战区与跨服联盟频道发言及全服实时广播。
+	actor.ProtoRequestSpawn[*rpcpb.ChatActorSendAsk, *rpcpb.ChatActorSendAnswer](chatBuilder, chatActorHandler.chatService.HandleBroadcastCrossChat)
+
+	//功能：（Game.PlayerActor -> Center.ChatActor）拉取跨服战区或跨服联盟频道历史聊天记录。
+	actor.ProtoRequestSpawn[*rpcpb.ChatActorHistoryAsk, *rpcpb.ChatActorHistoryAnswer](chatBuilder, chatActorHandler.chatService.HandleQueryCrossChatHistory)
 
 	/***************非玩家请求***************/
 
 	//功能：（Center.ChatService.Stop -> Center.ChatActor）优雅停服时关闭跨服聊天 ChatActor。
-	actor.ProtoRequest[*rpcpb.CenterCrossChatShutdownAsk, *rpcpb.CenterCrossChatShutdownAnswer](chatBuilder, chatActorHandler.chatService.HandleChatShutdown)
+	actor.ProtoRequest[*rpcpb.CenterCrossChatShutdownAsk, *rpcpb.CenterCrossChatShutdownAnswer](chatBuilder, chatActorHandler.chatService.HandleShutdownCrossChat)
 }

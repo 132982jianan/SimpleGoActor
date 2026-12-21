@@ -1,7 +1,6 @@
 package manager
 
 import (
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"time"
@@ -19,12 +18,6 @@ import (
 	"simplegoactor/server/common/proto/rpcpb"
 	"simplegoactor/server/common/rpc"
 	"simplegoactor/server/common/xls"
-)
-
-const (
-	KvkOpGetInfo int32 = 1 //查询当前 KvK 赛季阶段、个人积分与各区服阵营积分
-	KvkOpAdvance int32 = 2 //GM 手动推进或切换至指定 KvK 赛程阶段
-	KvkOpTick    int32 = 3 //2 秒周期逻辑时钟驱动自动切换到期阶段
 )
 
 const (
@@ -150,30 +143,27 @@ func phaseLabel(phase int32) string {
 func (slgKvkManager *SlgKvkManager) buildSectorScores() []*clientpb.SlgKvkSectorScore {
 	_, sectors := slgKvkManager.rankService.ExportSnapshot()
 	byID := make(map[int32]*clientpb.SlgKvkSectorScore)
-	for _, s := range sectors {
-		byID[s.SectorID] = &clientpb.SlgKvkSectorScore{
-			SectorId:   s.SectorID,
-			SectorName: s.Name,
-			Score:      s.Score,
-			TotalKills: s.Kills,
+	for _, sectorMeta := range sectors {
+		byID[sectorMeta.SectorID] = &clientpb.SlgKvkSectorScore{
+			SectorId:   sectorMeta.SectorID,
+			SectorName: sectorMeta.Name,
+			Score:      sectorMeta.Score,
+			TotalKills: sectorMeta.Kills,
 		}
 	}
-	defaults := []struct {
-		id   int32
-		name string
-	}{
-		{1, "1服 · 荣耀王国"},
-		{2, "2服 · 苍穹帝国"},
-		{3, "3服 · 烈焰圣域"},
-		{4, "4服 · 冰霜北境"},
-		{5, "5服 · 星辰远征"},
+	defaultNames := map[int32]string{
+		1: "1服 · 荣耀王国",
+		2: "2服 · 苍穹帝国",
+		3: "3服 · 烈焰圣域",
+		4: "4服 · 冰霜北境",
+		5: "5服 · 星辰远征",
 	}
-	out := make([]*clientpb.SlgKvkSectorScore, 0, len(defaults))
-	for _, d := range defaults {
-		if existing, ok := byID[d.id]; ok {
+	out := make([]*clientpb.SlgKvkSectorScore, 0, 5)
+	for sectorID := int32(1); sectorID <= 5; sectorID++ {
+		if existing, ok := byID[sectorID]; ok {
 			out = append(out, existing)
 		} else {
-			out = append(out, &clientpb.SlgKvkSectorScore{SectorId: d.id, SectorName: d.name})
+			out = append(out, &clientpb.SlgKvkSectorScore{SectorId: sectorID, SectorName: defaultNames[sectorID]})
 		}
 	}
 	return out
@@ -183,6 +173,7 @@ func (slgKvkManager *SlgKvkManager) buildSectorScores() []*clientpb.SlgKvkSector
 功能: transitionToPhase 推动 KvK 赛季状态机切换至目标阶段并触发广播或返乡逻辑
 */
 func (slgKvkManager *SlgKvkManager) transitionToPhase(state *kvkactor.SlgKvkSupervisorActorState, targetPhase int32) {
+	// 1. 切换阶段号与起止时间戳，进入休战期时推进赛季并重置三榜
 	doc := state.State
 	nowMs := clock.NowMillis()
 	doc.Phase = targetPhase
@@ -202,6 +193,7 @@ func (slgKvkManager *SlgKvkManager) transitionToPhase(state *kvkactor.SlgKvkSupe
 		slgKvkManager.rankService.ResetAll()
 	}
 
+	// 2. 组装全服公告并在进入结算期时触发奖励邮件与防雪崩分批返乡
 	notice := fmt.Sprintf("KvK 跨服王座争霸进入【%s】！", phaseLabel(targetPhase))
 	if targetPhase == KvkPhaseFighting {
 		notice = "KvK 跨服激战期正式开启！1服与2服领主可前往 1001 跨服战场争夺帝国王座！"
@@ -214,7 +206,7 @@ func (slgKvkManager *SlgKvkManager) transitionToPhase(state *kvkactor.SlgKvkSupe
 	}
 	slgKvkManager.persistState(doc)
 
-	// 向全集群所有在线游戏服广播 KvK 阶段变更
+	// 3. 向全集群所有在线游戏服广播 KvK 阶段变更
 	pushBytes, _ := proto.Marshal(&clientpb.SlgKvkStatePush{
 		SeasonId:       doc.SeasonID,
 		Phase:          doc.Phase,
@@ -235,27 +227,26 @@ func (slgKvkManager *SlgKvkManager) transitionToPhase(state *kvkactor.SlgKvkSupe
 func (slgKvkManager *SlgKvkManager) settleRewardsAndLaunchBatchReturn() {
 	cfg := slgKvkManager.firstSeasonCfg()
 	players, _ := slgKvkManager.rankService.ExportSnapshot()
-	for idx, p := range players {
-		rank := idx + 1
+	for idx, playerMeta := range players {
+		rankPos := idx + 1
 		atts := []*rpcpb.CenterMailAttachment{
 			{ItemId: cfg.PartRewardItemId, Count: int64(cfg.PartRewardCount)},
 		}
-		if rank == 1 {
+		if rankPos == 1 {
 			atts = append(atts, &rpcpb.CenterMailAttachment{
 				ItemId: cfg.Top1RewardItemId,
 				Count:  int64(cfg.Top1RewardCount),
 			})
 		}
 		_, _ = slgKvkManager.mailService.HandleSendMail(&rpcpb.CenterSendMailAsk{
-			ReceiverId:  p.EntityID,
+			ReceiverId:  playerMeta.EntityID,
 			Category:    int32(clientpb.MailCategory_MAIL_CATEGORY_SYSTEM),
 			Title:       "KvK 跨服王座争霸赛季结算奖励",
-			Content:     fmt.Sprintf("恭喜你在本赛季 KvK 跨服战中斩获 %d 积分，名列跨服个人榜第 %d 名！请查收附件奖励。", p.Score, rank),
+			Content:     fmt.Sprintf("恭喜你在本赛季 KvK 跨服战中斩获 %d 积分，名列跨服个人榜第 %d 名！请查收附件奖励。", playerMeta.Score, rankPos),
 			Attachments: atts,
 		})
 	}
 
-	// 启动异步节流分批返乡协程（每 100ms 推动 game1001 返乡 50 人，杜绝数据库/RPC 雪崩）
 	kvkServerID := config.Global().SlgKvkServerId
 	if kvkServerID <= 0 {
 		kvkServerID = 1001
@@ -286,78 +277,85 @@ func (slgKvkManager *SlgKvkManager) settleRewardsAndLaunchBatchReturn() {
 }
 
 /*
-功能: HandleKvkOp 在 SlgKvkSupervisorActor 邮箱内处理信息查询、GM 阶段推进与逻辑时钟定时推进
+功能: HandleQueryKvkSeasonInfo 查询当前 KvK 赛季阶段、个人积分与各区服阵营总积分
 */
-func (slgKvkManager *SlgKvkManager) HandleKvkOp(
+func (slgKvkManager *SlgKvkManager) HandleQueryKvkSeasonInfo(
 	kvkActor *kvkactor.SlgKvkSupervisorActor,
-	ask *rpcpb.CenterKvkOpAsk,
-) (*rpcpb.CenterKvkOpAnswer, error) {
+	ask *rpcpb.KvkActorGetInfoAsk,
+) (*rpcpb.KvkActorGetInfoAnswer, error) {
+	// 1. 懒加载赛季状态并读取个人当前 KvK 积分
 	slgKvkManager.ensureLoaded(kvkActor.State)
 	doc := kvkActor.State.State
-
-	switch ask.GetOpType() {
-	case KvkOpGetInfo:
-		var req struct {
-			PlayerID int64 `json:"playerId"`
+	kvkServerID := config.Global().SlgKvkServerId
+	if kvkServerID <= 0 {
+		kvkServerID = 1001
+	}
+	players, _ := slgKvkManager.rankService.ExportSnapshot()
+	var myScore int64
+	for _, playerMeta := range players {
+		if playerMeta.EntityID == ask.GetPlayerId() {
+			myScore = playerMeta.Score
+			break
 		}
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-		kvkServerID := config.Global().SlgKvkServerId
-		if kvkServerID <= 0 {
-			kvkServerID = 1001
-		}
-		players, _ := slgKvkManager.rankService.ExportSnapshot()
-		var myScore int64
-		for _, p := range players {
-			if p.EntityID == req.PlayerID {
-				myScore = p.Score
-				break
-			}
-		}
-		infoResp := &clientpb.SlgKvkInfoResp{
-			Code:           clientpb.ErrorCode_ERROR_CODE_OK,
-			SeasonId:       doc.SeasonID,
-			SeasonName:     doc.SeasonName,
-			Phase:          doc.Phase,
-			PhaseEndTimeMs: doc.PhaseEndMs,
-			KvkServerId:    kvkServerID,
-			MyKvkScore:     myScore,
-			SectorScores:   slgKvkManager.buildSectorScores(),
-		}
-		raw, _ := proto.Marshal(infoResp)
-		return &rpcpb.CenterKvkOpAnswer{Ok: true, Payload: raw}, nil
-
-	case KvkOpAdvance:
-		var req struct {
-			TargetPhase int32 `json:"targetPhase"`
-		}
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-		nextPhase := req.TargetPhase
-		if nextPhase < 0 || nextPhase > KvkPhaseSettling {
-			nextPhase = (doc.Phase + 1) % 5
-		}
-		slgKvkManager.transitionToPhase(kvkActor.State, nextPhase)
-		out, _ := json.Marshal(map[string]any{
-			"phase":          doc.Phase,
-			"phaseEndTimeMs": doc.PhaseEndMs,
-			"message":        fmt.Sprintf("KvK 已切换至 %s", phaseLabel(doc.Phase)),
-		})
-		return &rpcpb.CenterKvkOpAnswer{Ok: true, Payload: out}, nil
-
-	case KvkOpTick:
-		if doc.Phase != KvkPhaseIdle && doc.PhaseEndMs > 0 && clock.NowMillis() >= doc.PhaseEndMs {
-			nextPhase := (doc.Phase + 1) % 5
-			slgKvkManager.transitionToPhase(kvkActor.State, nextPhase)
-		}
-		return &rpcpb.CenterKvkOpAnswer{Ok: true}, nil
 	}
 
-	return &rpcpb.CenterKvkOpAnswer{Ok: false}, nil
+	// 2. 序列化客户端赛季信息响应并返回
+	infoResp := &clientpb.SlgKvkInfoResp{
+		Code:           clientpb.ErrorCode_ERROR_CODE_OK,
+		SeasonId:       doc.SeasonID,
+		SeasonName:     doc.SeasonName,
+		Phase:          doc.Phase,
+		PhaseEndTimeMs: doc.PhaseEndMs,
+		KvkServerId:    kvkServerID,
+		MyKvkScore:     myScore,
+		SectorScores:   slgKvkManager.buildSectorScores(),
+	}
+	raw, _ := proto.Marshal(infoResp)
+	return &rpcpb.KvkActorGetInfoAnswer{Ok: true, PayloadRaw: raw}, nil
 }
 
 /*
-功能: HandleKvkShutdown 停服持久化 KvK 赛季状态并关闭 Actor
+功能: HandleAdvanceKvkPhase GM 手动推进或切换至指定 KvK 赛程阶段
 */
-func (slgKvkManager *SlgKvkManager) HandleKvkShutdown(kvkActor *kvkactor.SlgKvkSupervisorActor) (*rpcpb.CenterKvkShutdownAnswer, error) {
+func (slgKvkManager *SlgKvkManager) HandleAdvanceKvkPhase(
+	kvkActor *kvkactor.SlgKvkSupervisorActor,
+	ask *rpcpb.KvkActorAdvanceAsk,
+) (*rpcpb.KvkActorAdvanceAnswer, error) {
+	slgKvkManager.ensureLoaded(kvkActor.State)
+	doc := kvkActor.State.State
+	nextPhase := ask.GetTargetPhase()
+	if nextPhase < 0 || nextPhase > KvkPhaseSettling {
+		nextPhase = (doc.Phase + 1) % 5
+	}
+	slgKvkManager.transitionToPhase(kvkActor.State, nextPhase)
+	return &rpcpb.KvkActorAdvanceAnswer{
+		Ok:             true,
+		Phase:          doc.Phase,
+		PhaseEndTimeMs: doc.PhaseEndMs,
+		Message:        fmt.Sprintf("KvK 已切换至 %s", phaseLabel(doc.Phase)),
+	}, nil
+}
+
+/*
+功能: HandleTickKvkSchedule 2 秒周期逻辑时钟驱动检查并自动切换到期赛程阶段
+*/
+func (slgKvkManager *SlgKvkManager) HandleTickKvkSchedule(
+	kvkActor *kvkactor.SlgKvkSupervisorActor,
+	_ *rpcpb.KvkActorTickAsk,
+) (*rpcpb.KvkActorTickAnswer, error) {
+	slgKvkManager.ensureLoaded(kvkActor.State)
+	doc := kvkActor.State.State
+	if doc.Phase != KvkPhaseIdle && doc.PhaseEndMs > 0 && clock.NowMillis() >= doc.PhaseEndMs {
+		nextPhase := (doc.Phase + 1) % 5
+		slgKvkManager.transitionToPhase(kvkActor.State, nextPhase)
+	}
+	return &rpcpb.KvkActorTickAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandleShutdownKvkSupervisor 停服持久化 KvK 赛季状态并关闭 Actor
+*/
+func (slgKvkManager *SlgKvkManager) HandleShutdownKvkSupervisor(kvkActor *kvkactor.SlgKvkSupervisorActor) (*rpcpb.CenterKvkShutdownAnswer, error) {
 	if kvkActor.State != nil && kvkActor.State.State != nil {
 		slgKvkManager.persistState(kvkActor.State.State)
 	}

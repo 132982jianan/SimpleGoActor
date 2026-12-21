@@ -17,7 +17,41 @@ type AoiCellCoord struct {
 }
 
 /*
-功能: RasterizeLineCells 使用 DDA/超级覆盖光栅化算法计算整条行军折线途径的全部 20×20 AOI 桶 彻底解决“起终点均不在屏幕内，但行军线横穿屏幕”的跨格可见性问题！
+功能: appendRasterizedCell 将单个地图瓦片坐标归一化后转换为去重的 AOI 桶坐标并追加至输出切片
+*/
+func appendRasterizedCell(
+	tx, ty int32,
+	mapSize, regionSize, cellSize int32,
+	visited map[AoiCellCoord]struct{},
+	out []AoiCellCoord,
+) []AoiCellCoord {
+	if tx < 0 {
+		tx = 0
+	}
+	if ty < 0 {
+		ty = 0
+	}
+	if tx >= mapSize {
+		tx = mapSize - 1
+	}
+	if ty >= mapSize {
+		ty = mapSize - 1
+	}
+	coord := AoiCellCoord{
+		RX:    tx / regionSize,
+		RY:    ty / regionSize,
+		CellX: (tx % regionSize) / cellSize,
+		CellY: (ty % regionSize) / cellSize,
+	}
+	if _, exists := visited[coord]; !exists {
+		visited[coord] = struct{}{}
+		out = append(out, coord)
+	}
+	return out
+}
+
+/*
+功能: RasterizeLineCells 使用 DDA/超级覆盖光栅化算法计算整条行军折线途径的全部 20×20 AOI 桶，彻底解决跨格行军线可见性问题
 */
 func RasterizeLineCells(waypoints []worldsub.SlgTilePos, mapSize int32, regionSize int32, cellSize int32) []AoiCellCoord {
 	if len(waypoints) == 0 || cellSize <= 0 {
@@ -26,33 +60,8 @@ func RasterizeLineCells(waypoints []worldsub.SlgTilePos, mapSize int32, regionSi
 	visited := make(map[AoiCellCoord]struct{}, 16)
 	out := make([]AoiCellCoord, 0, 16)
 
-	addTile := func(tx, ty int32) {
-		if tx < 0 {
-			tx = 0
-		}
-		if ty < 0 {
-			ty = 0
-		}
-		if tx >= mapSize {
-			tx = mapSize - 1
-		}
-		if ty >= mapSize {
-			ty = mapSize - 1
-		}
-		rx := tx / regionSize
-		ry := ty / regionSize
-		cx := (tx % regionSize) / cellSize
-		cy := (ty % regionSize) / cellSize
-		coord := AoiCellCoord{RX: rx, RY: ry, CellX: cx, CellY: cy}
-		if _, exists := visited[coord]; !exists {
-			visited[coord] = struct{}{}
-			out = append(out, coord)
-		}
-	}
-
 	if len(waypoints) == 1 {
-		addTile(waypoints[0].X, waypoints[0].Y)
-		return out
+		return appendRasterizedCell(waypoints[0].X, waypoints[0].Y, mapSize, regionSize, cellSize, visited, out)
 	}
 
 	for i := 0; i < len(waypoints)-1; i++ {
@@ -70,7 +79,7 @@ func RasterizeLineCells(waypoints []worldsub.SlgTilePos, mapSize int32, regionSi
 			t := float64(s) / float64(steps)
 			tx := int32(math.Round(x0 + (x1-x0)*t))
 			ty := int32(math.Round(y0 + (y1-y0)*t))
-			addTile(tx, ty)
+			out = appendRasterizedCell(tx, ty, mapSize, regionSize, cellSize, visited, out)
 		}
 	}
 	return out

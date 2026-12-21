@@ -112,7 +112,7 @@ async function submit() {
   }
   let ok = false;
   if (props.mode === 'rallyCreate') {
-    ok = await slg.createRally(props.targetObjId || '0', prepareSec.value, selectedHeroes.value, units);
+    ok = await slg.createRally(props.targetObjId || '0', props.targetX, props.targetY, prepareSec.value, selectedHeroes.value, units);
   } else if (props.mode === 'rallyJoin') {
     ok = await slg.joinRally(props.rallyId || '0', selectedHeroes.value, units);
   } else {

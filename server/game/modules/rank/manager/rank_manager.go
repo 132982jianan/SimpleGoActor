@@ -1,8 +1,6 @@
 package manager
 
 import (
-	"encoding/json"
-
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"google.golang.org/protobuf/proto"
 
@@ -14,13 +12,7 @@ import (
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 	rankactor "simplegoactor/server/game/modules/rank/actor"
-)
-
-const (
-	LocalRankOpUpsert int32 = 1 //更新或插入本服排行榜实体积分与展示元数据
-	LocalRankOpDelete int32 = 2 //从本服排行榜摘除已迁出或失效实体
-	LocalRankOpQuery  int32 = 3 //查询本服排行榜 Top-N 与指定实体自身名次
-	LocalRankOpFlush  int32 = 4 //定时将脏排行榜内存跳表快照持久化至 MongoDB
+	rankmodel "simplegoactor/server/game/modules/rank/model"
 )
 
 /*
@@ -31,19 +23,19 @@ type RankManager struct{}
 /*
 功能: ensureLocalBoard 确保指定本服榜类型的内存跳表与元数据映射已初始化
 */
-func ensureLocalBoard(state *rankactor.ServerRankActorState, rankType int32) *rankactor.LocalRankBoard {
+func ensureLocalBoard(state *rankactor.ServerRankActorState, rankType int32) *rankmodel.LocalRankBoard {
 	if state.Boards == nil {
-		state.Boards = make(map[int32]*rankactor.LocalRankBoard)
+		state.Boards = make(map[int32]*rankmodel.LocalRankBoard)
 	}
-	b, ok := state.Boards[rankType]
+	board, ok := state.Boards[rankType]
 	if !ok {
-		b = &rankactor.LocalRankBoard{
+		board = &rankmodel.LocalRankBoard{
 			List: skiplist.New[int64](),
 			Meta: make(map[int64]*ranksub.SlgRankEntry),
 		}
-		state.Boards[rankType] = b
+		state.Boards[rankType] = board
 	}
-	return b
+	return board
 }
 
 /*
@@ -54,7 +46,7 @@ func (rankManager *RankManager) ensureLoaded(state *rankactor.ServerRankActorSta
 		return
 	}
 	state.Loaded = true
-	state.Boards = make(map[int32]*rankactor.LocalRankBoard)
+	state.Boards = make(map[int32]*rankmodel.LocalRankBoard)
 	if mongo.Db.DbSlgRank == nil {
 		return
 	}
@@ -63,12 +55,12 @@ func (rankManager *RankManager) ensureLoaded(state *rankactor.ServerRankActorSta
 		return
 	}
 	for _, doc := range docs {
-		b := ensureLocalBoard(state, doc.RankType)
+		board := ensureLocalBoard(state, doc.RankType)
 		for i := range doc.Entries {
-			e := doc.Entries[i]
-			copied := e
-			b.Meta[e.EntityID] = &copied
-			b.List.Upsert(e.EntityID, e.Score, e.UpdatedAt)
+			entry := doc.Entries[i]
+			copied := entry
+			board.Meta[entry.EntityID] = &copied
+			board.List.Upsert(entry.EntityID, entry.Score, entry.UpdatedAt)
 		}
 	}
 }
@@ -88,8 +80,8 @@ func (rankManager *RankManager) flushAll(state *rankactor.ServerRankActorState, 
 		all := board.List.All()
 		entries := make([]ranksub.SlgRankEntry, 0, len(all))
 		for _, item := range all {
-			if m := board.Meta[item.Key]; m != nil {
-				entries = append(entries, *m)
+			if meta := board.Meta[item.Key]; meta != nil {
+				entries = append(entries, *meta)
 			}
 		}
 		_ = mongo.Db.DbSlgRank.Replace(rankType, &db.DbSlgRank{
@@ -102,131 +94,134 @@ func (rankManager *RankManager) flushAll(state *rankactor.ServerRankActorState, 
 }
 
 /*
-功能: HandleServerRankOp 在 ServerRankActor 邮箱内串行处理跳表更新、迁服摘除、Top-N 查询与 30s 刷盘
+功能: HandleUpsertServerRankScore 更新或插入本服排行榜实体积分与展示元数据
 */
-func (rankManager *RankManager) HandleServerRankOp(
+func (rankManager *RankManager) HandleUpsertServerRankScore(
 	rankActor *rankactor.ServerRankActor,
-	ask *rpcpb.ServerRankOpAsk,
-) (*rpcpb.ServerRankOpAnswer, error) {
+	ask *rpcpb.ServerRankUpsertAsk,
+) (*rpcpb.ServerRankUpsertAnswer, error) {
+	rankManager.ensureLoaded(rankActor.State)
+	if ask.GetEntityId() <= 0 {
+		return &rpcpb.ServerRankUpsertAnswer{Ok: true}, nil
+	}
+	nowMs := clock.NowMillis()
+	board := ensureLocalBoard(rankActor.State, ask.GetRankType())
+	board.Meta[ask.GetEntityId()] = &ranksub.SlgRankEntry{
+		EntityID:  ask.GetEntityId(),
+		Name:      ask.GetName(),
+		Tag:       ask.GetTag(),
+		SectorID:  ask.GetSectorId(),
+		Score:     ask.GetScore(),
+		UpdatedAt: nowMs,
+	}
+	board.List.Upsert(ask.GetEntityId(), ask.GetScore(), nowMs)
+	board.Dirty = true
+	return &rpcpb.ServerRankUpsertAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandleDeleteServerRankEntity 从本服指定榜单或全部榜单摘除已迁出或失效实体
+*/
+func (rankManager *RankManager) HandleDeleteServerRankEntity(
+	rankActor *rankactor.ServerRankActor,
+	ask *rpcpb.ServerRankDeleteAsk,
+) (*rpcpb.ServerRankDeleteAnswer, error) {
 	rankManager.ensureLoaded(rankActor.State)
 	state := rankActor.State
-
-	switch ask.GetOpType() {
-	case LocalRankOpUpsert:
-		var req struct {
-			RankType int32  `json:"rankType"`
-			EntityID int64  `json:"entityId"`
-			Name     string `json:"name"`
-			Tag      string `json:"tag"`
-			SectorID int32  `json:"sectorId"`
-			Score    int64  `json:"score"`
-		}
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-		if req.EntityID <= 0 {
-			return &rpcpb.ServerRankOpAnswer{Ok: true}, nil
-		}
-		nowMs := clock.NowMillis()
-		b := ensureLocalBoard(state, req.RankType)
-		b.Meta[req.EntityID] = &ranksub.SlgRankEntry{
-			EntityID:  req.EntityID,
-			Name:      req.Name,
-			Tag:       req.Tag,
-			SectorID:  req.SectorID,
-			Score:     req.Score,
-			UpdatedAt: nowMs,
-		}
-		b.List.Upsert(req.EntityID, req.Score, nowMs)
-		b.Dirty = true
-		return &rpcpb.ServerRankOpAnswer{Ok: true}, nil
-
-	case LocalRankOpDelete:
-		var req struct {
-			RankType int32 `json:"rankType"`
-			EntityID int64 `json:"entityId"`
-		}
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-		if req.RankType <= 0 {
-			for _, b := range state.Boards {
-				if b.List.Delete(req.EntityID) {
-					delete(b.Meta, req.EntityID)
-					b.Dirty = true
-				}
-			}
-		} else {
-			b := ensureLocalBoard(state, req.RankType)
-			if b.List.Delete(req.EntityID) {
-				delete(b.Meta, req.EntityID)
-				b.Dirty = true
+	if ask.GetRankType() <= 0 {
+		for _, board := range state.Boards {
+			if board.List.Delete(ask.GetEntityId()) {
+				delete(board.Meta, ask.GetEntityId())
+				board.Dirty = true
 			}
 		}
-		return &rpcpb.ServerRankOpAnswer{Ok: true}, nil
+	} else {
+		board := ensureLocalBoard(state, ask.GetRankType())
+		if board.List.Delete(ask.GetEntityId()) {
+			delete(board.Meta, ask.GetEntityId())
+			board.Dirty = true
+		}
+	}
+	return &rpcpb.ServerRankDeleteAnswer{Ok: true}, nil
+}
 
-	case LocalRankOpQuery:
-		var req struct {
-			RankType int32 `json:"rankType"`
-			TopN     int32 `json:"topN"`
-			EntityID int64 `json:"entityId"`
+/*
+功能: HandleQueryServerRankBoard 查询本服指定榜单 Top-N 与自身当前名次
+*/
+func (rankManager *RankManager) HandleQueryServerRankBoard(
+	rankActor *rankactor.ServerRankActor,
+	ask *rpcpb.ServerRankQueryAsk,
+) (*rpcpb.ServerRankQueryAnswer, error) {
+	// 1. 懒加载榜单并从内存跳表读取 Top-N 列表
+	rankManager.ensureLoaded(rankActor.State)
+	topN := int(ask.GetTopN())
+	if topN <= 0 || topN > 100 {
+		topN = 50
+	}
+	board := ensureLocalBoard(rankActor.State, ask.GetRankType())
+	top := board.List.TopN(topN)
+	entries := make([]*clientpb.RankEntry, 0, len(top))
+	for idx, item := range top {
+		meta := board.Meta[item.Key]
+		entry := &clientpb.RankEntry{
+			Rank:      int32(idx + 1),
+			EntityId:  item.Key,
+			Score:     item.Score,
+			UpdatedAt: item.UpdatedAt,
 		}
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-		topN := int(req.TopN)
-		if topN <= 0 || topN > 100 {
-			topN = 50
+		if meta != nil {
+			entry.Name = meta.Name
+			entry.Tag = meta.Tag
+			entry.SectorId = meta.SectorID
 		}
-		b := ensureLocalBoard(state, req.RankType)
-		top := b.List.TopN(topN)
-		entries := make([]*clientpb.RankEntry, 0, len(top))
-		for idx, item := range top {
-			meta := b.Meta[item.Key]
-			e := &clientpb.RankEntry{
-				Rank:      int32(idx + 1),
-				EntityId:  item.Key,
+		entries = append(entries, entry)
+	}
+
+	// 2. 若指定查询实体则额外获取其自身排名条目
+	var myEntry *clientpb.RankEntry
+	if ask.GetEntityId() > 0 {
+		if rankPos, item, ok := board.List.GetRank(ask.GetEntityId()); ok {
+			meta := board.Meta[ask.GetEntityId()]
+			myEntry = &clientpb.RankEntry{
+				Rank:      int32(rankPos),
+				EntityId:  ask.GetEntityId(),
 				Score:     item.Score,
 				UpdatedAt: item.UpdatedAt,
 			}
 			if meta != nil {
-				e.Name = meta.Name
-				e.Tag = meta.Tag
-				e.SectorId = meta.SectorID
-			}
-			entries = append(entries, e)
-		}
-		var myEntry *clientpb.RankEntry
-		if req.EntityID > 0 {
-			if r, item, ok := b.List.GetRank(req.EntityID); ok {
-				meta := b.Meta[req.EntityID]
-				myEntry = &clientpb.RankEntry{
-					Rank:      int32(r),
-					EntityId:  req.EntityID,
-					Score:     item.Score,
-					UpdatedAt: item.UpdatedAt,
-				}
-				if meta != nil {
-					myEntry.Name = meta.Name
-					myEntry.Tag = meta.Tag
-					myEntry.SectorId = meta.SectorID
-				}
+				myEntry.Name = meta.Name
+				myEntry.Tag = meta.Tag
+				myEntry.SectorId = meta.SectorID
 			}
 		}
-		raw, _ := proto.Marshal(&clientpb.RankListResp{
-			Code:     clientpb.ErrorCode_ERROR_CODE_OK,
-			RankType: clientpb.RankType(req.RankType),
-			Entries:  entries,
-			MyEntry:  myEntry,
-		})
-		return &rpcpb.ServerRankOpAnswer{Ok: true, Payload: raw}, nil
-
-	case LocalRankOpFlush:
-		rankManager.flushAll(state, false)
-		return &rpcpb.ServerRankOpAnswer{Ok: true}, nil
 	}
 
-	return &rpcpb.ServerRankOpAnswer{Ok: false}, nil
+	// 3. 序列化客户端排行榜响应并返回
+	raw, _ := proto.Marshal(&clientpb.RankListResp{
+		Code:     clientpb.ErrorCode_ERROR_CODE_OK,
+		RankType: clientpb.RankType(ask.GetRankType()),
+		Entries:  entries,
+		MyEntry:  myEntry,
+	})
+	return &rpcpb.ServerRankQueryAnswer{Ok: true, PayloadRaw: raw}, nil
 }
 
 /*
-功能: HandleServerRankShutdown 停服全量刷盘并关闭 ServerRankActor
+功能: HandleFlushServerRankBoards 30 秒周期将脏本服排行榜快照持久化至 MongoDB
 */
-func (rankManager *RankManager) HandleServerRankShutdown(rankActor *rankactor.ServerRankActor) (*rpcpb.ServerRankShutdownAnswer, error) {
+func (rankManager *RankManager) HandleFlushServerRankBoards(
+	rankActor *rankactor.ServerRankActor,
+	_ *rpcpb.ServerRankFlushAsk,
+) (*rpcpb.ServerRankFlushAnswer, error) {
+	rankManager.ensureLoaded(rankActor.State)
+	rankManager.flushAll(rankActor.State, false)
+	return &rpcpb.ServerRankFlushAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandleShutdownServerRank 停服全量刷盘并关闭 ServerRankActor
+*/
+func (rankManager *RankManager) HandleShutdownServerRank(rankActor *rankactor.ServerRankActor) (*rpcpb.ServerRankShutdownAnswer, error) {
 	if rankActor.State != nil {
 		rankManager.flushAll(rankActor.State, true)
 	}

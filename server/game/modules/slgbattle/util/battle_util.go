@@ -5,13 +5,13 @@ import (
 	"strconv"
 	"strings"
 
-	battleactor "simplegoactor/server/game/modules/slgbattle/actor"
+	battlemodel "simplegoactor/server/game/modules/slgbattle/model"
 )
 
 /*
 功能: EffectiveAttr 计算参战单位在叠加有效属性 Buff 后的实时生效属性值
 */
-func EffectiveAttr(participant *battleactor.BattleParticipant, attrType int32) int64 {
+func EffectiveAttr(participant *battlemodel.BattleParticipant, attrType int32) int64 {
 	var base int64
 	switch attrType {
 	case 1:
@@ -42,7 +42,7 @@ func EffectiveAttr(participant *battleactor.BattleParticipant, attrType int32) i
 /*
 功能: HasControlBuff 判断参战单位当前是否带有指定类型的未过期控制状态 Buff（沉默/缴械/眩晕）
 */
-func HasControlBuff(participant *battleactor.BattleParticipant, buffType int32) bool {
+func HasControlBuff(participant *battlemodel.BattleParticipant, buffType int32) bool {
 	for _, buff := range participant.Buffs {
 		if buff.BuffType == buffType && buff.RemainRounds > 0 {
 			return true
@@ -54,7 +54,7 @@ func HasControlBuff(participant *battleactor.BattleParticipant, buffType int32) 
 /*
 功能: AddRage 增减参战单位当前怒气值并钳制在 [0, 1000] 区间内
 */
-func AddRage(participant *battleactor.BattleParticipant, delta int32) {
+func AddRage(participant *battlemodel.BattleParticipant, delta int32) {
 	participant.Rage += delta
 	if participant.Rage < 0 {
 		participant.Rage = 0

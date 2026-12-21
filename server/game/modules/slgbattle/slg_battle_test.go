@@ -12,6 +12,7 @@ import (
 	"simplegoactor/server/common/proto/rpcpb"
 	battleactor "simplegoactor/server/game/modules/slgbattle/actor"
 	"simplegoactor/server/game/modules/slgbattle/manager"
+	battlemodel "simplegoactor/server/game/modules/slgbattle/model"
 	worldmodel "simplegoactor/server/game/modules/slgworld/model"
 )
 
@@ -46,11 +47,13 @@ func TestSlgBattleRangedKitingSkillsBuffsAndMultiTroopFlanking(t *testing.T) {
 	mgr.SetRegionCallback(cb)
 
 	builder := actor.ServeWith[battleactor.SlgBattleActorID, *battleactor.SlgBattleActorState](am)
-	actor.ProtoRequestSpawn[*rpcpb.SlgBattleOpAsk, *rpcpb.SlgBattleOpAnswer](builder, mgr.HandleBattleOp)
+	actor.ProtoRequestSpawn[*rpcpb.SlgBattleCreateAsk, *rpcpb.SlgBattleCreateAnswer](builder, mgr.HandleCreateBattleInstance)
+	actor.ProtoRequestSpawn[*rpcpb.SlgBattleReinforceAsk, *rpcpb.SlgBattleReinforceAnswer](builder, mgr.HandleReinforceBattleUnit)
+	actor.ProtoRequestSpawn[*rpcpb.SlgBattleHalfTickAsk, *rpcpb.SlgBattleHalfTickAnswer](builder, mgr.HandleTickBattleHalfStep)
 
 	// 1. 测试远程法师(射程 5.0 格)超距风筝静止近战步兵(射程 1.5 格)：近战不得隔空反伤！
 	battleID := int64(700001)
-	mage := &battleactor.BattleParticipant{
+	mage := &battlemodel.BattleParticipant{
 		UnitEntityID:    500001,
 		Side:            1,
 		OwnerPlayerID:   10001,
@@ -67,7 +70,7 @@ func TestSlgBattleRangedKitingSkillsBuffsAndMultiTroopFlanking(t *testing.T) {
 		MaxTroops:       1200,
 		Attr:            worldsub.SlgBattleAttrSnapshot{Atk: 220, Def: 120, HP: 150, RageGainBps: 4000},
 	}
-	staticMelee := &battleactor.BattleParticipant{
+	staticMelee := &battlemodel.BattleParticipant{
 		UnitEntityID:    600001,
 		IsStaticObj:     true, // 固定不移动的近战守军（测试超距风筝无反击）
 		Side:            2,
@@ -95,20 +98,17 @@ func TestSlgBattleRangedKitingSkillsBuffsAndMultiTroopFlanking(t *testing.T) {
 		TargetObjID:  600001,
 		CenterX:      102,
 		CenterY:      100,
-		Participants: []*battleactor.BattleParticipant{mage, staticMelee},
+		Participants: []*battlemodel.BattleParticipant{mage, staticMelee},
 	})
-	if _, err := actor.CallProtoWith[*rpcpb.SlgBattleOpAnswer](am, battleactor.SlgBattleActorID{BattleID: battleID}, &rpcpb.SlgBattleOpAsk{
-		OpType:  manager.BattleOpCreate,
-		Payload: createPayload,
+	if _, err := actor.CallProtoWith[*rpcpb.SlgBattleCreateAnswer](am, battleactor.SlgBattleActorID{BattleID: battleID}, &rpcpb.SlgBattleCreateAsk{
+		PayloadJson: createPayload,
 	}); err != nil {
 		t.Fatalf("create battle failed: %v", err)
 	}
 
 	// 推进 2 拍（4 次 2Hz 半拍）验证：远程输出造成伤害，但近战不能隔空反伤法师（法师满血 1200）
 	for step := 0; step < 4; step++ {
-		_, _ = actor.CallProtoWith[*rpcpb.SlgBattleOpAnswer](am, battleactor.SlgBattleActorID{BattleID: battleID}, &rpcpb.SlgBattleOpAsk{
-			OpType: manager.BattleOpHalfTick,
-		})
+		_, _ = actor.CallProtoWith[*rpcpb.SlgBattleHalfTickAnswer](am, battleactor.SlgBattleActorID{BattleID: battleID}, &rpcpb.SlgBattleHalfTickAsk{})
 	}
 	cb.mu.Lock()
 	if len(cb.frames) < 2 {
@@ -127,7 +127,7 @@ func TestSlgBattleRangedKitingSkillsBuffsAndMultiTroopFlanking(t *testing.T) {
 	}
 
 	// 2. 动态增援第 2 支友军部队（精灵神射希尔薇 1004：扇形 AoE + 沉默控制）触发多队围殴夹击！
-	archerRaw, _ := json.Marshal(&battleactor.BattleParticipant{
+	archerRaw, _ := json.Marshal(&battlemodel.BattleParticipant{
 		UnitEntityID:    500002,
 		Side:            1,
 		OwnerPlayerID:   10002,
@@ -143,9 +143,8 @@ func TestSlgBattleRangedKitingSkillsBuffsAndMultiTroopFlanking(t *testing.T) {
 		MaxTroops:       1000,
 		Attr:            worldsub.SlgBattleAttrSnapshot{Atk: 210, Def: 110, HP: 140},
 	})
-	_, _ = actor.CallProtoWith[*rpcpb.SlgBattleOpAnswer](am, battleactor.SlgBattleActorID{BattleID: battleID}, &rpcpb.SlgBattleOpAsk{
-		OpType:  manager.BattleOpReinforce,
-		Payload: archerRaw,
+	_, _ = actor.CallProtoWith[*rpcpb.SlgBattleReinforceAnswer](am, battleactor.SlgBattleActorID{BattleID: battleID}, &rpcpb.SlgBattleReinforceAsk{
+		ParticipantJson: archerRaw,
 	})
 
 	// 持续推进直至战局决出胜负
@@ -156,9 +155,7 @@ func TestSlgBattleRangedKitingSkillsBuffsAndMultiTroopFlanking(t *testing.T) {
 		if done {
 			break
 		}
-		_, _ = actor.CallProtoWith[*rpcpb.SlgBattleOpAnswer](am, battleactor.SlgBattleActorID{BattleID: battleID}, &rpcpb.SlgBattleOpAsk{
-			OpType: manager.BattleOpHalfTick,
-		})
+		_, _ = actor.CallProtoWith[*rpcpb.SlgBattleHalfTickAnswer](am, battleactor.SlgBattleActorID{BattleID: battleID}, &rpcpb.SlgBattleHalfTickAsk{})
 	}
 
 	cb.mu.Lock()

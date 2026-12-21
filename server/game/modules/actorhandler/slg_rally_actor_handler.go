@@ -23,11 +23,26 @@ func (slgRallyActorHandler *SlgRallyActorHandler) RegisterActorHandlers() {
 
 	/***************玩家请求***************/
 
-	//功能：（Game.PlayerActor / Game.SlgRegionActor -> Game.SlgRallyActor）串行处理联盟集结创建、加入、到达确认、踢人取消与到期发车。
-	actor.ProtoRequestSpawn[*rpcpb.SlgRallyOpAsk, *rpcpb.SlgRallyOpAnswer](rallyBuilder, slgRallyActorHandler.slgRallyService.HandleRallyOp)
+	//功能：（Game.PlayerActor -> Game.SlgRallyActor）创建联盟集结房间并锁定队长初始出兵。
+	actor.ProtoRequestSpawn[*rpcpb.SlgRallyCreateAsk, *rpcpb.SlgRallyCreateAnswer](rallyBuilder, slgRallyActorHandler.slgRallyService.HandleCreateRallyRoom)
+
+	//功能：（Game.PlayerActor -> Game.SlgRallyActor）盟友派兵加入进行中的联盟集结房间。
+	actor.ProtoRequestSpawn[*rpcpb.SlgRallyJoinAsk, *rpcpb.SlgRallyJoinAnswer](rallyBuilder, slgRallyActorHandler.slgRallyService.HandleJoinRallyRoom)
+
+	//功能：（Game.PlayerActor -> Game.SlgRallyActor）队长踢出指定成员或解散整场集结并全额退兵。
+	actor.ProtoRequestSpawn[*rpcpb.SlgRallyKickCancelAsk, *rpcpb.SlgRallyKickCancelAnswer](rallyBuilder, slgRallyActorHandler.slgRallyService.HandleKickOrCancelRally)
+
+	//功能：（Game.PlayerActor -> Game.SlgRallyActor）查询单个集结房间的实时详情视图。
+	actor.ProtoRequestSpawn[*rpcpb.SlgRallyQueryAsk, *rpcpb.SlgRallyQueryAnswer](rallyBuilder, slgRallyActorHandler.slgRallyService.HandleQueryRallyDetail)
 
 	/***************非玩家请求***************/
 
+	//功能：（Game.SlgRegionActor -> Game.SlgRallyActor）标记集结成员部队抵达队长主城。
+	actor.ProtoRequestSpawn[*rpcpb.SlgRallyArriveAsk, *rpcpb.SlgRallyArriveAnswer](rallyBuilder, slgRallyActorHandler.slgRallyService.HandleMarkRallyMemberArrived)
+
+	//功能：（Game.SlgRallyService 1秒定时器 -> Game.SlgRallyActor）驱动集结倒计时并在到期时合成大军发车。
+	actor.ProtoRequestSpawn[*rpcpb.SlgRallyTickAsk, *rpcpb.SlgRallyTickAnswer](rallyBuilder, slgRallyActorHandler.slgRallyService.HandleTickRallyCountdown)
+
 	//功能：（Game.SlgRallyService.Stop -> Game.SlgRallyActor）优雅停服时安全退还集结成员兵力并关闭 SlgRallyActor。
-	actor.ProtoRequest[*rpcpb.SlgRallyShutdownAsk, *rpcpb.SlgRallyShutdownAnswer](rallyBuilder, slgRallyActorHandler.slgRallyService.HandleRallyShutdown)
+	actor.ProtoRequest[*rpcpb.SlgRallyShutdownAsk, *rpcpb.SlgRallyShutdownAnswer](rallyBuilder, slgRallyActorHandler.slgRallyService.HandleShutdownRallyRoom)
 }

@@ -1,22 +1,14 @@
 package manager
 
 import (
-	"encoding/json"
-
 	"google.golang.org/protobuf/proto"
 
 	rankactor "simplegoactor/server/center/modules/rank/actor"
+	rankmodel "simplegoactor/server/center/modules/rank/model"
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/datastructure/skiplist"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
-)
-
-const (
-	RankOpAddScore int32 = 1 //增量上报 KvK 个人、联盟与区服阵营积分
-	RankOpQuery    int32 = 2 //查询指定榜单 Top-N 与自身当前名次
-	RankOpReset    int32 = 3 //新赛季重置全部内存跳表排行榜
-	RankOpExport   int32 = 4 //导出个人与区服完整榜单快照供赛季结算使用
 )
 
 /*
@@ -27,15 +19,15 @@ type RankManager struct{}
 /*
 功能: ensureBoard 确保指定榜类型的内存跳表与元数据映射已初始化
 */
-func (rankManager *RankManager) ensureBoard(state *rankactor.RankActorState, rankType int32) *rankactor.RankBoard {
+func (rankManager *RankManager) ensureBoard(state *rankactor.RankActorState, rankType int32) *rankmodel.RankBoard {
 	if state.Boards == nil {
-		state.Boards = make(map[int32]*rankactor.RankBoard)
+		state.Boards = make(map[int32]*rankmodel.RankBoard)
 	}
 	board, ok := state.Boards[rankType]
 	if !ok {
-		board = &rankactor.RankBoard{
+		board = &rankmodel.RankBoard{
 			List: skiplist.New[int64](),
-			Meta: make(map[int64]*rankactor.RankMeta),
+			Meta: make(map[int64]*rankmodel.RankMeta),
 		}
 		state.Boards[rankType] = board
 	}
@@ -46,7 +38,7 @@ func (rankManager *RankManager) ensureBoard(state *rankactor.RankActorState, ran
 功能: upsertAdd 在内存跳表中按增量更新指定实体的积分并同步元数据
 */
 func (rankManager *RankManager) upsertAdd(
-	board *rankactor.RankBoard,
+	board *rankmodel.RankBoard,
 	entityID int64,
 	name string,
 	tag string,
@@ -60,7 +52,7 @@ func (rankManager *RankManager) upsertAdd(
 	}
 	meta, exists := board.Meta[entityID]
 	if !exists {
-		meta = &rankactor.RankMeta{
+		meta = &rankmodel.RankMeta{
 			EntityID: entityID,
 			Name:     name,
 			Tag:      tag,
@@ -85,95 +77,51 @@ func (rankManager *RankManager) upsertAdd(
 }
 
 /*
-功能: HandleRankOp 处理跨服跳表积分上报、Top-N 排名查询、快照导出与赛季重置
+功能: HandleAddCrossRankScore 增量累计个人、联盟与区服阵营三榜跳表积分
 */
-func (rankManager *RankManager) HandleRankOp(
+func (rankManager *RankManager) HandleAddCrossRankScore(
 	rankActor *rankactor.RankActor,
-	ask *rpcpb.CenterCrossRankOpAsk,
-) (*rpcpb.CenterCrossRankOpAnswer, error) {
+	ask *rpcpb.RankActorAddScoreAsk,
+) (*rpcpb.RankActorAddScoreAnswer, error) {
+	// 1. 获取当前逻辑时钟并依次更新个人榜、联盟榜与区服阵营榜跳表节点
 	state := rankActor.State
 	nowMs := clock.NowMillis()
-
-	switch ask.GetOpType() {
-	case RankOpAddScore:
-		return rankManager.handleAddScoreOp(state, ask.GetPayload(), nowMs)
-	case RankOpQuery:
-		return rankManager.handleQueryOp(state, ask.GetPayload())
-	case RankOpReset:
-		state.Boards = make(map[int32]*rankactor.RankBoard)
-		return &rpcpb.CenterCrossRankOpAnswer{Ok: true}, nil
-	case RankOpExport:
-		return rankManager.handleExportOp(state)
-	}
-	return &rpcpb.CenterCrossRankOpAnswer{Ok: false}, nil
-}
-
-/*
-功能: handleAddScoreOp 增量累计个人、联盟与区服阵营三榜跳表积分
-*/
-func (rankManager *RankManager) handleAddScoreOp(
-	state *rankactor.RankActorState,
-	payload []byte,
-	nowMs int64,
-) (*rpcpb.CenterCrossRankOpAnswer, error) {
-	// 1. 解析积分上报载荷
-	var req struct {
-		PlayerID     int64  `json:"playerId"`
-		PlayerName   string `json:"playerName"`
-		AllianceID   int64  `json:"allianceId"`
-		AllianceName string `json:"allianceName"`
-		AllianceTag  string `json:"allianceTag"`
-		HomeSector   int32  `json:"homeSector"`
-		ScoreDelta   int64  `json:"scoreDelta"`
-		KillsDelta   int64  `json:"killsDelta"`
-	}
-	_ = json.Unmarshal(payload, &req)
-
-	// 2. 依次更新个人榜、联盟榜与区服阵营榜跳表节点
 	playerTotal := rankManager.upsertAdd(
 		rankManager.ensureBoard(state, int32(clientpb.RankType_RANK_TYPE_KVK_PLAYER_SCORE)),
-		req.PlayerID, req.PlayerName, req.AllianceTag, req.HomeSector, req.ScoreDelta, req.KillsDelta, nowMs,
+		ask.GetPlayerId(), ask.GetPlayerName(), ask.GetAllianceTag(), ask.GetHomeSector(), ask.GetScoreDelta(), ask.GetKillsDelta(), nowMs,
 	)
-	if req.AllianceID > 0 {
+	if ask.GetAllianceId() > 0 {
 		rankManager.upsertAdd(
 			rankManager.ensureBoard(state, int32(clientpb.RankType_RANK_TYPE_KVK_ALLIANCE_SCORE)),
-			req.AllianceID, req.AllianceName, req.AllianceTag, req.HomeSector, req.ScoreDelta, req.KillsDelta, nowMs,
+			ask.GetAllianceId(), ask.GetAllianceName(), ask.GetAllianceTag(), ask.GetHomeSector(), ask.GetScoreDelta(), ask.GetKillsDelta(), nowMs,
 		)
 	}
-	if req.HomeSector > 0 {
-		sectorName := rankManager.resolveSectorName(req.HomeSector)
+	if ask.GetHomeSector() > 0 {
+		sectorName := rankManager.resolveSectorName(ask.GetHomeSector())
 		rankManager.upsertAdd(
 			rankManager.ensureBoard(state, int32(clientpb.RankType_RANK_TYPE_KVK_SECTOR_SCORE)),
-			int64(req.HomeSector), sectorName, "", req.HomeSector, req.ScoreDelta, req.KillsDelta, nowMs,
+			int64(ask.GetHomeSector()), sectorName, "", ask.GetHomeSector(), ask.GetScoreDelta(), ask.GetKillsDelta(), nowMs,
 		)
 	}
 
-	// 3. 返回个人累计总积分
-	out, _ := json.Marshal(map[string]any{"playerTotal": playerTotal})
-	return &rpcpb.CenterCrossRankOpAnswer{Ok: true, Payload: out}, nil
+	// 2. 返回个人累计总积分
+	return &rpcpb.RankActorAddScoreAnswer{Ok: true, PlayerTotal: playerTotal}, nil
 }
 
 /*
-功能: handleQueryOp 查询指定榜单 Top-N 条目及查询实体自身排名
+功能: HandleQueryCrossRankBoard 查询指定榜单 Top-N 条目及查询实体自身排名
 */
-func (rankManager *RankManager) handleQueryOp(
-	state *rankactor.RankActorState,
-	payload []byte,
-) (*rpcpb.CenterCrossRankOpAnswer, error) {
-	// 1. 解析查询榜单类型与 Top-N 范围上限
-	var req struct {
-		RankType int32 `json:"rankType"`
-		TopN     int32 `json:"topN"`
-		EntityID int64 `json:"entityId"`
-	}
-	_ = json.Unmarshal(payload, &req)
-	topN := int(req.TopN)
+func (rankManager *RankManager) HandleQueryCrossRankBoard(
+	rankActor *rankactor.RankActor,
+	ask *rpcpb.RankActorQueryAsk,
+) (*rpcpb.RankActorQueryAnswer, error) {
+	// 1. 校验 Top-N 范围并从跳表读取排名条目
+	state := rankActor.State
+	topN := int(ask.GetTopN())
 	if topN <= 0 || topN > 100 {
 		topN = 50
 	}
-
-	// 2. 从跳表读取 Top-N 节点并拼装展示元数据
-	board := rankManager.ensureBoard(state, req.RankType)
+	board := rankManager.ensureBoard(state, ask.GetRankType())
 	topEntries := board.List.TopN(topN)
 	entries := make([]*clientpb.RankEntry, 0, len(topEntries))
 	for idx, item := range topEntries {
@@ -192,14 +140,14 @@ func (rankManager *RankManager) handleQueryOp(
 		entries = append(entries, entry)
 	}
 
-	// 3. 若指定查询实体则额外定位其自身名次
+	// 2. 若指定查询实体则额外定位其自身名次
 	var myEntry *clientpb.RankEntry
-	if req.EntityID > 0 {
-		if rankPos, item, ok := board.List.GetRank(req.EntityID); ok {
-			meta := board.Meta[req.EntityID]
+	if ask.GetEntityId() > 0 {
+		if rankPos, item, ok := board.List.GetRank(ask.GetEntityId()); ok {
+			meta := board.Meta[ask.GetEntityId()]
 			myEntry = &clientpb.RankEntry{
 				Rank:      int32(rankPos),
-				EntityId:  req.EntityID,
+				EntityId:  ask.GetEntityId(),
 				Score:     item.Score,
 				UpdatedAt: item.UpdatedAt,
 			}
@@ -211,42 +159,71 @@ func (rankManager *RankManager) handleQueryOp(
 		}
 	}
 
-	// 4. 序列化客户端排行榜响应载荷并返回
+	// 3. 序列化客户端排行榜响应载荷并返回
 	respBytes, _ := proto.Marshal(&clientpb.RankListResp{
 		Code:     clientpb.ErrorCode_ERROR_CODE_OK,
-		RankType: clientpb.RankType(req.RankType),
+		RankType: clientpb.RankType(ask.GetRankType()),
 		Entries:  entries,
 		MyEntry:  myEntry,
 	})
-	return &rpcpb.CenterCrossRankOpAnswer{Ok: true, Payload: respBytes}, nil
+	return &rpcpb.RankActorQueryAnswer{Ok: true, PayloadRaw: respBytes}, nil
 }
 
 /*
-功能: handleExportOp 导出个人榜与区服榜完整有序快照供 KvK 赛季结算与展示使用
+功能: HandleResetCrossRankBoards 新赛季重置全部跨服跳表排行榜
 */
-func (rankManager *RankManager) handleExportOp(state *rankactor.RankActorState) (*rpcpb.CenterCrossRankOpAnswer, error) {
-	// 1. 按跳表名次顺序导出个人积分榜与区服积分榜快照
+func (rankManager *RankManager) HandleResetCrossRankBoards(
+	rankActor *rankactor.RankActor,
+	_ *rpcpb.RankActorResetAsk,
+) (*rpcpb.RankActorResetAnswer, error) {
+	rankActor.State.Boards = make(map[int32]*rankmodel.RankBoard)
+	return &rpcpb.RankActorResetAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandleExportCrossRankSnapshot 导出个人榜与区服榜完整有序快照供 KvK 赛季结算与展示使用
+*/
+func (rankManager *RankManager) HandleExportCrossRankSnapshot(
+	rankActor *rankactor.RankActor,
+	_ *rpcpb.RankActorExportAsk,
+) (*rpcpb.RankActorExportAnswer, error) {
+	state := rankActor.State
 	playerBoard := rankManager.ensureBoard(state, int32(clientpb.RankType_RANK_TYPE_KVK_PLAYER_SCORE))
 	sectorBoard := rankManager.ensureBoard(state, int32(clientpb.RankType_RANK_TYPE_KVK_SECTOR_SCORE))
-	players := make([]rankactor.RankMeta, 0, playerBoard.List.Len())
+
+	players := make([]*rpcpb.RankActorMetaItem, 0, playerBoard.List.Len())
 	for _, item := range playerBoard.List.All() {
 		if meta := playerBoard.Meta[item.Key]; meta != nil {
-			players = append(players, *meta)
+			players = append(players, &rpcpb.RankActorMetaItem{
+				EntityId:  meta.EntityID,
+				Name:      meta.Name,
+				Tag:       meta.Tag,
+				SectorId:  meta.SectorID,
+				Score:     meta.Score,
+				Kills:     meta.Kills,
+				UpdatedAt: meta.UpdatedAt,
+			})
 		}
 	}
-	sectors := make([]rankactor.RankMeta, 0, sectorBoard.List.Len())
+	sectors := make([]*rpcpb.RankActorMetaItem, 0, sectorBoard.List.Len())
 	for _, item := range sectorBoard.List.All() {
 		if meta := sectorBoard.Meta[item.Key]; meta != nil {
-			sectors = append(sectors, *meta)
+			sectors = append(sectors, &rpcpb.RankActorMetaItem{
+				EntityId:  meta.EntityID,
+				Name:      meta.Name,
+				Tag:       meta.Tag,
+				SectorId:  meta.SectorID,
+				Score:     meta.Score,
+				Kills:     meta.Kills,
+				UpdatedAt: meta.UpdatedAt,
+			})
 		}
 	}
-
-	// 2. 序列化并返回快照 JSON 载荷
-	out, _ := json.Marshal(map[string]any{
-		"players": players,
-		"sectors": sectors,
-	})
-	return &rpcpb.CenterCrossRankOpAnswer{Ok: true, Payload: out}, nil
+	return &rpcpb.RankActorExportAnswer{
+		Ok:      true,
+		Players: players,
+		Sectors: sectors,
+	}, nil
 }
 
 /*
@@ -270,9 +247,9 @@ func (rankManager *RankManager) resolveSectorName(sectorID int32) string {
 }
 
 /*
-功能: HandleRankShutdown 优雅停服关闭 RankActor
+功能: HandleShutdownCrossRank 优雅停服关闭 RankActor
 */
-func (rankManager *RankManager) HandleRankShutdown(rankActor *rankactor.RankActor) (*rpcpb.CenterCrossRankShutdownAnswer, error) {
+func (rankManager *RankManager) HandleShutdownCrossRank(rankActor *rankactor.RankActor) (*rpcpb.CenterCrossRankShutdownAnswer, error) {
 	rankActor.Close()
 	return &rpcpb.CenterCrossRankShutdownAnswer{Ok: true}, nil
 }

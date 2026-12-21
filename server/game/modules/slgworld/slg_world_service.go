@@ -1,7 +1,6 @@
 package slgworld
 
 import (
-	"encoding/json"
 	"time"
 
 	"simplegoactor/server/common/actor"
@@ -164,49 +163,46 @@ func (slgWorldService *SlgWorldService) SetCityCrossShadow(playerID int64, shado
 功能: CountActiveTroops 统计指定玩家当前在大地图行军或驻守的在外部队总数
 */
 func (slgWorldService *SlgWorldService) CountActiveTroops(playerID int64) int32 {
-	ans, err := actor.CallProtoWith[*rpcpb.SlgWorldDispatchCmdAnswer](slgWorldService.actorManager, slgWorldService.actorID(), &rpcpb.SlgWorldDispatchCmdAsk{
-		PlayerId: playerID,
-		CmdType:  manager.WorldCmdCountTroops,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.SlgWorldCountTroopsAnswer](
+		slgWorldService.actorManager,
+		slgWorldService.actorID(),
+		&rpcpb.SlgWorldCountTroopsAsk{PlayerId: playerID},
+	)
 	if err != nil || ans == nil || !ans.GetOk() {
 		return 0
 	}
-	var out struct {
-		Count int32 `json:"count"`
-	}
-	_ = json.Unmarshal(ans.GetPayload(), &out)
-	return out.Count
+	return ans.GetCount()
 }
 
 /*
 功能: ForceRecallAllTroops 强制召回指定玩家在全部 36 块大地图中的所有在外部队
 */
 func (slgWorldService *SlgWorldService) ForceRecallAllTroops(playerID int64) {
-	_, _ = actor.CallProtoWith[*rpcpb.SlgWorldDispatchCmdAnswer](slgWorldService.actorManager, slgWorldService.actorID(), &rpcpb.SlgWorldDispatchCmdAsk{
-		PlayerId: playerID,
-		CmdType:  manager.WorldCmdRecallAllTroops,
-	})
+	_, _ = actor.CallProtoWith[*rpcpb.SlgWorldRecallAllTroopsAnswer](
+		slgWorldService.actorManager,
+		slgWorldService.actorID(),
+		&rpcpb.SlgWorldRecallAllTroopsAsk{PlayerId: playerID},
+	)
 }
 
 /*
 功能: PlaceAllianceFlag 在指定大地图坐标放置联盟领地旗帜或要塞并同步至对应 Region
 */
 func (slgWorldService *SlgWorldService) PlaceAllianceFlag(playerID int64, nickname string, allianceID int64, allianceTag string, homeSectorID int32, objType clientpb.SlgMapObjType, x, y int32) (int64, clientpb.ErrorCode) {
-	raw, _ := json.Marshal(map[string]any{
-		"objType":      int32(objType),
-		"x":            x,
-		"y":            y,
-		"playerId":     playerID,
-		"nickname":     nickname,
-		"allianceId":   allianceID,
-		"allianceTag":  allianceTag,
-		"homeSectorId": homeSectorID,
-	})
-	ans, err := actor.CallProtoWith[*rpcpb.SlgWorldDispatchCmdAnswer](slgWorldService.actorManager, slgWorldService.actorID(), &rpcpb.SlgWorldDispatchCmdAsk{
-		PlayerId: playerID,
-		CmdType:  manager.WorldCmdPlaceFlag,
-		Payload:  raw,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.SlgWorldPlaceFlagAnswer](
+		slgWorldService.actorManager,
+		slgWorldService.actorID(),
+		&rpcpb.SlgWorldPlaceFlagAsk{
+			PlayerId:     playerID,
+			ObjType:      int32(objType),
+			X:            x,
+			Y:            y,
+			Nickname:     nickname,
+			AllianceId:   allianceID,
+			AllianceTag:  allianceTag,
+			HomeSectorId: homeSectorID,
+		},
+	)
 	if err != nil || ans == nil || !ans.GetOk() {
 		code := clientpb.ErrorCode_SLG_RELOCATE_BLOCKED
 		if ans != nil && ans.GetErrorCode() > 0 {
@@ -214,11 +210,7 @@ func (slgWorldService *SlgWorldService) PlaceAllianceFlag(playerID int64, nickna
 		}
 		return 0, code
 	}
-	var out struct {
-		ObjID int64 `json:"objId"`
-	}
-	_ = json.Unmarshal(ans.GetPayload(), &out)
-	return out.ObjID, clientpb.ErrorCode_ERROR_CODE_OK
+	return ans.GetObjId(), clientpb.ErrorCode_ERROR_CODE_OK
 }
 
 ////////// 客户端地图与集结协议委派入口 //////////
@@ -345,57 +337,127 @@ func (slgWorldService *SlgWorldService) HandleMonsterSiegeStart(playerActor *pla
 ////////// SlgWorldCoordActor 邮箱路由回调 //////////
 
 /*
-功能: HandleEnsureCity 在 SlgWorldCoordActor 内为玩家分配安全空地并协调目标 Region 建城
+功能: HandleEnsureWorldCity 在 SlgWorldCoordActor 内为玩家分配安全空地并协调目标 Region 建城
 */
-func (slgWorldService *SlgWorldService) HandleEnsureCity(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldEnsureCityAsk) (*rpcpb.SlgWorldEnsureCityAnswer, error) {
-	return slgWorldService.slgWorldManager.HandleEnsureCity(slgWorldCoordActor, ask)
+func (slgWorldService *SlgWorldService) HandleEnsureWorldCity(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldEnsureCityAsk) (*rpcpb.SlgWorldEnsureCityAnswer, error) {
+	return slgWorldService.slgWorldManager.HandleEnsureWorldCity(slgWorldCoordActor, ask)
 }
 
 /*
-功能: HandleRemoveCity 在 SlgWorldCoordActor 内摘除玩家主城路由索引并通知所在 Region 移除
+功能: HandleRemoveWorldCity 在 SlgWorldCoordActor 内摘除玩家主城路由索引并通知所在 Region 移除
 */
-func (slgWorldService *SlgWorldService) HandleRemoveCity(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldRemoveCityAsk) (*rpcpb.SlgWorldRemoveCityAnswer, error) {
-	return slgWorldService.slgWorldManager.HandleRemoveCity(slgWorldCoordActor, ask)
+func (slgWorldService *SlgWorldService) HandleRemoveWorldCity(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldRemoveCityAsk) (*rpcpb.SlgWorldRemoveCityAnswer, error) {
+	return slgWorldService.slgWorldManager.HandleRemoveWorldCity(slgWorldCoordActor, ask)
 }
 
 /*
-功能: HandleSetShadow 在 SlgWorldCoordActor 内设置或解除玩家主城的跨服虚影保护
+功能: HandleSetWorldCityShadow 在 SlgWorldCoordActor 内设置或解除玩家主城的跨服虚影保护
 */
-func (slgWorldService *SlgWorldService) HandleSetShadow(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldSetShadowAsk) (*rpcpb.SlgWorldSetShadowAnswer, error) {
-	return slgWorldService.slgWorldManager.HandleSetShadow(slgWorldCoordActor, ask)
+func (slgWorldService *SlgWorldService) HandleSetWorldCityShadow(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldSetShadowAsk) (*rpcpb.SlgWorldSetShadowAnswer, error) {
+	return slgWorldService.slgWorldManager.HandleSetWorldCityShadow(slgWorldCoordActor, ask)
 }
 
 /*
-功能: HandleRelocateCity 在 SlgWorldCoordActor 内协调旧块摘城与新块建城完成迁城
+功能: HandleRelocateWorldCity 在 SlgWorldCoordActor 内协调旧块摘城与新块建城完成迁城
 */
-func (slgWorldService *SlgWorldService) HandleRelocateCity(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldRelocateCityAsk) (*rpcpb.SlgWorldRelocateCityAnswer, error) {
-	return slgWorldService.slgWorldManager.HandleRelocateCity(slgWorldCoordActor, ask)
+func (slgWorldService *SlgWorldService) HandleRelocateWorldCity(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldRelocateCityAsk) (*rpcpb.SlgWorldRelocateCityAnswer, error) {
+	return slgWorldService.slgWorldManager.HandleRelocateWorldCity(slgWorldCoordActor, ask)
 }
 
 /*
-功能: HandleSyncCityMeta 将玩家主城最新属性同步下发至对应大地图 Region
+功能: HandleSyncWorldCityMeta 将玩家主城最新属性同步下发至对应大地图 Region
 */
-func (slgWorldService *SlgWorldService) HandleSyncCityMeta(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldSyncCityMetaAsk) (*rpcpb.SlgWorldSyncCityMetaAnswer, error) {
-	return slgWorldService.slgWorldManager.HandleSyncCityMeta(slgWorldCoordActor, ask)
+func (slgWorldService *SlgWorldService) HandleSyncWorldCityMeta(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldSyncCityMetaAsk) (*rpcpb.SlgWorldSyncCityMetaAnswer, error) {
+	return slgWorldService.slgWorldManager.HandleSyncWorldCityMeta(slgWorldCoordActor, ask)
 }
 
 /*
-功能: HandleDispatchCmd 在 SlgWorldCoordActor 内分发视口订阅、搜索、战略建筑查询等协调指令
+功能: HandleSubscribeWorldViewport 协调玩家大地图视口订阅与 AOI 快照聚合
 */
-func (slgWorldService *SlgWorldService) HandleDispatchCmd(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldDispatchCmdAsk) (*rpcpb.SlgWorldDispatchCmdAnswer, error) {
-	return slgWorldService.slgWorldManager.HandleDispatchCmd(slgWorldCoordActor, ask)
+func (slgWorldService *SlgWorldService) HandleSubscribeWorldViewport(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldViewportSubscribeAsk) (*rpcpb.SlgWorldViewportSubscribeAnswer, error) {
+	return slgWorldService.slgWorldManager.HandleSubscribeWorldViewport(slgWorldCoordActor, ask)
 }
 
 /*
-功能: HandleMacroTick 执行大地图宏观定时巡检（如战略建筑刷新与状态同步）
+功能: HandleQueryWorldObjDetail 跨 Region 定位并查询大地图静态实体详情
 */
-func (slgWorldService *SlgWorldService) HandleMacroTick(slgWorldCoordActor *worldactor.SlgWorldCoordActor, _ *rpcpb.SlgWorldMacroTickAsk) (*rpcpb.SlgWorldMacroTickAnswer, error) {
-	return slgWorldService.slgWorldManager.HandleMacroTick(slgWorldCoordActor)
+func (slgWorldService *SlgWorldService) HandleQueryWorldObjDetail(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldObjDetailAsk) (*rpcpb.SlgWorldObjDetailAnswer, error) {
+	return slgWorldService.slgWorldManager.HandleQueryWorldObjDetail(slgWorldCoordActor, ask)
 }
 
 /*
-功能: HandleWorldShutdown 优雅停服时关闭全局大地图协调者 SlgWorldCoordActor
+功能: HandleSearchNearestWorldObj 全图搜索符合类型与等级条件的最近大地图实体
 */
-func (slgWorldService *SlgWorldService) HandleWorldShutdown(slgWorldCoordActor *worldactor.SlgWorldCoordActor, _ *rpcpb.SlgWorldShutdownAsk) (*rpcpb.SlgWorldShutdownAnswer, error) {
-	return slgWorldService.slgWorldManager.HandleWorldShutdown(slgWorldCoordActor)
+func (slgWorldService *SlgWorldService) HandleSearchNearestWorldObj(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldMapSearchAsk) (*rpcpb.SlgWorldMapSearchAnswer, error) {
+	return slgWorldService.slgWorldManager.HandleSearchNearestWorldObj(slgWorldCoordActor, ask)
+}
+
+/*
+功能: HandleSpawnWorldTroop 按出征坐标路由并落位部队至对应 Region
+*/
+func (slgWorldService *SlgWorldService) HandleSpawnWorldTroop(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldSpawnTroopAsk) (*rpcpb.SlgWorldSpawnTroopAnswer, error) {
+	return slgWorldService.slgWorldManager.HandleSpawnWorldTroop(slgWorldCoordActor, ask)
+}
+
+/*
+功能: HandleRedirectWorldTroop 向部队所在 Region 转发改道或战中换目标指令
+*/
+func (slgWorldService *SlgWorldService) HandleRedirectWorldTroop(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldRedirectTroopAsk) (*rpcpb.SlgWorldRedirectTroopAnswer, error) {
+	return slgWorldService.slgWorldManager.HandleRedirectWorldTroop(slgWorldCoordActor, ask)
+}
+
+/*
+功能: HandleSpeedupWorldTroop 向部队所在 Region 转发部队行军加速指令
+*/
+func (slgWorldService *SlgWorldService) HandleSpeedupWorldTroop(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldSpeedupTroopAsk) (*rpcpb.SlgWorldSpeedupTroopAnswer, error) {
+	return slgWorldService.slgWorldManager.HandleSpeedupWorldTroop(slgWorldCoordActor, ask)
+}
+
+/*
+功能: HandleRecallWorldTroop 向部队所在 Region 转发单支部队召回返城指令
+*/
+func (slgWorldService *SlgWorldService) HandleRecallWorldTroop(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldRecallTroopAsk) (*rpcpb.SlgWorldRecallTroopAnswer, error) {
+	return slgWorldService.slgWorldManager.HandleRecallWorldTroop(slgWorldCoordActor, ask)
+}
+
+/*
+功能: HandleQueryWorldWonderInfo 汇总全服王座、关隘与圣坛占领信息
+*/
+func (slgWorldService *SlgWorldService) HandleQueryWorldWonderInfo(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldWonderInfoAsk) (*rpcpb.SlgWorldWonderInfoAnswer, error) {
+	return slgWorldService.slgWorldManager.HandleQueryWorldWonderInfo(slgWorldCoordActor, ask)
+}
+
+/*
+功能: HandlePlaceWorldAllianceFlag 在目标 Region 校验占地并放置联盟旗帜或要塞
+*/
+func (slgWorldService *SlgWorldService) HandlePlaceWorldAllianceFlag(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldPlaceFlagAsk) (*rpcpb.SlgWorldPlaceFlagAnswer, error) {
+	return slgWorldService.slgWorldManager.HandlePlaceWorldAllianceFlag(slgWorldCoordActor, ask)
+}
+
+/*
+功能: HandleCountPlayerWorldTroops 统计指定玩家在全图 36 块 Region 中的在外部队总数
+*/
+func (slgWorldService *SlgWorldService) HandleCountPlayerWorldTroops(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldCountTroopsAsk) (*rpcpb.SlgWorldCountTroopsAnswer, error) {
+	return slgWorldService.slgWorldManager.HandleCountPlayerWorldTroops(slgWorldCoordActor, ask)
+}
+
+/*
+功能: HandleRecallAllPlayerTroops 强制召回指定玩家在全图 36 块 Region 中的全部部队
+*/
+func (slgWorldService *SlgWorldService) HandleRecallAllPlayerTroops(slgWorldCoordActor *worldactor.SlgWorldCoordActor, ask *rpcpb.SlgWorldRecallAllTroopsAsk) (*rpcpb.SlgWorldRecallAllTroopsAnswer, error) {
+	return slgWorldService.slgWorldManager.HandleRecallAllPlayerTroops(slgWorldCoordActor, ask)
+}
+
+/*
+功能: HandleTickWorldMacroMap 执行大地图宏观定时巡检（向远景沙盘层玩家推送态势）
+*/
+func (slgWorldService *SlgWorldService) HandleTickWorldMacroMap(slgWorldCoordActor *worldactor.SlgWorldCoordActor, _ *rpcpb.SlgWorldMacroTickAsk) (*rpcpb.SlgWorldMacroTickAnswer, error) {
+	return slgWorldService.slgWorldManager.HandleTickWorldMacroMap(slgWorldCoordActor)
+}
+
+/*
+功能: HandleShutdownWorldCoord 优雅停服时关闭全局大地图协调者 SlgWorldCoordActor
+*/
+func (slgWorldService *SlgWorldService) HandleShutdownWorldCoord(slgWorldCoordActor *worldactor.SlgWorldCoordActor, _ *rpcpb.SlgWorldShutdownAsk) (*rpcpb.SlgWorldShutdownAnswer, error) {
+	return slgWorldService.slgWorldManager.HandleShutdownWorldCoord(slgWorldCoordActor)
 }

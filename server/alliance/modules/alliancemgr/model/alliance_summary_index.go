@@ -1,4 +1,4 @@
-package actor
+package model
 
 /*
 联盟管理 Actor 缓存的轻量分服索引条目

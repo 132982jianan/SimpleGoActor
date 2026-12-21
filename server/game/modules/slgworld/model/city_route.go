@@ -1,4 +1,4 @@
-package actor
+package model
 
 /*
 玩家主城在当前游戏服大地图上的路由索引

@@ -1,10 +1,9 @@
 package rank
 
 import (
-	"encoding/json"
-
 	rankactor "simplegoactor/server/center/modules/rank/actor"
 	"simplegoactor/server/center/modules/rank/manager"
+	rankmodel "simplegoactor/server/center/modules/rank/model"
 	"simplegoactor/server/common/actor"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
@@ -41,96 +40,132 @@ func (rankService *RankService) Stop() error {
 }
 
 /*
-功能: HandleRankOp Actor 邮箱回调：处理跨服跳表排行读写请求
+功能: HandleAddCrossRankScore Actor 邮箱回调：增量累计三榜跳表积分
 */
-func (rankService *RankService) HandleRankOp(rankActor *rankactor.RankActor, ask *rpcpb.CenterCrossRankOpAsk) (*rpcpb.CenterCrossRankOpAnswer, error) {
-	return rankService.rankManager.HandleRankOp(rankActor, ask)
+func (rankService *RankService) HandleAddCrossRankScore(rankActor *rankactor.RankActor, ask *rpcpb.RankActorAddScoreAsk) (*rpcpb.RankActorAddScoreAnswer, error) {
+	return rankService.rankManager.HandleAddCrossRankScore(rankActor, ask)
 }
 
 /*
-功能: HandleRankShutdown Actor 邮箱回调：优雅关闭排行 RankActor
+功能: HandleQueryCrossRankBoard Actor 邮箱回调：查询指定榜单 Top-N 与自身名次
 */
-func (rankService *RankService) HandleRankShutdown(rankActor *rankactor.RankActor, _ *rpcpb.CenterCrossRankShutdownAsk) (*rpcpb.CenterCrossRankShutdownAnswer, error) {
-	return rankService.rankManager.HandleRankShutdown(rankActor)
+func (rankService *RankService) HandleQueryCrossRankBoard(rankActor *rankactor.RankActor, ask *rpcpb.RankActorQueryAsk) (*rpcpb.RankActorQueryAnswer, error) {
+	return rankService.rankManager.HandleQueryCrossRankBoard(rankActor, ask)
+}
+
+/*
+功能: HandleResetCrossRankBoards Actor 邮箱回调：新赛季重置全部跳表榜单
+*/
+func (rankService *RankService) HandleResetCrossRankBoards(rankActor *rankactor.RankActor, ask *rpcpb.RankActorResetAsk) (*rpcpb.RankActorResetAnswer, error) {
+	return rankService.rankManager.HandleResetCrossRankBoards(rankActor, ask)
+}
+
+/*
+功能: HandleExportCrossRankSnapshot Actor 邮箱回调：导出个人与区服完整榜单快照
+*/
+func (rankService *RankService) HandleExportCrossRankSnapshot(rankActor *rankactor.RankActor, ask *rpcpb.RankActorExportAsk) (*rpcpb.RankActorExportAnswer, error) {
+	return rankService.rankManager.HandleExportCrossRankSnapshot(rankActor, ask)
+}
+
+/*
+功能: HandleShutdownCrossRank Actor 邮箱回调：优雅关闭排行 RankActor
+*/
+func (rankService *RankService) HandleShutdownCrossRank(rankActor *rankactor.RankActor, _ *rpcpb.CenterCrossRankShutdownAsk) (*rpcpb.CenterCrossRankShutdownAnswer, error) {
+	return rankService.rankManager.HandleShutdownCrossRank(rankActor)
 }
 
 /*
 功能: HandleReportScore 上报 KvK 个人/联盟/区服阵营积分
 */
 func (rankService *RankService) HandleReportScore(req *rpcpb.CenterKvkReportScoreAsk) (int64, error) {
-	// 1. 组装积分增量载荷并投递至 RankActor 邮箱
-	payload, _ := json.Marshal(map[string]any{
-		"playerId":     req.GetPlayerId(),
-		"playerName":   req.GetPlayerName(),
-		"allianceId":   req.GetAllianceId(),
-		"allianceName": req.GetAllianceName(),
-		"allianceTag":  req.GetAllianceTag(),
-		"homeSector":   req.GetHomeSector(),
-		"scoreDelta":   req.GetScoreDelta(),
-		"killsDelta":   req.GetKillsDelta(),
-	})
-	ans, err := actor.CallProtoWith[*rpcpb.CenterCrossRankOpAnswer](rankService.actorManager, rankactor.RankActorID{}, &rpcpb.CenterCrossRankOpAsk{
-		OpType:  manager.RankOpAddScore,
-		Payload: payload,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.RankActorAddScoreAnswer](
+		rankService.actorManager,
+		rankactor.RankActorID{},
+		&rpcpb.RankActorAddScoreAsk{
+			PlayerId:     req.GetPlayerId(),
+			PlayerName:   req.GetPlayerName(),
+			AllianceId:   req.GetAllianceId(),
+			AllianceName: req.GetAllianceName(),
+			AllianceTag:  req.GetAllianceTag(),
+			HomeSector:   req.GetHomeSector(),
+			ScoreDelta:   req.GetScoreDelta(),
+			KillsDelta:   req.GetKillsDelta(),
+		},
+	)
 	if err != nil || ans == nil {
 		return 0, err
 	}
-
-	// 2. 解析个人累计总积分并返回
-	var out struct {
-		PlayerTotal int64 `json:"playerTotal"`
-	}
-	_ = json.Unmarshal(ans.GetPayload(), &out)
-	return out.PlayerTotal, nil
+	return ans.GetPlayerTotal(), nil
 }
 
 /*
 功能: HandleQueryRank 查询 KvK 跨服排行榜 Top-N 与自身名次
 */
 func (rankService *RankService) HandleQueryRank(req *rpcpb.CenterCrossRankQueryAsk) (*rpcpb.CenterCrossRankQueryAnswer, error) {
-	// 1. 组装查询条件并同步调用 RankActor 获取排名视图
-	payload, _ := json.Marshal(map[string]any{
-		"rankType": req.GetRankType(),
-		"topN":     req.GetTopN(),
-		"entityId": req.GetEntityId(),
-	})
-	ans, err := actor.CallProtoWith[*rpcpb.CenterCrossRankOpAnswer](rankService.actorManager, rankactor.RankActorID{}, &rpcpb.CenterCrossRankOpAsk{
-		OpType:  manager.RankOpQuery,
-		Payload: payload,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.RankActorQueryAnswer](
+		rankService.actorManager,
+		rankactor.RankActorID{},
+		&rpcpb.RankActorQueryAsk{
+			RankType: req.GetRankType(),
+			TopN:     req.GetTopN(),
+			EntityId: req.GetEntityId(),
+		},
+	)
 	if err != nil || ans == nil || !ans.GetOk() {
 		return &rpcpb.CenterCrossRankQueryAnswer{ErrorCode: int32(clientpb.ErrorCode_RANK_TYPE_INVALID)}, nil
 	}
 	return &rpcpb.CenterCrossRankQueryAnswer{
 		ErrorCode:  int32(clientpb.ErrorCode_ERROR_CODE_OK),
-		PayloadRaw: ans.GetPayload(),
+		PayloadRaw: ans.GetPayloadRaw(),
 	}, nil
 }
 
 /*
 功能: ExportSnapshot 导出当前全部 KvK 榜单快照（供 KvK 赛季结算与信息面板读取）
 */
-func (rankService *RankService) ExportSnapshot() ([]rankactor.RankMeta, []rankactor.RankMeta) {
-	ans, err := actor.CallProtoWith[*rpcpb.CenterCrossRankOpAnswer](rankService.actorManager, rankactor.RankActorID{}, &rpcpb.CenterCrossRankOpAsk{
-		OpType: manager.RankOpExport,
-	})
+func (rankService *RankService) ExportSnapshot() ([]rankmodel.RankMeta, []rankmodel.RankMeta) {
+	ans, err := actor.CallProtoWith[*rpcpb.RankActorExportAnswer](
+		rankService.actorManager,
+		rankactor.RankActorID{},
+		&rpcpb.RankActorExportAsk{},
+	)
 	if err != nil || ans == nil {
 		return nil, nil
 	}
-	var out struct {
-		Players []rankactor.RankMeta `json:"players"`
-		Sectors []rankactor.RankMeta `json:"sectors"`
+	players := make([]rankmodel.RankMeta, 0, len(ans.GetPlayers()))
+	for _, item := range ans.GetPlayers() {
+		players = append(players, rankmodel.RankMeta{
+			EntityID:  item.GetEntityId(),
+			Name:      item.GetName(),
+			Tag:       item.GetTag(),
+			SectorID:  item.GetSectorId(),
+			Score:     item.GetScore(),
+			Kills:     item.GetKills(),
+			UpdatedAt: item.GetUpdatedAt(),
+		})
 	}
-	_ = json.Unmarshal(ans.GetPayload(), &out)
-	return out.Players, out.Sectors
+	sectors := make([]rankmodel.RankMeta, 0, len(ans.GetSectors()))
+	for _, item := range ans.GetSectors() {
+		sectors = append(sectors, rankmodel.RankMeta{
+			EntityID:  item.GetEntityId(),
+			Name:      item.GetName(),
+			Tag:       item.GetTag(),
+			SectorID:  item.GetSectorId(),
+			Score:     item.GetScore(),
+			Kills:     item.GetKills(),
+			UpdatedAt: item.GetUpdatedAt(),
+		})
+	}
+	return players, sectors
 }
 
 /*
 功能: ResetAll 重置新赛季 KvK 三榜
 */
 func (rankService *RankService) ResetAll() {
-	_, _ = actor.CallProtoWith[*rpcpb.CenterCrossRankOpAnswer](rankService.actorManager, rankactor.RankActorID{}, &rpcpb.CenterCrossRankOpAsk{
-		OpType: manager.RankOpReset,
-	})
+	_, _ = actor.CallProtoWith[*rpcpb.RankActorResetAnswer](
+		rankService.actorManager,
+		rankactor.RankActorID{},
+		&rpcpb.RankActorResetAsk{},
+	)
 }

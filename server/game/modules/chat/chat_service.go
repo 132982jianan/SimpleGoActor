@@ -1,8 +1,6 @@
 package chat
 
 import (
-	"encoding/json"
-
 	"google.golang.org/protobuf/proto"
 
 	"simplegoactor/server/common/actor"
@@ -53,17 +51,24 @@ func (chatService *ChatService) actorID() chatactor.ServerChatActorID {
 }
 
 /*
-功能: HandleServerChatOp 在 ServerChatActor 邮箱内处理本服世界聊天发言与历史拉取
+功能: HandleSendWorldChat Actor 邮箱回调：发送本服世界聊天消息
 */
-func (chatService *ChatService) HandleServerChatOp(chatActor *chatactor.ServerChatActor, ask *rpcpb.ServerChatOpAsk) (*rpcpb.ServerChatOpAnswer, error) {
-	return chatService.chatManager.HandleServerChatOp(chatActor, ask)
+func (chatService *ChatService) HandleSendWorldChat(chatActor *chatactor.ServerChatActor, ask *rpcpb.ServerChatSendAsk) (*rpcpb.ServerChatSendAnswer, error) {
+	return chatService.chatManager.HandleSendWorldChat(chatActor, ask)
 }
 
 /*
-功能: HandleServerChatShutdown 优雅停服时关闭本服世界聊天 ServerChatActor
+功能: HandleQueryWorldChatHistory Actor 邮箱回调：查询本服世界聊天历史
 */
-func (chatService *ChatService) HandleServerChatShutdown(chatActor *chatactor.ServerChatActor, _ *rpcpb.ServerChatShutdownAsk) (*rpcpb.ServerChatShutdownAnswer, error) {
-	return chatService.chatManager.HandleServerChatShutdown(chatActor)
+func (chatService *ChatService) HandleQueryWorldChatHistory(chatActor *chatactor.ServerChatActor, ask *rpcpb.ServerChatHistoryAsk) (*rpcpb.ServerChatHistoryAnswer, error) {
+	return chatService.chatManager.HandleQueryWorldChatHistory(chatActor, ask)
+}
+
+/*
+功能: HandleShutdownWorldChat 优雅停服时关闭本服世界聊天 ServerChatActor
+*/
+func (chatService *ChatService) HandleShutdownWorldChat(chatActor *chatactor.ServerChatActor, _ *rpcpb.ServerChatShutdownAsk) (*rpcpb.ServerChatShutdownAnswer, error) {
+	return chatService.chatManager.HandleShutdownWorldChat(chatActor)
 }
 
 /*
@@ -97,14 +102,16 @@ func (chatService *ChatService) History(channel clientpb.ChatChannel, allianceID
 		return &resp
 	}
 
-	ans, err := actor.CallProtoWith[*rpcpb.ServerChatOpAnswer](chatService.actorManager, chatService.actorID(), &rpcpb.ServerChatOpAsk{
-		OpType: manager.LocalChatOpHistory,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.ServerChatHistoryAnswer](
+		chatService.actorManager,
+		chatService.actorID(),
+		&rpcpb.ServerChatHistoryAsk{},
+	)
 	if err != nil || ans == nil {
 		return &clientpb.ChatHistoryResp{Code: clientpb.ErrorCode_ERROR_CODE_UNKNOWN, Channel: channel}
 	}
 	var resp clientpb.ChatHistoryResp
-	_ = proto.Unmarshal(ans.GetPayload(), &resp)
+	_ = proto.Unmarshal(ans.GetPayloadRaw(), &resp)
 	return &resp
 }
 
@@ -171,21 +178,21 @@ func (chatService *ChatService) Send(
 		return &clientpb.ChatSendResp{Code: clientpb.ErrorCode_ERROR_CODE_OK, Message: &msg}
 	}
 
-	payload, _ := json.Marshal(map[string]any{
-		"senderId":     senderID,
-		"senderName":   senderName,
-		"senderSector": senderSector,
-		"allianceTag":  allianceTag,
-		"content":      content,
-	})
-	ans, err := actor.CallProtoWith[*rpcpb.ServerChatOpAnswer](chatService.actorManager, chatService.actorID(), &rpcpb.ServerChatOpAsk{
-		OpType:  manager.LocalChatOpSend,
-		Payload: payload,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.ServerChatSendAnswer](
+		chatService.actorManager,
+		chatService.actorID(),
+		&rpcpb.ServerChatSendAsk{
+			SenderId:     senderID,
+			SenderName:   senderName,
+			SenderSector: senderSector,
+			AllianceTag:  allianceTag,
+			Content:      content,
+		},
+	)
 	if err != nil || ans == nil || !ans.GetOk() {
 		return &clientpb.ChatSendResp{Code: clientpb.ErrorCode_CHAT_CONTENT_INVALID}
 	}
 	var msg clientpb.ChatMessage
-	_ = proto.Unmarshal(ans.GetPayload(), &msg)
+	_ = proto.Unmarshal(ans.GetPayloadRaw(), &msg)
 	return &clientpb.ChatSendResp{Code: clientpb.ErrorCode_ERROR_CODE_OK, Message: &msg}
 }

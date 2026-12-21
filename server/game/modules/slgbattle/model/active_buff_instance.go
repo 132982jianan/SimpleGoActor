@@ -1,4 +1,4 @@
-package actor
+package model
 
 /*
 战斗内生效的单个 Buff 实例

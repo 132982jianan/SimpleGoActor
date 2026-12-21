@@ -1,7 +1,6 @@
 package slgkvk
 
 import (
-	"encoding/json"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -48,9 +47,7 @@ func (slgKvkService *SlgKvkService) Start() error {
 			case <-slgKvkService.stopCh:
 				return
 			case <-ticker.C:
-				_ = slgKvkService.actorManager.PostProto(kvkactor.SlgKvkSupervisorActorID{}, &rpcpb.CenterKvkOpAsk{
-					OpType: manager.KvkOpTick,
-				})
+				_ = slgKvkService.actorManager.PostProto(kvkactor.SlgKvkSupervisorActorID{}, &rpcpb.KvkActorTickAsk{})
 			}
 		}
 	}()
@@ -72,33 +69,47 @@ func (slgKvkService *SlgKvkService) Stop() error {
 }
 
 /*
-功能: HandleKvkOp Actor 邮箱回调：处理 KvK 赛程查询、阶段推进与定时驱动
+功能: HandleQueryKvkSeasonInfo Actor 邮箱回调：查询 KvK 赛季信息
 */
-func (slgKvkService *SlgKvkService) HandleKvkOp(kvkActor *kvkactor.SlgKvkSupervisorActor, ask *rpcpb.CenterKvkOpAsk) (*rpcpb.CenterKvkOpAnswer, error) {
-	return slgKvkService.slgKvkManager.HandleKvkOp(kvkActor, ask)
+func (slgKvkService *SlgKvkService) HandleQueryKvkSeasonInfo(kvkActor *kvkactor.SlgKvkSupervisorActor, ask *rpcpb.KvkActorGetInfoAsk) (*rpcpb.KvkActorGetInfoAnswer, error) {
+	return slgKvkService.slgKvkManager.HandleQueryKvkSeasonInfo(kvkActor, ask)
 }
 
 /*
-功能: HandleKvkShutdown Actor 邮箱回调：停服持久化并关闭 KvK 协调者 Actor
+功能: HandleAdvanceKvkPhase Actor 邮箱回调：GM 推进或切换 KvK 赛季阶段
 */
-func (slgKvkService *SlgKvkService) HandleKvkShutdown(kvkActor *kvkactor.SlgKvkSupervisorActor, _ *rpcpb.CenterKvkShutdownAsk) (*rpcpb.CenterKvkShutdownAnswer, error) {
-	return slgKvkService.slgKvkManager.HandleKvkShutdown(kvkActor)
+func (slgKvkService *SlgKvkService) HandleAdvanceKvkPhase(kvkActor *kvkactor.SlgKvkSupervisorActor, ask *rpcpb.KvkActorAdvanceAsk) (*rpcpb.KvkActorAdvanceAnswer, error) {
+	return slgKvkService.slgKvkManager.HandleAdvanceKvkPhase(kvkActor, ask)
+}
+
+/*
+功能: HandleTickKvkSchedule Actor 邮箱回调：2 秒周期逻辑时钟驱动赛程切换
+*/
+func (slgKvkService *SlgKvkService) HandleTickKvkSchedule(kvkActor *kvkactor.SlgKvkSupervisorActor, ask *rpcpb.KvkActorTickAsk) (*rpcpb.KvkActorTickAnswer, error) {
+	return slgKvkService.slgKvkManager.HandleTickKvkSchedule(kvkActor, ask)
+}
+
+/*
+功能: HandleShutdownKvkSupervisor Actor 邮箱回调：停服持久化并关闭 KvK 协调者 Actor
+*/
+func (slgKvkService *SlgKvkService) HandleShutdownKvkSupervisor(kvkActor *kvkactor.SlgKvkSupervisorActor, _ *rpcpb.CenterKvkShutdownAsk) (*rpcpb.CenterKvkShutdownAnswer, error) {
+	return slgKvkService.slgKvkManager.HandleShutdownKvkSupervisor(kvkActor)
 }
 
 /*
 功能: HandleGetInfo 查询当前 KvK 赛季状态与阵营积分
 */
 func (slgKvkService *SlgKvkService) HandleGetInfo(playerID int64) (*rpcpb.CenterKvkGetInfoAnswer, error) {
-	payload, _ := json.Marshal(map[string]any{"playerId": playerID})
-	ans, err := actor.CallProtoWith[*rpcpb.CenterKvkOpAnswer](slgKvkService.actorManager, kvkactor.SlgKvkSupervisorActorID{}, &rpcpb.CenterKvkOpAsk{
-		OpType:  manager.KvkOpGetInfo,
-		Payload: payload,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.KvkActorGetInfoAnswer](
+		slgKvkService.actorManager,
+		kvkactor.SlgKvkSupervisorActorID{},
+		&rpcpb.KvkActorGetInfoAsk{PlayerId: playerID},
+	)
 	if err != nil || ans == nil {
 		return &rpcpb.CenterKvkGetInfoAnswer{}, err
 	}
 	var info clientpb.SlgKvkInfoResp
-	_ = proto.Unmarshal(ans.GetPayload(), &info)
+	_ = proto.Unmarshal(ans.GetPayloadRaw(), &info)
 	return &rpcpb.CenterKvkGetInfoAnswer{
 		SeasonId:        info.GetSeasonId(),
 		SeasonName:      info.GetSeasonName(),
@@ -106,7 +117,7 @@ func (slgKvkService *SlgKvkService) HandleGetInfo(playerID int64) (*rpcpb.Center
 		PhaseEndTimeMs:  info.GetPhaseEndTimeMs(),
 		KvkServerId:     info.GetKvkServerId(),
 		MyKvkScore:      info.GetMyKvkScore(),
-		SectorScoresRaw: ans.GetPayload(),
+		SectorScoresRaw: ans.GetPayloadRaw(),
 	}, nil
 }
 
@@ -114,24 +125,18 @@ func (slgKvkService *SlgKvkService) HandleGetInfo(playerID int64) (*rpcpb.Center
 功能: HandleAdminAdvancePhase GM 手动推进 KvK 阶段
 */
 func (slgKvkService *SlgKvkService) HandleAdminAdvancePhase(targetPhase int32) (*rpcpb.CenterKvkAdminAdvanceAnswer, error) {
-	payload, _ := json.Marshal(map[string]any{"targetPhase": targetPhase})
-	ans, err := actor.CallProtoWith[*rpcpb.CenterKvkOpAnswer](slgKvkService.actorManager, kvkactor.SlgKvkSupervisorActorID{}, &rpcpb.CenterKvkOpAsk{
-		OpType:  manager.KvkOpAdvance,
-		Payload: payload,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.KvkActorAdvanceAnswer](
+		slgKvkService.actorManager,
+		kvkactor.SlgKvkSupervisorActorID{},
+		&rpcpb.KvkActorAdvanceAsk{TargetPhase: targetPhase},
+	)
 	if err != nil || ans == nil {
 		return &rpcpb.CenterKvkAdminAdvanceAnswer{Ok: false}, err
 	}
-	var out struct {
-		Phase          int32  `json:"phase"`
-		PhaseEndTimeMs int64  `json:"phaseEndTimeMs"`
-		Message        string `json:"message"`
-	}
-	_ = json.Unmarshal(ans.GetPayload(), &out)
 	return &rpcpb.CenterKvkAdminAdvanceAnswer{
-		Ok:             true,
-		Phase:          out.Phase,
-		PhaseEndTimeMs: out.PhaseEndTimeMs,
-		Message:        out.Message,
+		Ok:             ans.GetOk(),
+		Phase:          ans.GetPhase(),
+		PhaseEndTimeMs: ans.GetPhaseEndTimeMs(),
+		Message:        ans.GetMessage(),
 	}, nil
 }

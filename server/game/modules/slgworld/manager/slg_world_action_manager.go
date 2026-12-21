@@ -16,6 +16,7 @@ import (
 	playeractor "simplegoactor/server/game/modules/player/actor"
 	"simplegoactor/server/game/modules/slgrally"
 	worldactor "simplegoactor/server/game/modules/slgworld/actor"
+	worldmodel "simplegoactor/server/game/modules/slgworld/model"
 )
 
 /*
@@ -39,18 +40,18 @@ func (slgWorldActionManager *SlgWorldActionManager) worldActorID() worldactor.Sl
 功能: HandleViewportSubscribe 更新玩家大地图视口范围订阅并返回可见 AOI 桶内对象与部队快照
 */
 func (slgWorldActionManager *SlgWorldActionManager) HandleViewportSubscribe(playerActor *playeractor.PlayerActor, req *clientpb.SlgViewportSubscribeReq) {
-	raw, _ := json.Marshal(map[string]any{
-		"minX":    req.GetMinX(),
-		"minY":    req.GetMinY(),
-		"maxX":    req.GetMaxX(),
-		"maxY":    req.GetMaxY(),
-		"zoomLod": req.GetZoomLod(),
-	})
-	_, _ = actor.CallProtoWith[*rpcpb.SlgWorldDispatchCmdAnswer](slgWorldActionManager.actorManager, slgWorldActionManager.worldActorID(), &rpcpb.SlgWorldDispatchCmdAsk{
-		PlayerId: playerActor.ID.PlayerID,
-		CmdType:  WorldCmdViewportSubscribe,
-		Payload:  raw,
-	})
+	_, _ = actor.CallProtoWith[*rpcpb.SlgWorldViewportSubscribeAnswer](
+		slgWorldActionManager.actorManager,
+		slgWorldActionManager.worldActorID(),
+		&rpcpb.SlgWorldViewportSubscribeAsk{
+			PlayerId: playerActor.ID.PlayerID,
+			MinX:     req.GetMinX(),
+			MinY:     req.GetMinY(),
+			MaxX:     req.GetMaxX(),
+			MaxY:     req.GetMaxY(),
+			ZoomLod:  req.GetZoomLod(),
+		},
+	)
 	slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_VIEWPORT_SUBSCRIBE_RESP, &clientpb.SlgViewportSubscribeResp{
 		Code:     clientpb.ErrorCode_ERROR_CODE_OK,
 		ServerId: slgWorldActionManager.appConfig.Node.EffectiveServerID(),
@@ -61,12 +62,14 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleViewportSubscribe(play
 功能: HandleObjDetail 查询大地图单个静态实体（城池/矿点/野怪/圣坛）的详细信息
 */
 func (slgWorldActionManager *SlgWorldActionManager) HandleObjDetail(playerActor *playeractor.PlayerActor, req *clientpb.SlgObjDetailReq) {
-	raw, _ := json.Marshal(map[string]any{"objId": req.GetObjId()})
-	ans, err := actor.CallProtoWith[*rpcpb.SlgWorldDispatchCmdAnswer](slgWorldActionManager.actorManager, slgWorldActionManager.worldActorID(), &rpcpb.SlgWorldDispatchCmdAsk{
-		PlayerId: playerActor.ID.PlayerID,
-		CmdType:  WorldCmdObjDetail,
-		Payload:  raw,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.SlgWorldObjDetailAnswer](
+		slgWorldActionManager.actorManager,
+		slgWorldActionManager.worldActorID(),
+		&rpcpb.SlgWorldObjDetailAsk{
+			PlayerId: playerActor.ID.PlayerID,
+			ObjId:    req.GetObjId(),
+		},
+	)
 	if err != nil || ans == nil || !ans.GetOk() {
 		slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_OBJ_DETAIL_RESP, &clientpb.SlgObjDetailResp{
 			Code: clientpb.ErrorCode_SLG_TARGET_INVALID,
@@ -74,7 +77,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleObjDetail(playerActor 
 		return
 	}
 	var detail clientpb.SlgMapObjDetail
-	_ = proto.Unmarshal(ans.GetPayload(), &detail)
+	_ = proto.Unmarshal(ans.GetPayloadRaw(), &detail)
 	slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_OBJ_DETAIL_RESP, &clientpb.SlgObjDetailResp{
 		Code:   clientpb.ErrorCode_ERROR_CODE_OK,
 		Detail: &detail,
@@ -86,17 +89,17 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleObjDetail(playerActor 
 */
 func (slgWorldActionManager *SlgWorldActionManager) HandleMapSearch(playerActor *playeractor.PlayerActor, req *clientpb.SlgMapSearchReq) {
 	_, cityX, cityY := playerActor.State.Player.ActiveCityCoords(slgWorldActionManager.appConfig.Node.IsKvkMode())
-	raw, _ := json.Marshal(map[string]any{
-		"objType": int32(req.GetObjType()),
-		"level":   req.GetLevel(),
-		"originX": cityX,
-		"originY": cityY,
-	})
-	ans, err := actor.CallProtoWith[*rpcpb.SlgWorldDispatchCmdAnswer](slgWorldActionManager.actorManager, slgWorldActionManager.worldActorID(), &rpcpb.SlgWorldDispatchCmdAsk{
-		PlayerId: playerActor.ID.PlayerID,
-		CmdType:  WorldCmdMapSearch,
-		Payload:  raw,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.SlgWorldMapSearchAnswer](
+		slgWorldActionManager.actorManager,
+		slgWorldActionManager.worldActorID(),
+		&rpcpb.SlgWorldMapSearchAsk{
+			PlayerId: playerActor.ID.PlayerID,
+			ObjType:  int32(req.GetObjType()),
+			Level:    req.GetLevel(),
+			OriginX:  cityX,
+			OriginY:  cityY,
+		},
+	)
 	if err != nil || ans == nil || !ans.GetOk() {
 		slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MAP_SEARCH_RESP, &clientpb.SlgMapSearchResp{
 			Code:  clientpb.ErrorCode_ERROR_CODE_OK,
@@ -105,7 +108,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleMapSearch(playerActor 
 		return
 	}
 	var brief clientpb.SlgMapObjBrief
-	_ = proto.Unmarshal(ans.GetPayload(), &brief)
+	_ = proto.Unmarshal(ans.GetPayloadRaw(), &brief)
 	slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MAP_SEARCH_RESP, &clientpb.SlgMapSearchResp{
 		Code:   clientpb.ErrorCode_ERROR_CODE_OK,
 		Found:  true,
@@ -268,6 +271,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleRallyList(playerActor 
 功能: HandleRallyCreate 扣除发起者兵力并在 SlgRallyActor 内创建联盟集结房间
 */
 func (slgWorldActionManager *SlgWorldActionManager) HandleRallyCreate(playerActor *playeractor.PlayerActor, req *clientpb.SlgRallyCreateReq) {
+	// 1. 校验玩家已入盟并权威解析目标实体坐标与名称
 	player := playerActor.State.Player
 	if player.Doc.AllianceID <= 0 {
 		slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_CREATE_RESP, &clientpb.SlgRallyCreateResp{
@@ -275,6 +279,38 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleRallyCreate(playerActo
 		})
 		return
 	}
+	targetX := req.GetTargetX()
+	targetY := req.GetTargetY()
+	targetName := fmt.Sprintf("目标(%d,%d)", targetX, targetY)
+	if req.GetTargetObjId() > 0 {
+		detailAns, detailErr := actor.CallProtoWith[*rpcpb.SlgWorldObjDetailAnswer](
+			slgWorldActionManager.actorManager,
+			slgWorldActionManager.worldActorID(),
+			&rpcpb.SlgWorldObjDetailAsk{ObjId: req.GetTargetObjId()},
+		)
+		var detail clientpb.SlgMapObjDetail
+		if detailErr != nil || detailAns == nil || !detailAns.GetOk() || proto.Unmarshal(detailAns.GetPayloadRaw(), &detail) != nil || detail.GetBrief() == nil {
+			slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_CREATE_RESP, &clientpb.SlgRallyCreateResp{
+				Code: clientpb.ErrorCode_SLG_TARGET_INVALID,
+			})
+			return
+		}
+		targetX = detail.GetBrief().GetX()
+		targetY = detail.GetBrief().GetY()
+		if detail.GetBrief().GetName() != "" {
+			targetName = detail.GetBrief().GetName()
+		} else {
+			targetName = fmt.Sprintf("目标(%d,%d)", targetX, targetY)
+		}
+	}
+	if targetX < 0 || targetX >= worldmodel.DefaultMapSize || targetY < 0 || targetY >= worldmodel.DefaultMapSize {
+		slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_CREATE_RESP, &clientpb.SlgRallyCreateResp{
+			Code: clientpb.ErrorCode_SLG_TARGET_INVALID,
+		})
+		return
+	}
+
+	// 2. 校验并预扣发起者城内空闲兵力
 	units := make(map[int32]int32)
 	var total int32
 	for unitID, count := range req.GetUnitId_2CountMap() {
@@ -298,29 +334,32 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleRallyCreate(playerActo
 	for unitID, count := range units {
 		player.Doc.SlgData.IdleTroops[unitID] -= count
 	}
+
+	// 3. 在联盟集结 Actor 内建房，失败时原地退回预扣兵力
 	_, cityX, cityY := player.ActiveCityCoords(slgWorldActionManager.appConfig.Node.IsKvkMode())
 	warHallLv := player.Doc.SlgData.Buildings[14]
 	maxTroops := int32(20000 + warHallLv*5000)
 
-	info, code := slgWorldActionManager.slgRallyService.CreateRally(player.Doc.AllianceID, map[string]any{
-		"serverId":       slgWorldActionManager.appConfig.Node.EffectiveServerID(),
-		"allianceId":     player.Doc.AllianceID,
-		"allianceTag":    player.Doc.AllianceTag,
-		"homeSectorId":   player.Doc.HomeSectorID,
-		"leaderPlayerId": player.Doc.PlayerID,
-		"leaderName":     player.Doc.Nickname,
-		"leaderCityX":    cityX,
-		"leaderCityY":    cityY,
-		"targetObjId":    req.GetTargetObjId(),
-		"targetTroopId":  req.GetTargetTroopId(),
-		"targetName":     fmt.Sprintf("目标(%d,%d)", req.GetTargetX(), req.GetTargetY()),
-		"targetX":        req.GetTargetX(),
-		"targetY":        req.GetTargetY(),
-		"prepareSec":     req.GetPrepareSec(),
-		"maxTroops":      maxTroops,
-		"heroIds":        req.GetHeroIds(),
-		"units":          units,
-		"attrSnapshot":   player.AttrTable.ToBattleSnapshot(),
+	attrRaw, _ := json.Marshal(player.AttrTable.ToBattleSnapshot())
+	info, code := slgWorldActionManager.slgRallyService.CreateRally(player.Doc.AllianceID, &rpcpb.SlgRallyCreateAsk{
+		ServerId:        slgWorldActionManager.appConfig.Node.EffectiveServerID(),
+		AllianceId:      player.Doc.AllianceID,
+		AllianceTag:     player.Doc.AllianceTag,
+		HomeSectorId:    player.Doc.HomeSectorID,
+		LeaderPlayerId:  player.Doc.PlayerID,
+		LeaderName:      player.Doc.Nickname,
+		LeaderCityX:     cityX,
+		LeaderCityY:     cityY,
+		TargetObjId:     req.GetTargetObjId(),
+		TargetTroopId:   req.GetTargetTroopId(),
+		TargetName:      targetName,
+		TargetX:         targetX,
+		TargetY:         targetY,
+		PrepareSec:      req.GetPrepareSec(),
+		MaxTroops:       maxTroops,
+		HeroIds:         req.GetHeroIds(),
+		Units:           units,
+		AttrSnapshotRaw: attrRaw,
 	})
 	if code != clientpb.ErrorCode_ERROR_CODE_OK {
 		for unitID, count := range units {
@@ -370,15 +409,16 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleRallyJoin(playerActor 
 		player.Doc.SlgData.IdleTroops[unitID] -= count
 	}
 	_, cityX, cityY := player.ActiveCityCoords(slgWorldActionManager.appConfig.Node.IsKvkMode())
-	info, code := slgWorldActionManager.slgRallyService.JoinRally(req.GetRallyId(), map[string]any{
-		"playerId":     player.Doc.PlayerID,
-		"nickname":     player.Doc.Nickname,
-		"allianceId":   player.Doc.AllianceID,
-		"heroIds":      req.GetHeroIds(),
-		"units":        units,
-		"homeCityX":    cityX,
-		"homeCityY":    cityY,
-		"attrSnapshot": player.AttrTable.ToBattleSnapshot(),
+	attrRaw, _ := json.Marshal(player.AttrTable.ToBattleSnapshot())
+	info, code := slgWorldActionManager.slgRallyService.JoinRally(req.GetRallyId(), &rpcpb.SlgRallyJoinAsk{
+		PlayerId:        player.Doc.PlayerID,
+		Nickname:        player.Doc.Nickname,
+		AllianceId:      player.Doc.AllianceID,
+		HeroIds:         req.GetHeroIds(),
+		Units:           units,
+		HomeCityX:       cityX,
+		HomeCityY:       cityY,
+		AttrSnapshotRaw: attrRaw,
 	})
 	if code != clientpb.ErrorCode_ERROR_CODE_OK {
 		for unitID, count := range units {
@@ -408,10 +448,11 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleRallyKickOrCancel(play
 功能: HandleWonderInfo 查询大地图中央王座、关隘与圣坛等战略建筑占领归属信息
 */
 func (slgWorldActionManager *SlgWorldActionManager) HandleWonderInfo(playerActor *playeractor.PlayerActor) {
-	ans, err := actor.CallProtoWith[*rpcpb.SlgWorldDispatchCmdAnswer](slgWorldActionManager.actorManager, slgWorldActionManager.worldActorID(), &rpcpb.SlgWorldDispatchCmdAsk{
-		PlayerId: playerActor.ID.PlayerID,
-		CmdType:  WorldCmdWonderInfo,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.SlgWorldWonderInfoAnswer](
+		slgWorldActionManager.actorManager,
+		slgWorldActionManager.worldActorID(),
+		&rpcpb.SlgWorldWonderInfoAsk{PlayerId: playerActor.ID.PlayerID},
+	)
 	if err != nil || ans == nil || !ans.GetOk() {
 		slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_WONDER_INFO_RESP, &clientpb.SlgWonderInfoResp{
 			Code: clientpb.ErrorCode_ERROR_CODE_UNKNOWN,
@@ -419,6 +460,6 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleWonderInfo(playerActor
 		return
 	}
 	var resp clientpb.SlgWonderInfoResp
-	_ = proto.Unmarshal(ans.GetPayload(), &resp)
+	_ = proto.Unmarshal(ans.GetPayloadRaw(), &resp)
 	slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_WONDER_INFO_RESP, &resp)
 }

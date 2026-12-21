@@ -1,4 +1,4 @@
-package actor
+package model
 
 import worldsub "simplegoactor/server/common/db/subdoc/world"
 

@@ -16,7 +16,6 @@ import (
 	"simplegoactor/server/game"
 	"simplegoactor/server/game/modules/slgregion"
 	regionactor "simplegoactor/server/game/modules/slgregion/actor"
-	regionmgr "simplegoactor/server/game/modules/slgregion/manager"
 	worldmodel "simplegoactor/server/game/modules/slgworld/model"
 )
 
@@ -51,9 +50,12 @@ func TestSlgRegionCrossBoundaryHandover(t *testing.T) {
 
 	// 注册 RegionActor 处理器（真实节点在 container.Start 时统一执行 RegisterActorHandlers）
 	rb := actor.ServeWith[regionactor.SlgRegionActorID, *regionactor.SlgRegionActorState](am)
-	actor.ProtoRequestSpawn[*rpcpb.SlgRegionInitAsk, *rpcpb.SlgRegionInitAnswer](rb, regionSvc.HandleRegionInit)
-	actor.ProtoRequestSpawn[*rpcpb.SlgRegionOpAsk, *rpcpb.SlgRegionOpAnswer](rb, regionSvc.HandleRegionOp)
-	actor.ProtoRequest[*rpcpb.SlgRegionTickAsk, *rpcpb.SlgRegionTickAnswer](rb, regionSvc.HandleRegionTick)
+	actor.ProtoRequestSpawn[*rpcpb.SlgRegionInitAsk, *rpcpb.SlgRegionInitAnswer](rb, regionSvc.HandleInitRegion)
+	actor.ProtoRequestSpawn[*rpcpb.SlgRegionSpawnTroopAsk, *rpcpb.SlgRegionSpawnTroopAnswer](rb, regionSvc.HandleSpawnRegionTroop)
+	actor.ProtoRequestSpawn[*rpcpb.SlgRegionTroopHandoverAsk, *rpcpb.SlgRegionTroopHandoverAnswer](rb, regionSvc.HandleHandoverRegionTroop)
+	actor.ProtoRequestSpawn[*rpcpb.SlgRegionLineSyncAsk, *rpcpb.SlgRegionLineSyncAnswer](rb, regionSvc.HandleSyncRegionMarchLine)
+	actor.ProtoRequestSpawn[*rpcpb.SlgRegionCountPlayerTroopsAsk, *rpcpb.SlgRegionCountPlayerTroopsAnswer](rb, regionSvc.HandleCountRegionPlayerTroops)
+	actor.ProtoRequest[*rpcpb.SlgRegionTickAsk, *rpcpb.SlgRegionTickAnswer](rb, regionSvc.HandleTickRegionTroops)
 
 	// 初始化相邻两个 Region：(0, 0) [x:0..99] 与 (1, 0) [x:100..199]
 	for _, coord := range [][2]int32{{0, 0}, {1, 0}} {
@@ -92,7 +94,12 @@ func TestSlgRegionCrossBoundaryHandover(t *testing.T) {
 		LastTickMs:   nowMs,
 	}
 
-	ans, err := regionSvc.CallRegion(0, 0, regionmgr.RegionOpSpawnTroop, tr)
+	troopJSON, _ := json.Marshal(tr)
+	ans, err := actor.CallProtoWith[*rpcpb.SlgRegionSpawnTroopAnswer](
+		am,
+		regionactor.SlgRegionActorID{ServerID: 1, RX: 0, RY: 0},
+		&rpcpb.SlgRegionSpawnTroopAsk{TroopJson: troopJSON},
+	)
 	if err != nil || !ans.GetOk() {
 		t.Fatalf("spawn troop in Region(0,0) failed: %v", err)
 	}
@@ -103,22 +110,24 @@ func TestSlgRegionCrossBoundaryHandover(t *testing.T) {
 	})
 	time.Sleep(80 * time.Millisecond)
 
-	countIn := func(rx, ry int32) int32 {
-		res, callErr := regionSvc.CallRegion(rx, ry, regionmgr.RegionOpCountPlayerTroops, map[string]any{"playerId": int64(10001)})
-		if callErr != nil || res == nil || !res.GetOk() {
-			t.Fatalf("count troops in (%d,%d) failed: %v", rx, ry, callErr)
-		}
-		var out struct {
-			Count int32 `json:"count"`
-		}
-		_ = json.Unmarshal(res.GetPayload(), &out)
-		return out.Count
+	ans0, err0 := actor.CallProtoWith[*rpcpb.SlgRegionCountPlayerTroopsAnswer](
+		am,
+		regionactor.SlgRegionActorID{ServerID: 1, RX: 0, RY: 0},
+		&rpcpb.SlgRegionCountPlayerTroopsAsk{PlayerId: 10001},
+	)
+	if err0 != nil || ans0 == nil || !ans0.GetOk() {
+		t.Fatalf("count troops in (0,0) failed: %v", err0)
 	}
-
-	c0 := countIn(0, 0)
-	c1 := countIn(1, 0)
-	if c0 != 0 || c1 != 1 {
-		t.Fatalf("cross-region handover mismatch: Region(0,0)=%d (want 0), Region(1,0)=%d (want 1)", c0, c1)
+	ans1, err1 := actor.CallProtoWith[*rpcpb.SlgRegionCountPlayerTroopsAnswer](
+		am,
+		regionactor.SlgRegionActorID{ServerID: 1, RX: 1, RY: 0},
+		&rpcpb.SlgRegionCountPlayerTroopsAsk{PlayerId: 10001},
+	)
+	if err1 != nil || ans1 == nil || !ans1.GetOk() {
+		t.Fatalf("count troops in (1,0) failed: %v", err1)
+	}
+	if ans0.GetCount() != 0 || ans1.GetCount() != 1 {
+		t.Fatalf("cross-region handover mismatch: Region(0,0)=%d (want 0), Region(1,0)=%d (want 1)", ans0.GetCount(), ans1.GetCount())
 	}
 	if rx, ry := worldmodel.SharedTerrainMap().RegionOf(102, 50); rx != 1 || ry != 0 {
 		t.Fatalf("unexpected region mapping: (%d,%d)", rx, ry)

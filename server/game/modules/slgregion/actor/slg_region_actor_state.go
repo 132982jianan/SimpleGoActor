@@ -3,6 +3,7 @@ package actor
 import (
 	"simplegoactor/server/common/db"
 	"simplegoactor/server/common/proto/clientpb"
+	"simplegoactor/server/game/modules/slgregion/model"
 )
 
 /*
@@ -20,7 +21,7 @@ type SlgRegionActorState struct {
 	TroopMap        map[int64]*db.DbSlgTroop         //当前 Region 内全部存活行军部队映射表
 	TroopBattleID   map[int64]int64                  //部队 ID 到当前进行中战局 ID 的映射
 	PassingLines    map[int64]*clientpb.SlgMarchLine //穿过当前 Region 视口的维度二行军光轨映射表
-	AoiCells        [5][5]*SlgAoiCell                //当前 Region 内 5×5 AOI 空间分桶二维数组
+	AoiCells        [5][5]*model.SlgAoiCell          //当前 Region 内 5×5 AOI 空间分桶二维数组
 	WatcherCells    map[int64]map[[2]int32]bool      //玩家 ID 到其在本块订阅的 AOI 桶坐标集合映射
 	DirtyObjIDs     map[int64]bool                   //待落盘持久化的脏静态对象 ID 集合
 	DeletedObjIDs   map[int64]bool                   //待从 MongoDB 删除的静态对象 ID 集合

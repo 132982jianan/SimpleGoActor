@@ -1,7 +1,6 @@
 package slgrally
 
 import (
-	"encoding/json"
 	"sync"
 	"time"
 
@@ -54,9 +53,7 @@ func (slgRallyService *SlgRallyService) Start() error {
 			case <-slgRallyService.stopCh:
 				return
 			case <-ticker.C:
-				actor.BroadcastProtoWith[rallyactor.SlgRallyActorID](slgRallyService.actorManager, &rpcpb.SlgRallyOpAsk{
-					OpType: manager.RallyOpTick,
-				})
+				actor.BroadcastProtoWith[rallyactor.SlgRallyActorID](slgRallyService.actorManager, &rpcpb.SlgRallyTickAsk{})
 			}
 		}
 	}()
@@ -87,17 +84,17 @@ func (slgRallyService *SlgRallyService) ActiveRallyCount() int32 {
 /*
 功能: CreateRally 创建新联盟集结并登记到联盟索引
 */
-func (slgRallyService *SlgRallyService) CreateRally(allianceID int64, payloadMap map[string]any) (*clientpb.SlgRallyInfo, clientpb.ErrorCode) {
+func (slgRallyService *SlgRallyService) CreateRally(allianceID int64, ask *rpcpb.SlgRallyCreateAsk) (*clientpb.SlgRallyInfo, clientpb.ErrorCode) {
 	rallyID, err := slgRallyService.idService.NextRallyID()
 	if err != nil {
 		return nil, clientpb.ErrorCode_ERROR_CODE_UNKNOWN
 	}
-	payloadMap["rallyId"] = rallyID
-	raw, _ := json.Marshal(payloadMap)
-	ans, err := actor.CallProtoWith[*rpcpb.SlgRallyOpAnswer](slgRallyService.actorManager, rallyactor.SlgRallyActorID{RallyID: rallyID}, &rpcpb.SlgRallyOpAsk{
-		OpType:  manager.RallyOpCreate,
-		Payload: raw,
-	})
+	ask.RallyId = rallyID
+	ans, err := actor.CallProtoWith[*rpcpb.SlgRallyCreateAnswer](
+		slgRallyService.actorManager,
+		rallyactor.SlgRallyActorID{RallyID: rallyID},
+		ask,
+	)
 	if err != nil || ans == nil || !ans.GetOk() {
 		return nil, clientpb.ErrorCode_ERROR_CODE_UNKNOWN
 	}
@@ -112,19 +109,19 @@ func (slgRallyService *SlgRallyService) CreateRally(allianceID int64, payloadMap
 	slgRallyService.mu.Unlock()
 
 	var info clientpb.SlgRallyInfo
-	_ = proto.Unmarshal(ans.GetPayload(), &info)
+	_ = proto.Unmarshal(ans.GetPayloadRaw(), &info)
 	return &info, clientpb.ErrorCode_ERROR_CODE_OK
 }
 
 /*
 功能: JoinRally 加入指定集结
 */
-func (slgRallyService *SlgRallyService) JoinRally(rallyID int64, payloadMap map[string]any) (*clientpb.SlgRallyInfo, clientpb.ErrorCode) {
-	raw, _ := json.Marshal(payloadMap)
-	ans, err := actor.CallProtoWith[*rpcpb.SlgRallyOpAnswer](slgRallyService.actorManager, rallyactor.SlgRallyActorID{RallyID: rallyID}, &rpcpb.SlgRallyOpAsk{
-		OpType:  manager.RallyOpJoin,
-		Payload: raw,
-	})
+func (slgRallyService *SlgRallyService) JoinRally(rallyID int64, ask *rpcpb.SlgRallyJoinAsk) (*clientpb.SlgRallyInfo, clientpb.ErrorCode) {
+	ans, err := actor.CallProtoWith[*rpcpb.SlgRallyJoinAnswer](
+		slgRallyService.actorManager,
+		rallyactor.SlgRallyActorID{RallyID: rallyID},
+		ask,
+	)
 	if err != nil || ans == nil {
 		return nil, clientpb.ErrorCode_SLG_RALLY_NOT_FOUND
 	}
@@ -132,7 +129,7 @@ func (slgRallyService *SlgRallyService) JoinRally(rallyID int64, payloadMap map[
 		return nil, clientpb.ErrorCode(ans.GetErrorCode())
 	}
 	var info clientpb.SlgRallyInfo
-	_ = proto.Unmarshal(ans.GetPayload(), &info)
+	_ = proto.Unmarshal(ans.GetPayloadRaw(), &info)
 	return &info, clientpb.ErrorCode_ERROR_CODE_OK
 }
 
@@ -140,15 +137,15 @@ func (slgRallyService *SlgRallyService) JoinRally(rallyID int64, payloadMap map[
 功能: KickOrCancel 集结踢人或解散
 */
 func (slgRallyService *SlgRallyService) KickOrCancel(rallyID int64, operatorID int64, cancelAll bool, targetID int64) (*clientpb.SlgRallyInfo, clientpb.ErrorCode) {
-	raw, _ := json.Marshal(map[string]any{
-		"operatorId": operatorID,
-		"cancelAll":  cancelAll,
-		"targetId":   targetID,
-	})
-	ans, err := actor.CallProtoWith[*rpcpb.SlgRallyOpAnswer](slgRallyService.actorManager, rallyactor.SlgRallyActorID{RallyID: rallyID}, &rpcpb.SlgRallyOpAsk{
-		OpType:  manager.RallyOpKickCancel,
-		Payload: raw,
-	})
+	ans, err := actor.CallProtoWith[*rpcpb.SlgRallyKickCancelAnswer](
+		slgRallyService.actorManager,
+		rallyactor.SlgRallyActorID{RallyID: rallyID},
+		&rpcpb.SlgRallyKickCancelAsk{
+			OperatorId: operatorID,
+			CancelAll:  cancelAll,
+			TargetId:   targetID,
+		},
+	)
 	if err != nil || ans == nil {
 		return nil, clientpb.ErrorCode_SLG_RALLY_NOT_FOUND
 	}
@@ -156,7 +153,7 @@ func (slgRallyService *SlgRallyService) KickOrCancel(rallyID int64, operatorID i
 		return nil, clientpb.ErrorCode(ans.GetErrorCode())
 	}
 	var info clientpb.SlgRallyInfo
-	_ = proto.Unmarshal(ans.GetPayload(), &info)
+	_ = proto.Unmarshal(ans.GetPayloadRaw(), &info)
 	return &info, clientpb.ErrorCode_ERROR_CODE_OK
 }
 
@@ -175,15 +172,17 @@ func (slgRallyService *SlgRallyService) ListAllianceRallies(allianceID int64) []
 	var result []*clientpb.SlgRallyInfo
 	var stale []int64
 	for _, rid := range ids {
-		ans, err := actor.CallProtoWith[*rpcpb.SlgRallyOpAnswer](slgRallyService.actorManager, rallyactor.SlgRallyActorID{RallyID: rid}, &rpcpb.SlgRallyOpAsk{
-			OpType: manager.RallyOpQuery,
-		})
+		ans, err := actor.CallProtoWith[*rpcpb.SlgRallyQueryAnswer](
+			slgRallyService.actorManager,
+			rallyactor.SlgRallyActorID{RallyID: rid},
+			&rpcpb.SlgRallyQueryAsk{},
+		)
 		if err != nil || ans == nil || !ans.GetOk() {
 			stale = append(stale, rid)
 			continue
 		}
 		var info clientpb.SlgRallyInfo
-		_ = proto.Unmarshal(ans.GetPayload(), &info)
+		_ = proto.Unmarshal(ans.GetPayloadRaw(), &info)
 		if info.GetState() >= 4 {
 			stale = append(stale, rid)
 			continue
@@ -201,15 +200,50 @@ func (slgRallyService *SlgRallyService) ListAllianceRallies(allianceID int64) []
 }
 
 /*
-功能: HandleRallyOp 在 SlgRallyActor 邮箱内串行处理集结创建、加入、到达、解散与发车
+功能: HandleCreateRallyRoom Actor 邮箱回调：创建联盟集结房间
 */
-func (slgRallyService *SlgRallyService) HandleRallyOp(a *rallyactor.SlgRallyActor, ask *rpcpb.SlgRallyOpAsk) (*rpcpb.SlgRallyOpAnswer, error) {
-	return slgRallyService.slgRallyManager.HandleRallyOp(a, ask)
+func (slgRallyService *SlgRallyService) HandleCreateRallyRoom(slgRallyActor *rallyactor.SlgRallyActor, ask *rpcpb.SlgRallyCreateAsk) (*rpcpb.SlgRallyCreateAnswer, error) {
+	return slgRallyService.slgRallyManager.HandleCreateRallyRoom(slgRallyActor, ask)
 }
 
 /*
-功能: HandleRallyShutdown 优雅停服时安全退还集结内全部兵力并关闭 SlgRallyActor
+功能: HandleJoinRallyRoom Actor 邮箱回调：盟友加入集结房间
 */
-func (slgRallyService *SlgRallyService) HandleRallyShutdown(slgRallyActor *rallyactor.SlgRallyActor, _ *rpcpb.SlgRallyShutdownAsk) (*rpcpb.SlgRallyShutdownAnswer, error) {
-	return slgRallyService.slgRallyManager.HandleRallyShutdown(slgRallyActor)
+func (slgRallyService *SlgRallyService) HandleJoinRallyRoom(slgRallyActor *rallyactor.SlgRallyActor, ask *rpcpb.SlgRallyJoinAsk) (*rpcpb.SlgRallyJoinAnswer, error) {
+	return slgRallyService.slgRallyManager.HandleJoinRallyRoom(slgRallyActor, ask)
+}
+
+/*
+功能: HandleMarkRallyMemberArrived Actor 邮箱回调：标记集结成员抵达队长主城
+*/
+func (slgRallyService *SlgRallyService) HandleMarkRallyMemberArrived(slgRallyActor *rallyactor.SlgRallyActor, ask *rpcpb.SlgRallyArriveAsk) (*rpcpb.SlgRallyArriveAnswer, error) {
+	return slgRallyService.slgRallyManager.HandleMarkRallyMemberArrived(slgRallyActor, ask)
+}
+
+/*
+功能: HandleKickOrCancelRally Actor 邮箱回调：队长踢人或解散集结
+*/
+func (slgRallyService *SlgRallyService) HandleKickOrCancelRally(slgRallyActor *rallyactor.SlgRallyActor, ask *rpcpb.SlgRallyKickCancelAsk) (*rpcpb.SlgRallyKickCancelAnswer, error) {
+	return slgRallyService.slgRallyManager.HandleKickOrCancelRally(slgRallyActor, ask)
+}
+
+/*
+功能: HandleTickRallyCountdown Actor 邮箱回调：1 秒周期驱动集结倒计时与发车
+*/
+func (slgRallyService *SlgRallyService) HandleTickRallyCountdown(slgRallyActor *rallyactor.SlgRallyActor, ask *rpcpb.SlgRallyTickAsk) (*rpcpb.SlgRallyTickAnswer, error) {
+	return slgRallyService.slgRallyManager.HandleTickRallyCountdown(slgRallyActor, ask)
+}
+
+/*
+功能: HandleQueryRallyDetail Actor 邮箱回调：查询集结房间详情
+*/
+func (slgRallyService *SlgRallyService) HandleQueryRallyDetail(slgRallyActor *rallyactor.SlgRallyActor, ask *rpcpb.SlgRallyQueryAsk) (*rpcpb.SlgRallyQueryAnswer, error) {
+	return slgRallyService.slgRallyManager.HandleQueryRallyDetail(slgRallyActor, ask)
+}
+
+/*
+功能: HandleShutdownRallyRoom 优雅停服时安全退还集结内全部兵力并关闭 SlgRallyActor
+*/
+func (slgRallyService *SlgRallyService) HandleShutdownRallyRoom(slgRallyActor *rallyactor.SlgRallyActor, _ *rpcpb.SlgRallyShutdownAsk) (*rpcpb.SlgRallyShutdownAnswer, error) {
+	return slgRallyService.slgRallyManager.HandleShutdownRallyRoom(slgRallyActor)
 }

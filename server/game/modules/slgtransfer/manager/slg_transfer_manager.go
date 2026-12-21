@@ -11,6 +11,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"google.golang.org/protobuf/proto"
 
+	"simplegoactor/server/common/actor"
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
@@ -22,7 +23,7 @@ import (
 	"simplegoactor/server/game/modules/player"
 	playeractor "simplegoactor/server/game/modules/player/actor"
 	"simplegoactor/server/game/modules/rank"
-	"simplegoactor/server/game/modules/session"
+	sessionactor "simplegoactor/server/game/modules/session/actor"
 	"simplegoactor/server/game/modules/slgworld"
 )
 
@@ -31,8 +32,8 @@ import (
 */
 type SlgTransferManager struct {
 	appConfig       *config.AppConfig         `inject:""` //读取当前节点配置、业务服号、监听端口与运行模式
+	actorManager    *actor.ActorManager       `inject:""` //直接向 PlayerActor 与 SessionActor 投递强关或返乡消息
 	playerService   *player.PlayerService     `inject:""` //调度 PlayerActor 回发客户端消息、更新数据与持久化主档
-	sessionService  *session.SessionService   `inject:""` //向在线客户端 Session 下发加密协议帧或执行强制断线
 	slgWorldService *slgworld.SlgWorldService `inject:""` //协调大地图落城、摘城、迁城、视口订阅、出征与部队召回
 	rankService     *rank.RankService         `inject:""` //维护本服内存跳表三榜并代理查询 KvK 跨服三榜
 
@@ -320,6 +321,29 @@ func (slgTransferManager *SlgTransferManager) HandleMigratePreview(playerActor *
 }
 
 /*
+功能: replyMigrateError 向客户端下发永久迁服失败错误码
+*/
+func (slgTransferManager *SlgTransferManager) replyMigrateError(playerActor *playeractor.PlayerActor, code clientpb.ErrorCode) {
+	slgTransferManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MIGRATE_SERVER_RESP, &clientpb.SlgMigrateServerResp{Code: code})
+}
+
+/*
+功能: rollbackMigrateOut 永久迁服失败时返还移民令、解除冻结并下发错误码
+*/
+func (slgTransferManager *SlgTransferManager) rollbackMigrateOut(playerActor *playeractor.PlayerActor, itemID int32, code clientpb.ErrorCode) {
+	playerActor.State.Player.AddItem(itemID, 1)
+	playerActor.State.Transferring = false
+	slgTransferManager.replyMigrateError(playerActor, code)
+}
+
+/*
+功能: replyKvkEnterError 向客户端下发进入 KvK 战场失败错误码
+*/
+func (slgTransferManager *SlgTransferManager) replyKvkEnterError(playerActor *playeractor.PlayerActor, code clientpb.ErrorCode) {
+	slgTransferManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_KVK_ENTER_RESP, &clientpb.SlgKvkEnterResp{Code: code})
+}
+
+/*
 功能: HandleMigrateServer 执行永久迁服（game1 <-> game2 严格跨库搬迁：冻结 -> 校验 -> 扣令 -> 摘城 -> 跨服快照落库建城 -> 更新账号索引 -> 删源档 -> 推送自动重连）
 */
 func (slgTransferManager *SlgTransferManager) HandleMigrateServer(playerActor *playeractor.PlayerActor, req *clientpb.SlgMigrateServerReq) {
@@ -328,57 +352,46 @@ func (slgTransferManager *SlgTransferManager) HandleMigrateServer(playerActor *p
 	globalCfg := config.Global()
 	nowMs := clock.NowMillis()
 
-	sendErr := func(code clientpb.ErrorCode) {
-		slgTransferManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MIGRATE_SERVER_RESP, &clientpb.SlgMigrateServerResp{Code: code})
-	}
-
 	if slgTransferManager.appConfig.Node.IsKvkMode() {
-		sendErr(clientpb.ErrorCode_SLG_MIGRATE_FORBIDDEN_IN_KVK)
+		slgTransferManager.replyMigrateError(playerActor, clientpb.ErrorCode_SLG_MIGRATE_FORBIDDEN_IN_KVK)
 		return
 	}
 	if targetSectorID == player.Doc.HomeSectorID || (targetSectorID != 1 && targetSectorID != 2) {
-		sendErr(clientpb.ErrorCode_SLG_MIGRATE_SAME_SECTOR)
+		slgTransferManager.replyMigrateError(playerActor, clientpb.ErrorCode_SLG_MIGRATE_SAME_SECTOR)
 		return
 	}
 	if player.Doc.AllianceID > 0 {
-		sendErr(clientpb.ErrorCode_SLG_MIGRATE_NEED_LEAVE_ALLIANCE)
+		slgTransferManager.replyMigrateError(playerActor, clientpb.ErrorCode_SLG_MIGRATE_NEED_LEAVE_ALLIANCE)
 		return
 	}
 	if player.Doc.LastMigrateAtMs > 0 && (nowMs-player.Doc.LastMigrateAtMs)/1000 < int64(globalCfg.SlgMigrateCooldownSec) {
-		sendErr(clientpb.ErrorCode_SLG_MIGRATE_COOLDOWN)
+		slgTransferManager.replyMigrateError(playerActor, clientpb.ErrorCode_SLG_MIGRATE_COOLDOWN)
 		return
 	}
 	if _, healthy := rpc.GetHealthyGameNode(targetSectorID); !healthy {
-		sendErr(clientpb.ErrorCode_SLG_MIGRATE_TARGET_UNAVAILABLE)
+		slgTransferManager.replyMigrateError(playerActor, clientpb.ErrorCode_SLG_MIGRATE_TARGET_UNAVAILABLE)
 		return
 	}
 	if mongo.Db.DbAccount != nil {
 		if dbAcc, _ := mongo.Db.DbAccount.FindOne(player.Doc.Account); dbAcc != nil && dbAcc.FindRoleByHomeSector(targetSectorID) != nil {
-			sendErr(clientpb.ErrorCode_SLG_MIGRATE_TARGET_HAS_ROLE)
+			slgTransferManager.replyMigrateError(playerActor, clientpb.ErrorCode_SLG_MIGRATE_TARGET_HAS_ROLE)
 			return
 		}
 	}
 	if !player.ConsumeItem(globalCfg.SlgMigrateItemId, 1) {
-		sendErr(clientpb.ErrorCode_BAG_ITEM_NOT_ENOUGH)
+		slgTransferManager.replyMigrateError(playerActor, clientpb.ErrorCode_BAG_ITEM_NOT_ENOUGH)
 		return
 	}
 
-	// Step 1: 冻结 PlayerActor 内城/出征操作
+	// 1. 冻结 PlayerActor 内城/出征操作并二次校验无在外部队后摘除源服主城
 	playerActor.State.Transferring = true
-	rollback := func(code clientpb.ErrorCode) {
-		player.AddItem(globalCfg.SlgMigrateItemId, 1)
-		playerActor.State.Transferring = false
-		sendErr(code)
-	}
-
-	// Step 2: 进程内二次校验无在外部队并摘除源服主城
 	oldCityObjID := player.Doc.SlgCityObjID
 	if ok, code := slgTransferManager.slgWorldService.RemoveCityForTransfer(player.Doc.PlayerID, oldCityObjID, true); !ok {
-		rollback(code)
+		slgTransferManager.rollbackMigrateOut(playerActor, globalCfg.SlgMigrateItemId, code)
 		return
 	}
 
-	// Step 3: 导出完整 DbPlayer JSON 快照并跨服 gRPC 迁入目标游戏服
+	// 2. 导出完整 DbPlayer JSON 快照并跨服 gRPC 迁入目标游戏服
 	snapshotBytes, _ := json.Marshal(player.Doc)
 	ans, err := rpc.CallGame(targetSectorID, rpcpb.GameRpcServiceClient.TransferPlayerIn, &rpcpb.GameTransferPlayerInAsk{
 		ChangeType:       rpcpb.ChangeServerType_CHANGE_SERVER_MIGRATE,
@@ -390,7 +403,6 @@ func (slgTransferManager *SlgTransferManager) HandleMigrateServer(playerActor *p
 		IssueRedirectTok: true,
 	})
 	if err != nil || ans == nil || !ans.GetOk() {
-		// 目标服接收失败：原地恢复源服主城与移民令，零损失！
 		_, _, _, _ = slgTransferManager.slgWorldService.EnsurePlayerCity(
 			player.Doc.PlayerID, player.Doc.Nickname, player.Doc.AllianceID, player.Doc.AllianceTag,
 			player.Doc.HomeSectorID, player.CastleLevel(), player.Doc.SlgData.Power, oldCityObjID,
@@ -399,11 +411,11 @@ func (slgTransferManager *SlgTransferManager) HandleMigrateServer(playerActor *p
 		if ans != nil && ans.GetErrorCode() > 0 {
 			code = clientpb.ErrorCode(ans.GetErrorCode())
 		}
-		rollback(code)
+		slgTransferManager.rollbackMigrateOut(playerActor, globalCfg.SlgMigrateItemId, code)
 		return
 	}
 
-	// Step 4: 更新 global.db_account 角色归属服、删除源服旧档与源服跳表
+	// 3. 更新 global.db_account 角色归属服、删除源服旧档与源服跳表
 	fromSector := player.Doc.HomeSectorID
 	if mongo.Db.DbAccount != nil {
 		_, _ = mongo.Db.DbAccount.UpdateOne(
@@ -426,7 +438,7 @@ func (slgTransferManager *SlgTransferManager) HandleMigrateServer(playerActor *p
 		ToSector:   targetSectorID,
 	})
 
-	// Step 5: 推送无感自动重连重定向包并优雅关闭旧服会话与旧 PlayerActor
+	// 4. 推送无感自动重连重定向包并优雅关闭旧服会话与旧 PlayerActor
 	slgTransferManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MIGRATE_SERVER_RESP, &clientpb.SlgMigrateServerResp{
 		Code:           clientpb.ErrorCode_ERROR_CODE_OK,
 		TargetServerId: targetSectorID,
@@ -450,7 +462,13 @@ func (slgTransferManager *SlgTransferManager) HandleMigrateServer(playerActor *p
 	playerActor.State.SessionID = 0
 	playerActor.Close()
 	if oldSessionID > 0 {
-		slgTransferManager.sessionService.NotifyForceClose(oldSessionID, clientpb.LogoutReason_LOGOUT_SERVER_TRANSFER, "迁服切换完成")
+		_ = slgTransferManager.actorManager.PostProto(
+			sessionactor.SessionActorID{SessionID: oldSessionID},
+			&rpcpb.SessionForceCloseAsk{
+				LogoutReason: int32(clientpb.LogoutReason_LOGOUT_SERVER_TRANSFER),
+				Message:      "迁服切换完成",
+			},
+		)
 	}
 }
 
@@ -493,30 +511,27 @@ func (slgTransferManager *SlgTransferManager) HandleKvkEnter(playerActor *player
 		kvkServerID = 1001
 	}
 
-	sendErr := func(code clientpb.ErrorCode) {
-		slgTransferManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_KVK_ENTER_RESP, &clientpb.SlgKvkEnterResp{Code: code})
-	}
 	if slgTransferManager.appConfig.Node.IsKvkMode() {
-		sendErr(clientpb.ErrorCode_SLG_KVK_ALREADY_IN)
+		slgTransferManager.replyKvkEnterError(playerActor, clientpb.ErrorCode_SLG_KVK_ALREADY_IN)
 		return
 	}
-	// 校验 Center 当前是否处于激战期（Phase == 3）
+	// 1. 校验 Center 当前是否处于激战期（Phase == 3）且无在外部队并扣除传送令
 	kvkInfo, err := rpc.CallCenter(rpcpb.CenterRpcServiceClient.KvkGetInfo, &rpcpb.CenterKvkGetInfoAsk{PlayerId: player.Doc.PlayerID})
 	if err != nil || kvkInfo == nil || kvkInfo.GetPhase() != 3 {
-		sendErr(clientpb.ErrorCode_SLG_KVK_NOT_FIGHTING)
+		slgTransferManager.replyKvkEnterError(playerActor, clientpb.ErrorCode_SLG_KVK_NOT_FIGHTING)
 		return
 	}
 	if slgTransferManager.slgWorldService.CountActiveTroops(player.Doc.PlayerID) > 0 {
-		sendErr(clientpb.ErrorCode_SLG_MIGRATE_HAS_ACTIVE_MARCH)
+		slgTransferManager.replyKvkEnterError(playerActor, clientpb.ErrorCode_SLG_MIGRATE_HAS_ACTIVE_MARCH)
 		return
 	}
 	if !player.ConsumeItem(globalCfg.SlgKvkTeleportItemId, 1) {
-		sendErr(clientpb.ErrorCode_BAG_ITEM_NOT_ENOUGH)
+		slgTransferManager.replyKvkEnterError(playerActor, clientpb.ErrorCode_BAG_ITEM_NOT_ENOUGH)
 		return
 	}
 
+	// 2. 原服主城置为 CROSS_WAR_SHADOW 虚影并跨服投递完整快照至 1001 战场
 	playerActor.State.Transferring = true
-	// 原服主城置为 CROSS_WAR_SHADOW 免战虚影（保留原坐标不丢地）
 	slgTransferManager.slgWorldService.SetCityCrossShadow(player.Doc.PlayerID, true)
 
 	snapshotBytes, _ := json.Marshal(player.Doc)
@@ -533,7 +548,7 @@ func (slgTransferManager *SlgTransferManager) HandleKvkEnter(playerActor *player
 		slgTransferManager.slgWorldService.SetCityCrossShadow(player.Doc.PlayerID, false)
 		player.AddItem(globalCfg.SlgKvkTeleportItemId, 1)
 		playerActor.State.Transferring = false
-		sendErr(clientpb.ErrorCode_ERROR_CODE_SERVICE_UNAVAILABLE)
+		slgTransferManager.replyKvkEnterError(playerActor, clientpb.ErrorCode_ERROR_CODE_SERVICE_UNAVAILABLE)
 		return
 	}
 
@@ -575,7 +590,13 @@ func (slgTransferManager *SlgTransferManager) HandleKvkEnter(playerActor *player
 	playerActor.State.SessionID = 0
 	playerActor.Close()
 	if oldSessionID > 0 {
-		slgTransferManager.sessionService.NotifyForceClose(oldSessionID, clientpb.LogoutReason_LOGOUT_SERVER_TRANSFER, "进入 KvK 战场")
+		_ = slgTransferManager.actorManager.PostProto(
+			sessionactor.SessionActorID{SessionID: oldSessionID},
+			&rpcpb.SessionForceCloseAsk{
+				LogoutReason: int32(clientpb.LogoutReason_LOGOUT_SERVER_TRANSFER),
+				Message:      "进入 KvK 战场",
+			},
+		)
 	}
 }
 
@@ -664,7 +685,13 @@ func (slgTransferManager *SlgTransferManager) RunPlayerKvkExit(playerActor *play
 		oldSessionID := playerActor.State.SessionID
 		playerActor.State.SessionID = 0
 		playerActor.Close()
-		slgTransferManager.sessionService.NotifyForceClose(oldSessionID, clientpb.LogoutReason_LOGOUT_SERVER_TRANSFER, "KvK 返乡完成")
+		_ = slgTransferManager.actorManager.PostProto(
+			sessionactor.SessionActorID{SessionID: oldSessionID},
+			&rpcpb.SessionForceCloseAsk{
+				LogoutReason: int32(clientpb.LogoutReason_LOGOUT_SERVER_TRANSFER),
+				Message:      "KvK 返乡完成",
+			},
+		)
 	} else {
 		playerActor.Close()
 	}
@@ -691,8 +718,13 @@ func (slgTransferManager *SlgTransferManager) HandleForceKvkReturnBatch(ask *rpc
 		if int64(idx) >= batchSize {
 			break
 		}
-		// 优先尝试通知在线 PlayerActor
-		if slgTransferManager.playerService.RequestForceReturnKvk(doc.PlayerID, true) {
+		// 优先尝试显式通知在线 PlayerActor 执行 KvK 返乡
+		forceAns, forceErr := actor.CallProtoWith[*rpcpb.PlayerForceReturnKvkAnswer](
+			slgTransferManager.actorManager,
+			playeractor.PlayerActorID{PlayerID: doc.PlayerID},
+			&rpcpb.PlayerForceReturnKvkAsk{OnlineRedirect: true},
+		)
+		if forceErr == nil && forceAns != nil && forceAns.GetOk() {
 			returned++
 			continue
 		}

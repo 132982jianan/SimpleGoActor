@@ -9,7 +9,7 @@ import (
 	"simplegoactor/server/common/proto/rpcpb"
 	accountactor "simplegoactor/server/game/modules/account/actor"
 	"simplegoactor/server/game/modules/account/manager"
-	"simplegoactor/server/game/modules/player"
+	playeractor "simplegoactor/server/game/modules/player/actor"
 	"simplegoactor/server/game/modules/session"
 	sessionactor "simplegoactor/server/game/modules/session/actor"
 )
@@ -20,7 +20,6 @@ import (
 type AccountService struct {
 	actorManager   *actor.ActorManager     `inject:""` //用于按 ActorID 调度、投递或注册各类业务 Actor 消息
 	accountManager *manager.AccountManager `inject:""` //执行账号凭证校验、跨服 Token 核验与踢号逻辑
-	playerService  *player.PlayerService   `inject:""` //调度 PlayerActor 回发客户端消息、更新数据与持久化主档
 	sessionService *session.SessionService `inject:""` //向在线客户端 Session 下发加密协议帧或执行强制断线
 }
 
@@ -64,7 +63,11 @@ func (accountService *AccountService) NotifySessionClosed(sessionID int64, accou
 		return
 	}
 	if playerID > 0 {
-		accountService.playerService.RequestPlayerOffline(playerID, sessionID, "session_closed")
+		_, _ = actor.CallProtoWith[*rpcpb.PlayerOfflineAnswer](
+			accountService.actorManager,
+			playeractor.PlayerActorID{PlayerID: playerID},
+			&rpcpb.PlayerOfflineAsk{SessionId: sessionID, Reason: "session_closed"},
+		)
 	}
 }
 
@@ -72,7 +75,15 @@ func (accountService *AccountService) NotifySessionClosed(sessionID int64, accou
 功能: NotifyPlayerClientMsg 将已认证会话收到的业务上行消息转发至对应 PlayerActor 邮箱
 */
 func (accountService *AccountService) NotifyPlayerClientMsg(playerID int64, sessionID int64, msgID int32, seq int32, body []byte) {
-	accountService.playerService.PostPlayerClientMsg(playerID, sessionID, msgID, seq, body)
+	_ = accountService.actorManager.PostProto(
+		playeractor.PlayerActorID{PlayerID: playerID},
+		&rpcpb.PlayerClientMsgAsk{
+			SessionId: sessionID,
+			MsgId:     msgID,
+			Seq:       seq,
+			Body:      body,
+		},
+	)
 }
 
 // ==================== 客户端登录与跨服互踢 ====================

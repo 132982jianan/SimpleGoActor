@@ -557,14 +557,25 @@ export const useSlgStore = defineStore('slg', () => {
     game.showToast('部队正在撤回主城');
   }
 
-  async function scoutTarget(targetObjId: string): Promise<void> {
+  async function scoutTarget(targetObjId: string, targetX: number, targetY: number): Promise<void> {
     const game = useGameStore();
-    const reqBytes = C.SlgScoutReq.encode(C.SlgScoutReq.create({ target_obj_id: Number(targetObjId) })).finish();
+    const reqBytes = C.SlgScoutReq.encode(
+      C.SlgScoutReq.create({
+        target_obj_id: Number(targetObjId || 0),
+        target_x: targetX,
+        target_y: targetY,
+      }),
+    ).finish();
     const respBytes = await game.socket.request(MsgId.SLG_SCOUT_REQ, MsgId.SLG_SCOUT_RESP, reqBytes);
     const resp = C.SlgScoutResp.decode(respBytes);
     if (resp.code !== ErrorCode.ERROR_CODE_OK) {
       game.showToast(getErrorText(resp.code, '侦查失败'));
       return;
+    }
+    if (resp.troop) {
+      const tv = mapTroopBrief(resp.troop);
+      troopsMap.value = { ...troopsMap.value, [tv.troopId]: tv };
+      troopSyncAtMs.value = { ...troopSyncAtMs.value, [tv.troopId]: performance.now() };
     }
     game.showToast('高速斥候已出发，抵达后将发送侦查战报邮件！');
   }
@@ -662,11 +673,20 @@ export const useSlgStore = defineStore('slg', () => {
     }
   }
 
-  async function createRally(targetObjId: string, prepareSec: number, heroIds: number[], units: Record<number, number>): Promise<boolean> {
+  async function createRally(
+    targetObjId: string,
+    targetX: number,
+    targetY: number,
+    prepareSec: number,
+    heroIds: number[],
+    units: Record<number, number>,
+  ): Promise<boolean> {
     const game = useGameStore();
     const reqBytes = C.SlgRallyCreateReq.encode(
       C.SlgRallyCreateReq.create({
-        target_obj_id: Number(targetObjId),
+        target_obj_id: Number(targetObjId || 0),
+        target_x: targetX,
+        target_y: targetY,
         prepare_sec: prepareSec,
         hero_ids: heroIds,
         unit_id_2_count_map: units,

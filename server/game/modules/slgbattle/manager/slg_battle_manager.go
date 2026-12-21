@@ -14,17 +14,9 @@ import (
 	"simplegoactor/server/common/rpc"
 	"simplegoactor/server/common/xls"
 	battleactor "simplegoactor/server/game/modules/slgbattle/actor"
+	battlemodel "simplegoactor/server/game/modules/slgbattle/model"
 	battleutil "simplegoactor/server/game/modules/slgbattle/util"
 	worldmodel "simplegoactor/server/game/modules/slgworld/model"
-)
-
-const (
-	BattleOpCreate       int32 = 1 //创建新战局并登记攻守双方初始参战单位
-	BattleOpReinforce    int32 = 2 //向进行中的实时战局增援入团新部队
-	BattleOpRetreat      int32 = 3 //触发指定部队提前脱战撤军并结算伤亡
-	BattleOpRedirect     int32 = 4 //处理战中切换锁定目标或拉扯走位坐标指令
-	BattleOpHalfTick     int32 = 5 //2Hz(500ms) 空间追击移动 + 逢偶拍 1Hz 权威回合结算
-	BattleOpForceEndStop int32 = 6 //优雅停服时强制脱战并回写全部单位
 )
 
 /*
@@ -63,7 +55,7 @@ func (slgBattleManager *SlgBattleManager) randFloat() float64 {
 /*
 功能: initParticipant 补齐参战单位的默认射程、移速、英雄技能列表与保底攻防属性
 */
-func (slgBattleManager *SlgBattleManager) initParticipant(p *battleactor.BattleParticipant) {
+func (slgBattleManager *SlgBattleManager) initParticipant(p *battlemodel.BattleParticipant) {
 	if p.SkillCDMap == nil {
 		p.SkillCDMap = make(map[int32]int32)
 	}
@@ -111,14 +103,14 @@ func (slgBattleManager *SlgBattleManager) initParticipant(p *battleactor.BattleP
 /*
 功能: effectiveAttackRangeX100 计算攻守双方边缘对齐后的实际中心点攻击判定距离（攻击射程 + 双方物理半径）
 */
-func effectiveAttackRangeX100(attacker, target *battleactor.BattleParticipant) float64 {
+func effectiveAttackRangeX100(attacker, target *battlemodel.BattleParticipant) float64 {
 	return float64(attacker.AttackRangeX100 + attacker.BodyRadiusX100 + target.BodyRadiusX100)
 }
 
 /*
 功能: minSeparationX100 计算两参战单位的最小不重叠中心间距
 */
-func minSeparationX100(unitA, unitB *battleactor.BattleParticipant) float64 {
+func minSeparationX100(unitA, unitB *battlemodel.BattleParticipant) float64 {
 	sum := unitA.BodyRadiusX100 + unitB.BodyRadiusX100
 	if sum <= 0 {
 		return 0
@@ -127,161 +119,187 @@ func minSeparationX100(unitA, unitB *battleactor.BattleParticipant) float64 {
 }
 
 /*
-功能: HandleBattleOp SlgBattleActor 邮箱主入口，串行处理开战、增援、撤军、换目标、2Hz/1Hz 节拍与停服脱战
+功能: HandleCreateBattleInstance 创建新战局、登记初始参战单位并触发第 0 拍开战被动技能
 */
-func (slgBattleManager *SlgBattleManager) HandleBattleOp(
+func (slgBattleManager *SlgBattleManager) HandleCreateBattleInstance(
 	slgBattleActor *battleactor.SlgBattleActor,
-	ask *rpcpb.SlgBattleOpAsk,
-) (*rpcpb.SlgBattleOpAnswer, error) {
+	ask *rpcpb.SlgBattleCreateAsk,
+) (*rpcpb.SlgBattleCreateAnswer, error) {
+	// 1. 解析战局创建载荷并初始化参战单位映射
 	state := slgBattleActor.State
-
-	switch ask.GetOpType() {
-	case BattleOpCreate:
-		var req BattleCreatePayload
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-		state.BattleID = req.BattleID
-		state.ServerID = req.ServerID
-		state.OriginRX = req.OriginRX
-		state.OriginRY = req.OriginRY
-		state.BattleKind = req.BattleKind
-		state.TargetObjID = req.TargetObjID
-		state.CenterX = req.CenterX
-		state.CenterY = req.CenterY
-		state.Units = make(map[int64]*battleactor.BattleParticipant, len(req.Participants))
-		state.UnitOrder = make([]int64, 0, len(req.Participants))
-		for _, p := range req.Participants {
-			slgBattleManager.initParticipant(p)
-			state.Units[p.UnitEntityID] = p
-			state.UnitOrder = append(state.UnitOrder, p.UnitEntityID)
-		}
-		// 第 0 拍：触发全部 OnBattleStart(1) 被动开战技能
-		var startEvents []*clientpb.SlgBattleEventFrame
-		for _, uid := range state.UnitOrder {
-			u := state.Units[uid]
-			slgBattleManager.ensureLockTarget(state, u)
-			slgBattleManager.triggerSkills(state, u, 1, nil, &startEvents)
-		}
-		slgBattleManager.emitFrame(state, startEvents)
-		return &rpcpb.SlgBattleOpAnswer{Ok: true}, nil
-
-	case BattleOpReinforce:
-		if state.Finished {
-			return &rpcpb.SlgBattleOpAnswer{Ok: false}, nil
-		}
-		var p battleactor.BattleParticipant
-		_ = json.Unmarshal(ask.GetPayload(), &p)
-		if _, exists := state.Units[p.UnitEntityID]; exists {
-			return &rpcpb.SlgBattleOpAnswer{Ok: true}, nil
-		}
-		slgBattleManager.initParticipant(&p)
-		state.Units[p.UnitEntityID] = &p
-		state.UnitOrder = append(state.UnitOrder, p.UnitEntityID)
-		var evs []*clientpb.SlgBattleEventFrame
-		slgBattleManager.ensureLockTarget(state, &p)
-		slgBattleManager.triggerSkills(state, &p, 1, nil, &evs)
-		if len(evs) > 0 {
-			slgBattleManager.emitFrame(state, evs)
-		}
-		return &rpcpb.SlgBattleOpAnswer{Ok: true}, nil
-
-	case BattleOpRedirect:
-		if state.Finished {
-			return &rpcpb.SlgBattleOpAnswer{Ok: false}, nil
-		}
-		var req struct {
-			UnitEntityID  int64 `json:"unitEntityId"`  // 参战单位实体 ID
-			TargetTroopID int64 `json:"targetTroopId"` // 切换锁定的目标敌方部队 ID
-			MoveX100      int32 `json:"moveX100"`      // 拉扯走位目标百分制 X 坐标
-			MoveY100      int32 `json:"moveY100"`      // 拉扯走位目标百分制 Y 坐标
-		}
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-		u := state.Units[req.UnitEntityID]
-		if u == nil || u.CurrentTroops <= 0 || u.Retreated {
-			return &rpcpb.SlgBattleOpAnswer{Ok: false}, nil
-		}
-		if req.TargetTroopID > 0 {
-			if enemy := state.Units[req.TargetTroopID]; enemy != nil && enemy.Side != u.Side && enemy.CurrentTroops > 0 {
-				u.LockTargetID = req.TargetTroopID
-				u.MoveTargetX100 = 0
-				u.MoveTargetY100 = 0
-			}
-		} else if req.MoveX100 > 0 || req.MoveY100 > 0 {
-			u.MoveTargetX100 = req.MoveX100
-			u.MoveTargetY100 = req.MoveY100
-		}
-		return &rpcpb.SlgBattleOpAnswer{Ok: true}, nil
-
-	case BattleOpRetreat:
-		if state.Finished {
-			return &rpcpb.SlgBattleOpAnswer{Ok: false}, nil
-		}
-		var req struct {
-			UnitEntityID int64 `json:"unitEntityId"` // 申请脱战撤军的单位实体 ID
-		}
-		_ = json.Unmarshal(ask.GetPayload(), &req)
-		u := state.Units[req.UnitEntityID]
-		if u == nil || u.Retreated {
-			return &rpcpb.SlgBattleOpAnswer{Ok: false}, nil
-		}
-		var evs []*clientpb.SlgBattleEventFrame
-		// 近战贴身强撤吃一次追击伤（敌方近战处于射程内时）
-		for _, uid := range state.UnitOrder {
-			enemy := state.Units[uid]
-			if enemy.Side == u.Side || enemy.CurrentTroops <= 0 || enemy.Retreated {
-				continue
-			}
-			if battleutil.DistX100(enemy.X100, enemy.Y100, u.X100, u.Y100) <= effectiveAttackRangeX100(enemy, u) {
-				dmg := slgBattleManager.computeDamage(state, enemy, u, 80, false, false)
-				slgBattleManager.applyDamage(state, enemy, u, dmg, 1, 0, "追击", &evs)
-				break
-			}
-		}
-		u.Retreated = true
-		evs = append(evs, &clientpb.SlgBattleEventFrame{
-			EventType: 8,
-			SourceId:  u.UnitEntityID,
-			Label:     "脱战撤军",
-		})
-		slgBattleManager.checkFinishAndEmit(slgBattleActor, evs)
-		return &rpcpb.SlgBattleOpAnswer{Ok: true}, nil
-
-	case BattleOpHalfTick:
-		if state.Finished {
-			slgBattleActor.Close()
-			return &rpcpb.SlgBattleOpAnswer{Ok: true}, nil
-		}
-		state.HalfTickCount++
-		var events []*clientpb.SlgBattleEventFrame
-
-		// 1. 2Hz（每 500ms）空间追击、走位拉扯与野怪 leashRadius 仇恨拉脱检测
-		leashed := slgBattleManager.stepSpatial2Hz(state, &events)
-		if leashed {
-			slgBattleManager.finishBattle(slgBattleActor, 0, events)
-			return &rpcpb.SlgBattleOpAnswer{Ok: true}, nil
-		}
-
-		// 2. 1Hz（每 2 次半拍 = 1000ms）权威回合：DOT/HOT -> 普攻/反击 -> 满怒大招/被动 -> 过期 Buff 递减
-		if state.HalfTickCount%2 == 0 {
-			state.Round++
-			slgBattleManager.stepCombatRound1Hz(state, &events)
-			slgBattleManager.checkFinishAndEmit(slgBattleActor, events)
-		}
-		return &rpcpb.SlgBattleOpAnswer{Ok: true}, nil
-
-	case BattleOpForceEndStop:
-		if !state.Finished {
-			slgBattleManager.finishBattle(slgBattleActor, 0, nil)
-		}
-		return &rpcpb.SlgBattleOpAnswer{Ok: true}, nil
+	var req BattleCreatePayload
+	_ = json.Unmarshal(ask.GetPayloadJson(), &req)
+	state.BattleID = req.BattleID
+	state.ServerID = req.ServerID
+	state.OriginRX = req.OriginRX
+	state.OriginRY = req.OriginRY
+	state.BattleKind = req.BattleKind
+	state.TargetObjID = req.TargetObjID
+	state.CenterX = req.CenterX
+	state.CenterY = req.CenterY
+	state.Units = make(map[int64]*battlemodel.BattleParticipant, len(req.Participants))
+	state.UnitOrder = make([]int64, 0, len(req.Participants))
+	for _, participant := range req.Participants {
+		slgBattleManager.initParticipant(participant)
+		state.Units[participant.UnitEntityID] = participant
+		state.UnitOrder = append(state.UnitOrder, participant.UnitEntityID)
 	}
 
-	return &rpcpb.SlgBattleOpAnswer{Ok: false}, nil
+	// 2. 第 0 拍锁定初始目标并触发全部 OnBattleStart(1) 被动开战技能
+	var startEvents []*clientpb.SlgBattleEventFrame
+	for _, uid := range state.UnitOrder {
+		unit := state.Units[uid]
+		slgBattleManager.ensureLockTarget(state, unit)
+		slgBattleManager.triggerSkills(state, unit, 1, nil, &startEvents)
+	}
+	slgBattleManager.emitFrame(state, startEvents)
+	return &rpcpb.SlgBattleCreateAnswer{Ok: true}, nil
 }
 
 /*
-功能: HandleBattleShutdown 优雅停服时强制结束进行中的战局并关闭对应 BattleActor
+功能: HandleReinforceBattleUnit 向进行中的实时战局增援入团新部队并触发其开战被动技能
 */
-func (slgBattleManager *SlgBattleManager) HandleBattleShutdown(slgBattleActor *battleactor.SlgBattleActor) (*rpcpb.SlgBattleShutdownAnswer, error) {
+func (slgBattleManager *SlgBattleManager) HandleReinforceBattleUnit(
+	slgBattleActor *battleactor.SlgBattleActor,
+	ask *rpcpb.SlgBattleReinforceAsk,
+) (*rpcpb.SlgBattleReinforceAnswer, error) {
+	state := slgBattleActor.State
+	if state.Finished {
+		return &rpcpb.SlgBattleReinforceAnswer{Ok: false}, nil
+	}
+	var participant battlemodel.BattleParticipant
+	_ = json.Unmarshal(ask.GetParticipantJson(), &participant)
+	if _, exists := state.Units[participant.UnitEntityID]; exists {
+		return &rpcpb.SlgBattleReinforceAnswer{Ok: true}, nil
+	}
+	slgBattleManager.initParticipant(&participant)
+	state.Units[participant.UnitEntityID] = &participant
+	state.UnitOrder = append(state.UnitOrder, participant.UnitEntityID)
+	var events []*clientpb.SlgBattleEventFrame
+	slgBattleManager.ensureLockTarget(state, &participant)
+	slgBattleManager.triggerSkills(state, &participant, 1, nil, &events)
+	if len(events) > 0 {
+		slgBattleManager.emitFrame(state, events)
+	}
+	return &rpcpb.SlgBattleReinforceAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandleRedirectBattleUnit 处理战中切换锁定敌方目标或风筝拉扯走位坐标指令
+*/
+func (slgBattleManager *SlgBattleManager) HandleRedirectBattleUnit(
+	slgBattleActor *battleactor.SlgBattleActor,
+	ask *rpcpb.SlgBattleRedirectAsk,
+) (*rpcpb.SlgBattleRedirectAnswer, error) {
+	state := slgBattleActor.State
+	if state.Finished {
+		return &rpcpb.SlgBattleRedirectAnswer{Ok: false}, nil
+	}
+	unit := state.Units[ask.GetUnitEntityId()]
+	if unit == nil || unit.CurrentTroops <= 0 || unit.Retreated {
+		return &rpcpb.SlgBattleRedirectAnswer{Ok: false}, nil
+	}
+	if ask.GetTargetTroopId() > 0 {
+		if enemy := state.Units[ask.GetTargetTroopId()]; enemy != nil && enemy.Side != unit.Side && enemy.CurrentTroops > 0 {
+			unit.LockTargetID = ask.GetTargetTroopId()
+			unit.MoveTargetX100 = 0
+			unit.MoveTargetY100 = 0
+		}
+	} else if ask.GetMoveX100() > 0 || ask.GetMoveY100() > 0 {
+		unit.MoveTargetX100 = ask.GetMoveX100()
+		unit.MoveTargetY100 = ask.GetMoveY100()
+	}
+	return &rpcpb.SlgBattleRedirectAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandleRetreatBattleUnit 触发指定部队提前脱战撤军（若被贴身则吃一次追击伤）并检查战局结束
+*/
+func (slgBattleManager *SlgBattleManager) HandleRetreatBattleUnit(
+	slgBattleActor *battleactor.SlgBattleActor,
+	ask *rpcpb.SlgBattleRetreatAsk,
+) (*rpcpb.SlgBattleRetreatAnswer, error) {
+	// 1. 校验战局与参战单位状态
+	state := slgBattleActor.State
+	if state.Finished {
+		return &rpcpb.SlgBattleRetreatAnswer{Ok: false}, nil
+	}
+	unit := state.Units[ask.GetUnitEntityId()]
+	if unit == nil || unit.Retreated {
+		return &rpcpb.SlgBattleRetreatAnswer{Ok: false}, nil
+	}
+
+	// 2. 近战贴身强撤结算一次追击伤并标记脱战撤军
+	var events []*clientpb.SlgBattleEventFrame
+	for _, uid := range state.UnitOrder {
+		enemy := state.Units[uid]
+		if enemy.Side == unit.Side || enemy.CurrentTroops <= 0 || enemy.Retreated {
+			continue
+		}
+		if battleutil.DistX100(enemy.X100, enemy.Y100, unit.X100, unit.Y100) <= effectiveAttackRangeX100(enemy, unit) {
+			dmg := slgBattleManager.computeDamage(state, enemy, unit, 80, false, false)
+			slgBattleManager.applyDamage(state, enemy, unit, dmg, 1, 0, "追击", &events)
+			break
+		}
+	}
+	unit.Retreated = true
+	events = append(events, &clientpb.SlgBattleEventFrame{
+		EventType: 8,
+		SourceId:  unit.UnitEntityID,
+		Label:     "脱战撤军",
+	})
+	slgBattleManager.checkFinishAndEmit(slgBattleActor, events)
+	return &rpcpb.SlgBattleRetreatAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandleTickBattleHalfStep 2Hz(500ms) 空间追击移动 + 逢偶拍 1Hz 权威回合结算
+*/
+func (slgBattleManager *SlgBattleManager) HandleTickBattleHalfStep(
+	slgBattleActor *battleactor.SlgBattleActor,
+	_ *rpcpb.SlgBattleHalfTickAsk,
+) (*rpcpb.SlgBattleHalfTickAnswer, error) {
+	state := slgBattleActor.State
+	if state.Finished {
+		slgBattleActor.Close()
+		return &rpcpb.SlgBattleHalfTickAnswer{Ok: true}, nil
+	}
+	state.HalfTickCount++
+	var events []*clientpb.SlgBattleEventFrame
+
+	// 1. 2Hz（每 500ms）空间追击、走位拉扯与野怪 leashRadius 仇恨拉脱检测
+	leashed := slgBattleManager.stepSpatial2Hz(state, &events)
+	if leashed {
+		slgBattleManager.finishBattle(slgBattleActor, 0, events)
+		return &rpcpb.SlgBattleHalfTickAnswer{Ok: true}, nil
+	}
+
+	// 2. 1Hz（每 2 次半拍 = 1000ms）权威回合：DOT/HOT -> 普攻/反击 -> 满怒大招/被动 -> 过期 Buff 递减
+	if state.HalfTickCount%2 == 0 {
+		state.Round++
+		slgBattleManager.stepCombatRound1Hz(state, &events)
+		slgBattleManager.checkFinishAndEmit(slgBattleActor, events)
+	}
+	return &rpcpb.SlgBattleHalfTickAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandleForceEndBattle 优雅停服或外部强制中止战局并安全脱战回写全部单位
+*/
+func (slgBattleManager *SlgBattleManager) HandleForceEndBattle(
+	slgBattleActor *battleactor.SlgBattleActor,
+	_ *rpcpb.SlgBattleForceEndStopAsk,
+) (*rpcpb.SlgBattleForceEndStopAnswer, error) {
+	if !slgBattleActor.State.Finished {
+		slgBattleManager.finishBattle(slgBattleActor, 0, nil)
+	}
+	return &rpcpb.SlgBattleForceEndStopAnswer{Ok: true}, nil
+}
+
+/*
+功能: HandleShutdownBattleInstance 优雅停服时强制结束进行中的战局并关闭对应 BattleActor
+*/
+func (slgBattleManager *SlgBattleManager) HandleShutdownBattleInstance(slgBattleActor *battleactor.SlgBattleActor) (*rpcpb.SlgBattleShutdownAnswer, error) {
 	if slgBattleActor.State != nil && !slgBattleActor.State.Finished {
 		slgBattleManager.finishBattle(slgBattleActor, 0, nil)
 	}
@@ -464,9 +482,9 @@ func (slgBattleManager *SlgBattleManager) stepCombatRound1Hz(state *battleactor.
 */
 func (slgBattleManager *SlgBattleManager) triggerSkills(
 	state *battleactor.SlgBattleActorState,
-	caster *battleactor.BattleParticipant,
+	caster *battlemodel.BattleParticipant,
 	timing int32,
-	primaryTarget *battleactor.BattleParticipant,
+	primaryTarget *battlemodel.BattleParticipant,
 	events *[]*clientpb.SlgBattleEventFrame,
 ) bool {
 	triggeredAny := false
@@ -526,19 +544,19 @@ func (slgBattleManager *SlgBattleManager) triggerSkills(
 */
 func (slgBattleManager *SlgBattleManager) selectTargets(
 	state *battleactor.SlgBattleActorState,
-	caster *battleactor.BattleParticipant,
+	caster *battlemodel.BattleParticipant,
 	sCfg *xls.SlgSkillConfig,
-	primary *battleactor.BattleParticipant,
-) []*battleactor.BattleParticipant {
+	primary *battlemodel.BattleParticipant,
+) []*battlemodel.BattleParticipant {
 	maxT := int(sCfg.MaxTargets)
 	if maxT <= 0 {
 		maxT = 1
 	}
 	switch sCfg.TargetType {
 	case 4: // Self
-		return []*battleactor.BattleParticipant{caster}
+		return []*battlemodel.BattleParticipant{caster}
 	case 5: // Friendly AoE
-		res := []*battleactor.BattleParticipant{caster}
+		res := []*battlemodel.BattleParticipant{caster}
 		rad := float64(sCfg.AoeRadiusX100)
 		if rad <= 0 {
 			rad = 350
@@ -568,7 +586,7 @@ func (slgBattleManager *SlgBattleManager) selectTargets(
 		if rad <= 0 {
 			rad = 350
 		}
-		res := []*battleactor.BattleParticipant{anchor}
+		res := []*battlemodel.BattleParticipant{anchor}
 		for _, uid := range state.UnitOrder {
 			if len(res) >= maxT {
 				break
@@ -590,7 +608,7 @@ func (slgBattleManager *SlgBattleManager) selectTargets(
 		if t == nil || t.CurrentTroops <= 0 || t.Retreated {
 			return nil
 		}
-		return []*battleactor.BattleParticipant{t}
+		return []*battlemodel.BattleParticipant{t}
 	}
 }
 
@@ -599,15 +617,15 @@ func (slgBattleManager *SlgBattleManager) selectTargets(
 */
 func (slgBattleManager *SlgBattleManager) executeEffect(
 	state *battleactor.SlgBattleActorState,
-	caster *battleactor.BattleParticipant,
+	caster *battlemodel.BattleParticipant,
 	sCfg *xls.SlgSkillConfig,
 	eCfg *xls.SlgSkillEffectConfig,
-	baseTargets []*battleactor.BattleParticipant,
+	baseTargets []*battlemodel.BattleParticipant,
 	events *[]*clientpb.SlgBattleEventFrame,
 ) {
 	effectTargets := baseTargets
 	if eCfg.TargetOverride == 1 {
-		effectTargets = []*battleactor.BattleParticipant{caster}
+		effectTargets = []*battlemodel.BattleParticipant{caster}
 	}
 
 	for _, target := range effectTargets {
@@ -665,12 +683,12 @@ func (slgBattleManager *SlgBattleManager) executeEffect(
 /*
 功能: applyBuff 按配置的叠层覆盖规则（刷新/叠层/取高/异源共存）为目标挂载 Buff 实例
 */
-func (slgBattleManager *SlgBattleManager) applyBuff(caster, target *battleactor.BattleParticipant, buffID int32) {
+func (slgBattleManager *SlgBattleManager) applyBuff(caster, target *battlemodel.BattleParticipant, buffID int32) {
 	bCfg := config.Tables().TbSlgBuffConfig.Get(buffID)
 	if bCfg == nil {
 		return
 	}
-	newInst := &battleactor.ActiveBuffInstance{
+	newInst := &battlemodel.ActiveBuffInstance{
 		BuffID:       bCfg.BuffId,
 		SourceID:     caster.UnitEntityID,
 		Stacks:       1,
@@ -725,7 +743,7 @@ func (slgBattleManager *SlgBattleManager) applyBuff(caster, target *battleactor.
 */
 func (slgBattleManager *SlgBattleManager) computeDamage(
 	state *battleactor.SlgBattleActorState,
-	atk, def *battleactor.BattleParticipant,
+	atk, def *battlemodel.BattleParticipant,
 	factorX100 int32,
 	trueDamage bool,
 	allowCrit bool,
@@ -786,7 +804,7 @@ func (slgBattleManager *SlgBattleManager) computeDamage(
 */
 func (slgBattleManager *SlgBattleManager) applyDamage(
 	state *battleactor.SlgBattleActorState,
-	atk, def *battleactor.BattleParticipant,
+	atk, def *battlemodel.BattleParticipant,
 	dmg int32,
 	eventType int32,
 	skillID int32,
@@ -838,7 +856,7 @@ func (slgBattleManager *SlgBattleManager) applyDamage(
 /*
 功能: computeHeal 根据当前兵力开方与技能系数计算单次可恢复的轻伤兵力数量
 */
-func (slgBattleManager *SlgBattleManager) computeHeal(u *battleactor.BattleParticipant, factorX100 int32) int32 {
+func (slgBattleManager *SlgBattleManager) computeHeal(u *battlemodel.BattleParticipant, factorX100 int32) int32 {
 	amt := int32(math.Round(math.Sqrt(math.Max(1, float64(u.CurrentTroops))) * float64(factorX100) / 14.0))
 	if amt < 1 {
 		amt = 1
@@ -852,7 +870,7 @@ func (slgBattleManager *SlgBattleManager) computeHeal(u *battleactor.BattleParti
 /*
 功能: applyHeal 将轻伤兵力治疗恢复为在战兵力并记录治疗战斗事件帧
 */
-func (slgBattleManager *SlgBattleManager) applyHeal(u *battleactor.BattleParticipant, heal int32, skillID int32, label string, events *[]*clientpb.SlgBattleEventFrame) {
+func (slgBattleManager *SlgBattleManager) applyHeal(u *battlemodel.BattleParticipant, heal int32, skillID int32, label string, events *[]*clientpb.SlgBattleEventFrame) {
 	if heal <= 0 {
 		return
 	}
@@ -1098,13 +1116,13 @@ func (slgBattleManager *SlgBattleManager) emitFrame(state *battleactor.SlgBattle
 /*
 功能: ensureLockTarget 校验当前锁定敌方目标是否有效，失效时自动就近选择存活敌方单位
 */
-func (slgBattleManager *SlgBattleManager) ensureLockTarget(state *battleactor.SlgBattleActorState, u *battleactor.BattleParticipant) *battleactor.BattleParticipant {
+func (slgBattleManager *SlgBattleManager) ensureLockTarget(state *battleactor.SlgBattleActorState, u *battlemodel.BattleParticipant) *battlemodel.BattleParticipant {
 	if u.LockTargetID > 0 {
 		if t := state.Units[u.LockTargetID]; t != nil && t.Side != u.Side && t.CurrentTroops > 0 && !t.Retreated {
 			return t
 		}
 	}
-	var best *battleactor.BattleParticipant
+	var best *battlemodel.BattleParticipant
 	bestDist := math.MaxFloat64
 	for _, uid := range state.UnitOrder {
 		cand := state.Units[uid]
