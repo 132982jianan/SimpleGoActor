@@ -85,9 +85,10 @@ func initScopedCollections(
 		Db.DbKvkState = NewDbCollection[int32, db.DbKvkState](globalDB, CollectionKvkState)
 		Db.DbMail = NewDbCollection[int64, db.DbMail](globalDB, CollectionMail)
 		Db.DbGlobalClock = NewDbCollection[string, db.DbGlobalClock](globalDB, CollectionGlobalClock)
+		dbMail := Schema[db.DbMail]()
 		if err := Db.DbMail.CreateIndex("idx_receiver_created", SortBy(
-			Asc(db.DbMailField.ReceiverID),
-			Desc(db.DbMailField.CreatedAt),
+			Asc(dbMail, &dbMail.ReceiverID),
+			Desc(dbMail, &dbMail.CreatedAt),
 		)); err != nil {
 			return err
 		}
@@ -109,36 +110,42 @@ func initScopedCollections(
 		Db.DbAllianceHelp = NewDbCollection[string, db.DbAllianceHelp](allianceDB, CollectionAllianceHelp)
 		Db.DbAllianceLog = NewDbCollection[string, db.DbAllianceLog](allianceDB, CollectionAllianceLog)
 
+		dbAlliance := Schema[db.DbAlliance]()
+		dbAllianceMember := Schema[db.DbAllianceMember]()
+		dbAllianceApply := Schema[db.DbAllianceApply]()
+		dbAllianceHelp := Schema[db.DbAllianceHelp]()
+		dbAllianceLog := Schema[db.DbAllianceLog]()
+
 		if err := Db.DbAlliance.CreateUniqueIndex("uniq_sector_name", SortBy(
-			Asc(db.DbAllianceField.SectorID),
-			Asc(db.DbAllianceField.Name),
+			Asc(dbAlliance, &dbAlliance.SectorID),
+			Asc(dbAlliance, &dbAlliance.Name),
 		)); err != nil {
 			return err
 		}
 		if err := Db.DbAlliance.CreateUniqueIndex("uniq_sector_tag", SortBy(
-			Asc(db.DbAllianceField.SectorID),
-			Asc(db.DbAllianceField.Tag),
+			Asc(dbAlliance, &dbAlliance.SectorID),
+			Asc(dbAlliance, &dbAlliance.Tag),
 		)); err != nil {
 			return err
 		}
 		if err := Db.DbAllianceMember.CreateIndex("idx_alliance_id", SortBy(
-			Asc(db.DbAllianceMemberField.AllianceID),
+			Asc(dbAllianceMember, &dbAllianceMember.AllianceID),
 		)); err != nil {
 			return err
 		}
 		if err := Db.DbAllianceApply.CreateIndex("idx_apply_alliance", SortBy(
-			Asc(db.DbAllianceApplyField.AllianceID),
+			Asc(dbAllianceApply, &dbAllianceApply.AllianceID),
 		)); err != nil {
 			return err
 		}
 		if err := Db.DbAllianceHelp.CreateIndex("idx_help_alliance", SortBy(
-			Asc(db.DbAllianceHelpField.AllianceID),
+			Asc(dbAllianceHelp, &dbAllianceHelp.AllianceID),
 		)); err != nil {
 			return err
 		}
 		if err := Db.DbAllianceLog.CreateIndex("idx_log_alliance_time", SortBy(
-			Asc(db.DbAllianceLogField.AllianceID),
-			Desc(db.DbAllianceLogField.CreatedAt),
+			Asc(dbAllianceLog, &dbAllianceLog.AllianceID),
+			Desc(dbAllianceLog, &dbAllianceLog.CreatedAt),
 		)); err != nil {
 			return err
 		}
@@ -154,32 +161,36 @@ func initScopedCollections(
 		Db.DbSlgTroop = NewDbCollection[int64, db.DbSlgTroop](serverDB, CollectionSlgTroop)
 		Db.DbSlgRank = NewDbCollection[int32, db.DbSlgRank](serverDB, CollectionSlgRank)
 
+		dbPlayer := Schema[db.DbPlayer]()
+		dbSlgMapObj := Schema[db.DbSlgMapObj]()
+		dbSlgTroop := Schema[db.DbSlgTroop]()
+
 		if err := Db.DbPlayer.CreateIndex("idx_player_account", SortBy(
-			Asc(db.DbPlayerField.Account),
+			Asc(dbPlayer, &dbPlayer.Account),
 		)); err != nil {
 			return err
 		}
 		if err := Db.DbSlgMapObj.CreateIndex("idx_map_obj_region", SortBy(
-			Asc(db.DbSlgMapObjField.RegionX),
-			Asc(db.DbSlgMapObjField.RegionY),
+			Asc(dbSlgMapObj, &dbSlgMapObj.RegionX),
+			Asc(dbSlgMapObj, &dbSlgMapObj.RegionY),
 		)); err != nil {
 			return err
 		}
 		// 仅对玩家主城（ObjType == 1）建立唯一部分索引，硬性杜绝同服双城！
 		if err := Db.DbSlgMapObj.CreatePartialUniqueIndex("uniq_owner_city", SortBy(
-			Asc(db.DbSlgMapObjField.OwnerPlayerID),
-			Asc(db.DbSlgMapObjField.ObjType),
-		), Eq(db.DbSlgMapObjField.ObjType, int32(1))); err != nil {
+			Asc(dbSlgMapObj, &dbSlgMapObj.OwnerPlayerID),
+			Asc(dbSlgMapObj, &dbSlgMapObj.ObjType),
+		), Eq(dbSlgMapObj, &dbSlgMapObj.ObjType, int32(1))); err != nil {
 			return err
 		}
 		if err := Db.DbSlgTroop.CreateIndex("idx_troop_region", SortBy(
-			Asc(db.DbSlgTroopField.RegionX),
-			Asc(db.DbSlgTroopField.RegionY),
+			Asc(dbSlgTroop, &dbSlgTroop.RegionX),
+			Asc(dbSlgTroop, &dbSlgTroop.RegionY),
 		)); err != nil {
 			return err
 		}
 		if err := Db.DbSlgTroop.CreateIndex("idx_troop_owner", SortBy(
-			Asc(db.DbSlgTroopField.OwnerPlayerID),
+			Asc(dbSlgTroop, &dbSlgTroop.OwnerPlayerID),
 		)); err != nil {
 			return err
 		}

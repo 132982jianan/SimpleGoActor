@@ -172,7 +172,8 @@ func (gameRpcImpl *GameRpcImpl) GetNodeStats(_ context.Context, _ *rpcpb.GameGet
 func (gameRpcImpl *GameRpcImpl) GmGrantPlayer(_ context.Context, ask *rpcpb.GameGmGrantPlayerAsk) (*rpcpb.GameGmGrantPlayerAnswer, error) {
 	playerID := ask.GetPlayerId()
 	if playerID <= 0 && strings.TrimSpace(ask.GetAccount()) != "" && mongo.Db.DbPlayer != nil {
-		doc, err := mongo.Db.DbPlayer.FindFirst(mongo.Eq(db.DbPlayerField.Account, strings.TrimSpace(ask.GetAccount())))
+		dbPlayerSchema := mongo.Schema[db.DbPlayer]()
+		doc, err := mongo.Db.DbPlayer.FindFirst(mongo.Eq(dbPlayerSchema, &dbPlayerSchema.Account, strings.TrimSpace(ask.GetAccount())))
 		if err == nil && doc != nil {
 			playerID = doc.PlayerID
 		}

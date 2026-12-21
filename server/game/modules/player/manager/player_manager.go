@@ -11,6 +11,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
+	accountsub "simplegoactor/server/common/db/subdoc/account"
 	playersub "simplegoactor/server/common/db/subdoc/player"
 	"simplegoactor/server/common/define"
 	"simplegoactor/server/common/mongo"
@@ -135,17 +136,19 @@ func (playerManager *PlayerManager) PersistPlayer(playerActor *playeractor.Playe
 
 	// 同步更新 global.db_account 中的角色等级/战力摘要，便于 Portal 选服展示
 	if mongo.Db.DbAccount != nil && player.Doc.Account != "" {
+		dbAccountSchema := mongo.Schema[db.DbAccount]()
+		accountRoleSchema := mongo.Schema[accountsub.AccountRole]()
 		_, _ = mongo.Db.DbAccount.UpdateOne(
 			mongo.And(
-				mongo.Eq(db.DbAccountField.Account, player.Doc.Account),
-				mongo.Eq(db.ArrayElemField(db.DbAccountField.Players, db.AccountRoleField.PlayerID), player.Doc.PlayerID),
+				mongo.Eq(dbAccountSchema, &dbAccountSchema.Account, player.Doc.Account),
+				mongo.EqElem(dbAccountSchema, &dbAccountSchema.Players, accountRoleSchema, &accountRoleSchema.PlayerID, player.Doc.PlayerID),
 			),
 			mongo.Set(
-				mongo.Assign(db.ArrayPosField(db.DbAccountField.Players, db.AccountRoleField.Nickname), player.Doc.Nickname),
-				mongo.Assign(db.ArrayPosField(db.DbAccountField.Players, db.AccountRoleField.CastleLevel), player.CastleLevel()),
-				mongo.Assign(db.ArrayPosField(db.DbAccountField.Players, db.AccountRoleField.Power), player.Doc.SlgData.Power),
-				mongo.Assign(db.ArrayPosField(db.DbAccountField.Players, db.AccountRoleField.CurrentServerID), player.Doc.CurrentServerID),
-				mongo.Assign(db.DbAccountField.UpdatedAt, player.Doc.UpdatedAt),
+				mongo.AssignPos(dbAccountSchema, &dbAccountSchema.Players, accountRoleSchema, &accountRoleSchema.Nickname, player.Doc.Nickname),
+				mongo.AssignPos(dbAccountSchema, &dbAccountSchema.Players, accountRoleSchema, &accountRoleSchema.CastleLevel, player.CastleLevel()),
+				mongo.AssignPos(dbAccountSchema, &dbAccountSchema.Players, accountRoleSchema, &accountRoleSchema.Power, player.Doc.SlgData.Power),
+				mongo.AssignPos(dbAccountSchema, &dbAccountSchema.Players, accountRoleSchema, &accountRoleSchema.CurrentServerID, player.Doc.CurrentServerID),
+				mongo.Assign(dbAccountSchema, &dbAccountSchema.UpdatedAt, player.Doc.UpdatedAt),
 			),
 		)
 	}

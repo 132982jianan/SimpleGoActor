@@ -42,7 +42,8 @@ func (allianceMgrManager *AllianceMgrManager) ensureLoaded(allianceMgrActor *mgr
 	sectorID := allianceMgrActor.ID.SectorID
 	allianceFilter := mongo.All[db.DbAlliance]()
 	if sectorID > 0 {
-		allianceFilter = mongo.Eq(db.DbAllianceField.SectorID, sectorID)
+		dbAlliance := mongo.Schema[db.DbAlliance]()
+		allianceFilter = mongo.Eq(dbAlliance, &dbAlliance.SectorID, sectorID)
 	}
 
 	allianceIDSet := make(map[int64]bool)
@@ -74,8 +75,9 @@ func (allianceMgrManager *AllianceMgrManager) ensureLoaded(allianceMgrActor *mgr
 		for allianceID := range allianceIDSet {
 			allianceIDs = append(allianceIDs, allianceID)
 		}
+		dbAllianceMember := mongo.Schema[db.DbAllianceMember]()
 		members, err := mongo.Db.DbAllianceMember.FindMany(
-			mongo.In(db.DbAllianceMemberField.AllianceID, allianceIDs),
+			mongo.In(dbAllianceMember, &dbAllianceMember.AllianceID, allianceIDs),
 			mongo.NoSort[db.DbAllianceMember](),
 			50000,
 		)

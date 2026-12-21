@@ -38,9 +38,10 @@ func (mailManager *MailManager) ensureLoaded(mailActor *mailactor.MailActor) {
 	if mongo.Db.DbMail == nil {
 		return
 	}
+	dbMail := mongo.Schema[db.DbMail]()
 	docs, err := mongo.Db.DbMail.FindMany(
-		mongo.Eq(db.DbMailField.ReceiverID, mailActor.ID.PlayerID),
-		mongo.SortBy(mongo.Desc(db.DbMailField.CreatedAt)),
+		mongo.Eq(dbMail, &dbMail.ReceiverID, mailActor.ID.PlayerID),
+		mongo.SortBy(mongo.Desc(dbMail, &dbMail.CreatedAt)),
 		200,
 	)
 	if err != nil {

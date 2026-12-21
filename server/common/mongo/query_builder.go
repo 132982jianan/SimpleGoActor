@@ -4,8 +4,6 @@ import (
 	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
-
-	"simplegoactor/server/common/db"
 )
 
 const (
@@ -21,52 +19,60 @@ func All[Doc any]() Filter[Doc] {
 }
 
 /*
-功能: Eq 构造强类型等值查询条件
+功能: Eq 构造强类型等值查询条件（直接引用结构体字段指针，零硬编码）
 */
-func Eq[Doc any, T any](field db.Field[Doc, T], value T) Filter[Doc] {
-	return Filter[Doc]{Doc: bson.D{{Key: field.Name, Value: value}}}
+func Eq[Doc any, T any](doc *Doc, fieldPtr *T, value T) Filter[Doc] {
+	return Filter[Doc]{Doc: bson.D{{Key: resolveFieldName(doc, fieldPtr), Value: value}}}
 }
 
 /*
 功能: Ne 构造强类型不等查询条件（$ne）
 */
-func Ne[Doc any, T any](field db.Field[Doc, T], value T) Filter[Doc] {
-	return Filter[Doc]{Doc: bson.D{{Key: field.Name, Value: bson.D{{Key: "$ne", Value: value}}}}}
+func Ne[Doc any, T any](doc *Doc, fieldPtr *T, value T) Filter[Doc] {
+	return Filter[Doc]{Doc: bson.D{{Key: resolveFieldName(doc, fieldPtr), Value: bson.D{{Key: "$ne", Value: value}}}}}
 }
 
 /*
 功能: In 构造强类型集合包含查询条件（$in）
 */
-func In[Doc any, T any](field db.Field[Doc, T], values []T) Filter[Doc] {
-	return Filter[Doc]{Doc: bson.D{{Key: field.Name, Value: bson.D{{Key: "$in", Value: values}}}}}
+func In[Doc any, T any](doc *Doc, fieldPtr *T, values []T) Filter[Doc] {
+	return Filter[Doc]{Doc: bson.D{{Key: resolveFieldName(doc, fieldPtr), Value: bson.D{{Key: "$in", Value: values}}}}}
 }
 
 /*
 功能: Gt 构造强类型大于查询条件（$gt）
 */
-func Gt[Doc any, T any](field db.Field[Doc, T], value T) Filter[Doc] {
-	return Filter[Doc]{Doc: bson.D{{Key: field.Name, Value: bson.D{{Key: "$gt", Value: value}}}}}
+func Gt[Doc any, T any](doc *Doc, fieldPtr *T, value T) Filter[Doc] {
+	return Filter[Doc]{Doc: bson.D{{Key: resolveFieldName(doc, fieldPtr), Value: bson.D{{Key: "$gt", Value: value}}}}}
 }
 
 /*
 功能: Gte 构造强类型大于等于查询条件（$gte）
 */
-func Gte[Doc any, T any](field db.Field[Doc, T], value T) Filter[Doc] {
-	return Filter[Doc]{Doc: bson.D{{Key: field.Name, Value: bson.D{{Key: "$gte", Value: value}}}}}
+func Gte[Doc any, T any](doc *Doc, fieldPtr *T, value T) Filter[Doc] {
+	return Filter[Doc]{Doc: bson.D{{Key: resolveFieldName(doc, fieldPtr), Value: bson.D{{Key: "$gte", Value: value}}}}}
 }
 
 /*
 功能: Lt 构造强类型小于查询条件（$lt）
 */
-func Lt[Doc any, T any](field db.Field[Doc, T], value T) Filter[Doc] {
-	return Filter[Doc]{Doc: bson.D{{Key: field.Name, Value: bson.D{{Key: "$lt", Value: value}}}}}
+func Lt[Doc any, T any](doc *Doc, fieldPtr *T, value T) Filter[Doc] {
+	return Filter[Doc]{Doc: bson.D{{Key: resolveFieldName(doc, fieldPtr), Value: bson.D{{Key: "$lt", Value: value}}}}}
 }
 
 /*
 功能: Lte 构造强类型小于等于查询条件（$lte）
 */
-func Lte[Doc any, T any](field db.Field[Doc, T], value T) Filter[Doc] {
-	return Filter[Doc]{Doc: bson.D{{Key: field.Name, Value: bson.D{{Key: "$lte", Value: value}}}}}
+func Lte[Doc any, T any](doc *Doc, fieldPtr *T, value T) Filter[Doc] {
+	return Filter[Doc]{Doc: bson.D{{Key: resolveFieldName(doc, fieldPtr), Value: bson.D{{Key: "$lte", Value: value}}}}}
+}
+
+/*
+功能: EqElem 构造强类型数组元素子字段等值匹配条件（如 Players.PlayerID）
+*/
+func EqElem[Doc any, Elem any, T any](doc *Doc, sliceFieldPtr *[]Elem, elem *Elem, elemFieldPtr *T, value T) Filter[Doc] {
+	fieldPath := resolveFieldName(doc, sliceFieldPtr) + "." + resolveFieldName(elem, elemFieldPtr)
+	return Filter[Doc]{Doc: bson.D{{Key: fieldPath, Value: value}}}
 }
 
 /*
@@ -126,8 +132,16 @@ func Or[Doc any](filters ...Filter[Doc]) Filter[Doc] {
 /*
 功能: Assign 构造单个强类型字段赋值项
 */
-func Assign[Doc any, T any](field db.Field[Doc, T], value T) FieldAssign[Doc] {
-	return FieldAssign[Doc]{Elem: bson.E{Key: field.Name, Value: value}}
+func Assign[Doc any, T any](doc *Doc, fieldPtr *T, value T) FieldAssign[Doc] {
+	return FieldAssign[Doc]{Elem: bson.E{Key: resolveFieldName(doc, fieldPtr), Value: value}}
+}
+
+/*
+功能: AssignPos 构造强类型数组位置操作符子字段赋值项（如 Players.$.CurrentServerID）
+*/
+func AssignPos[Doc any, Elem any, T any](doc *Doc, sliceFieldPtr *[]Elem, elem *Elem, elemFieldPtr *T, value T) FieldAssign[Doc] {
+	fieldPath := resolveFieldName(doc, sliceFieldPtr) + ".$." + resolveFieldName(elem, elemFieldPtr)
+	return FieldAssign[Doc]{Elem: bson.E{Key: fieldPath, Value: value}}
 }
 
 /*
@@ -166,15 +180,15 @@ func CombineUpdates[Doc any](updates ...Update[Doc]) Update[Doc] {
 /*
 功能: Asc 构造强类型升序排序或索引键
 */
-func Asc[Doc any, T any](field db.Field[Doc, T]) SortKey[Doc] {
-	return SortKey[Doc]{Elem: bson.E{Key: field.Name, Value: sortOrderAsc}}
+func Asc[Doc any, T any](doc *Doc, fieldPtr *T) SortKey[Doc] {
+	return SortKey[Doc]{Elem: bson.E{Key: resolveFieldName(doc, fieldPtr), Value: sortOrderAsc}}
 }
 
 /*
 功能: Desc 构造强类型降序排序或索引键
 */
-func Desc[Doc any, T any](field db.Field[Doc, T]) SortKey[Doc] {
-	return SortKey[Doc]{Elem: bson.E{Key: field.Name, Value: sortOrderDesc}}
+func Desc[Doc any, T any](doc *Doc, fieldPtr *T) SortKey[Doc] {
+	return SortKey[Doc]{Elem: bson.E{Key: resolveFieldName(doc, fieldPtr), Value: sortOrderDesc}}
 }
 
 /*

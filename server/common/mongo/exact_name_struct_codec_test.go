@@ -136,13 +136,18 @@ func TestExactNameStructCodecRoundTrip(t *testing.T) {
 }
 
 /*
-功能: TestQueryBuilderDSL 验证强类型查询、更新、数组路径与排序构造器生成的 BSON 文档准确无误
+功能: TestQueryBuilderDSL 验证基于结构体字段指针偏移的强类型查询、更新、数组路径与排序构造器
 */
 func TestQueryBuilderDSL(t *testing.T) {
-	// 1. 验证 And + ArrayElemField 过滤条件
+	dbAccount := Schema[db.DbAccount]()
+	accountRole := Schema[accountsub.AccountRole]()
+	dbMail := Schema[db.DbMail]()
+	dbPlayer := Schema[db.DbPlayer]()
+
+	// 1. 验证 And + EqElem 过滤条件
 	filter := And(
-		Eq(db.DbAccountField.Account, "alice"),
-		Eq(db.ArrayElemField(db.DbAccountField.Players, db.AccountRoleField.PlayerID), int64(10001)),
+		Eq(dbAccount, &dbAccount.Account, "alice"),
+		EqElem(dbAccount, &dbAccount.Players, accountRole, &accountRole.PlayerID, int64(10001)),
 	)
 	wantFilter := bson.D{
 		{Key: "_id", Value: "alice"},
@@ -152,10 +157,10 @@ func TestQueryBuilderDSL(t *testing.T) {
 		t.Fatalf("filter mismatch: got %+v, want %+v", filter.Doc, wantFilter)
 	}
 
-	// 2. 验证 Set + ArrayPosField 更新语句
+	// 2. 验证 Set + AssignPos 更新语句
 	update := Set(
-		Assign(db.ArrayPosField(db.DbAccountField.Players, db.AccountRoleField.CurrentServerID), int32(1001)),
-		Assign(db.DbAccountField.OnlineServerID, int32(1001)),
+		AssignPos(dbAccount, &dbAccount.Players, accountRole, &accountRole.CurrentServerID, int32(1001)),
+		Assign(dbAccount, &dbAccount.OnlineServerID, int32(1001)),
 	)
 	wantUpdate := bson.D{
 		{Key: "$set", Value: bson.D{
@@ -167,19 +172,26 @@ func TestQueryBuilderDSL(t *testing.T) {
 		t.Fatalf("update mismatch: got %+v, want %+v", update.Doc, wantUpdate)
 	}
 
-	// 3. 验证同字段范围条件自动升级为 $and
+	// 3. 验证嵌套子结构体字段指针（如 &dbPlayer.SlgData.Power -> SlgData.Power）
+	nestedFilter := Eq(dbPlayer, &dbPlayer.SlgData.Power, int64(99999))
+	wantNested := bson.D{{Key: "SlgData.Power", Value: int64(99999)}}
+	if !reflect.DeepEqual(nestedFilter.Doc, wantNested) {
+		t.Fatalf("nested filter mismatch: got %+v, want %+v", nestedFilter.Doc, wantNested)
+	}
+
+	// 4. 验证同字段范围条件自动升级为 $and
 	rangeFilter := And(
-		Gte(db.DbMailField.CreatedAt, int64(100)),
-		Lte(db.DbMailField.CreatedAt, int64(200)),
+		Gte(dbMail, &dbMail.CreatedAt, int64(100)),
+		Lte(dbMail, &dbMail.CreatedAt, int64(200)),
 	)
 	if len(rangeFilter.Doc) != 1 || rangeFilter.Doc[0].Key != "$and" {
 		t.Fatalf("expected conflict range filter to wrap in $and, got %+v", rangeFilter.Doc)
 	}
 
-	// 4. 验证 SortBy 排序键
+	// 5. 验证 SortBy 排序键
 	sortSpec := SortBy(
-		Asc(db.DbMailField.ReceiverID),
-		Desc(db.DbMailField.CreatedAt),
+		Asc(dbMail, &dbMail.ReceiverID),
+		Desc(dbMail, &dbMail.CreatedAt),
 	)
 	wantSort := bson.D{
 		{Key: "ReceiverID", Value: int32(1)},

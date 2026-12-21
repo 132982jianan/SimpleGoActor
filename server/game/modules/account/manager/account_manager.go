@@ -135,7 +135,7 @@ func (accountManager *AccountManager) HandleAccountLogin(
 			}
 
 			// 查本服角色或首次创角
-			if role := dbAcc.FindRoleByHomeSector(homeSectorID); role != nil {
+			if role := accountManager.findRoleByHomeSector(dbAcc.Players, homeSectorID); role != nil {
 				if isKvk && role.CurrentServerID != selfServerID {
 					return accountManager.replyLoginError(ask.GetSessionId(), clientpb.ErrorCode_LOGIN_KVK_DIRECT_FORBIDDEN, selfServerID, isKvk, nowMs)
 				}
@@ -165,19 +165,21 @@ func (accountManager *AccountManager) HandleAccountLogin(
 				updatedPlayers = append(updatedPlayers, dbAcc.Players...)
 				updatedPlayers = append(updatedPlayers, newRole)
 				dbAcc.Players = updatedPlayers
+				dbAccountSchema := mongo.Schema[db.DbAccount]()
 				if _, updateErr := mongo.Db.DbAccount.UpdateOne(
-					mongo.Eq(db.DbAccountField.Account, accountName),
+					mongo.Eq(dbAccountSchema, &dbAccountSchema.Account, accountName),
 					mongo.Set(
-						mongo.Assign(db.DbAccountField.Players, updatedPlayers),
-						mongo.Assign(db.DbAccountField.UpdatedAt, nowMs),
+						mongo.Assign(dbAccountSchema, &dbAccountSchema.Players, updatedPlayers),
+						mongo.Assign(dbAccountSchema, &dbAccountSchema.UpdatedAt, nowMs),
 					),
 				); updateErr != nil {
 					slog.Error("persist new account role failed", "account", accountName, "playerId", playerID, "error", updateErr)
 				}
 				if mongo.Db.DbSector != nil {
+					dbSectorSchema := mongo.Schema[db.DbSector]()
 					_, _ = mongo.Db.DbSector.UpdateOne(
-						mongo.Eq(db.DbSectorField.SectorID, homeSectorID),
-						mongo.Inc(mongo.Assign(db.DbSectorField.RegisteredCount, 1)),
+						mongo.Eq(dbSectorSchema, &dbSectorSchema.SectorID, homeSectorID),
+						mongo.Inc(mongo.Assign(dbSectorSchema, &dbSectorSchema.RegisteredCount, 1)),
 					)
 				}
 			}
@@ -188,13 +190,14 @@ func (accountManager *AccountManager) HandleAccountLogin(
 
 	// 3. 更新全局账号在线归属占位
 	if mongo.Db.DbAccount != nil {
+		dbAccountSchema := mongo.Schema[db.DbAccount]()
 		_, _ = mongo.Db.DbAccount.UpdateOne(
-			mongo.Eq(db.DbAccountField.Account, accountName),
+			mongo.Eq(dbAccountSchema, &dbAccountSchema.Account, accountName),
 			mongo.Set(
-				mongo.Assign(db.DbAccountField.OnlineServerID, selfServerID),
-				mongo.Assign(db.DbAccountField.OnlinePlayerID, playerID),
-				mongo.Assign(db.DbAccountField.LoginAt, nowMs),
-				mongo.Assign(db.DbAccountField.UpdatedAt, nowMs),
+				mongo.Assign(dbAccountSchema, &dbAccountSchema.OnlineServerID, selfServerID),
+				mongo.Assign(dbAccountSchema, &dbAccountSchema.OnlinePlayerID, playerID),
+				mongo.Assign(dbAccountSchema, &dbAccountSchema.LoginAt, nowMs),
+				mongo.Assign(dbAccountSchema, &dbAccountSchema.UpdatedAt, nowMs),
 			),
 		)
 	}
@@ -321,6 +324,18 @@ func (accountManager *AccountManager) HandleAccountShutdown(accActor *accountact
 }
 
 /*
+功能: findRoleByHomeSector 按归属区服从账号角色摘要列表中查找角色
+*/
+func (accountManager *AccountManager) findRoleByHomeSector(roles []accountsub.AccountRole, homeSectorID int32) *accountsub.AccountRole {
+	for index := range roles {
+		if roles[index].HomeSectorID == homeSectorID {
+			return &roles[index]
+		}
+	}
+	return nil
+}
+
+/*
 功能: releaseAccountOnlineClaim 玩家下线或切服时释放全局账号表中的本服在线占位标记
 */
 func (accountManager *AccountManager) releaseAccountOnlineClaim(accountName string) {
@@ -328,14 +343,15 @@ func (accountManager *AccountManager) releaseAccountOnlineClaim(accountName stri
 		return
 	}
 	selfServerID := accountManager.appConfig.Node.EffectiveServerID()
+	dbAccountSchema := mongo.Schema[db.DbAccount]()
 	_, _ = mongo.Db.DbAccount.UpdateOne(
 		mongo.And(
-			mongo.Eq(db.DbAccountField.Account, accountName),
-			mongo.Eq(db.DbAccountField.OnlineServerID, selfServerID),
+			mongo.Eq(dbAccountSchema, &dbAccountSchema.Account, accountName),
+			mongo.Eq(dbAccountSchema, &dbAccountSchema.OnlineServerID, selfServerID),
 		),
 		mongo.Set(
-			mongo.Assign(db.DbAccountField.OnlineServerID, 0),
-			mongo.Assign(db.DbAccountField.OnlinePlayerID, 0),
+			mongo.Assign(dbAccountSchema, &dbAccountSchema.OnlineServerID, 0),
+			mongo.Assign(dbAccountSchema, &dbAccountSchema.OnlinePlayerID, 0),
 		),
 	)
 }

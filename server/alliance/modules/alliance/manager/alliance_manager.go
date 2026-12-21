@@ -84,8 +84,9 @@ func (allianceManager *AllianceManager) ensureAllianceLoaded(allianceActor *alli
 	state.Alliance = doc
 
 	if mongo.Db.DbAllianceMember != nil {
+		dbAllianceMember := mongo.Schema[db.DbAllianceMember]()
 		members, _ := mongo.Db.DbAllianceMember.FindMany(
-			mongo.Eq(db.DbAllianceMemberField.AllianceID, allianceID),
+			mongo.Eq(dbAllianceMember, &dbAllianceMember.AllianceID, allianceID),
 			mongo.NoSort[db.DbAllianceMember](),
 			500,
 		)
@@ -94,8 +95,9 @@ func (allianceManager *AllianceManager) ensureAllianceLoaded(allianceActor *alli
 		}
 	}
 	if mongo.Db.DbAllianceApply != nil {
+		dbAllianceApply := mongo.Schema[db.DbAllianceApply]()
 		applies, _ := mongo.Db.DbAllianceApply.FindMany(
-			mongo.Eq(db.DbAllianceApplyField.AllianceID, allianceID),
+			mongo.Eq(dbAllianceApply, &dbAllianceApply.AllianceID, allianceID),
 			mongo.NoSort[db.DbAllianceApply](),
 			200,
 		)
@@ -104,8 +106,9 @@ func (allianceManager *AllianceManager) ensureAllianceLoaded(allianceActor *alli
 		}
 	}
 	if mongo.Db.DbAllianceHelp != nil {
+		dbAllianceHelp := mongo.Schema[db.DbAllianceHelp]()
 		helps, _ := mongo.Db.DbAllianceHelp.FindMany(
-			mongo.Eq(db.DbAllianceHelpField.AllianceID, allianceID),
+			mongo.Eq(dbAllianceHelp, &dbAllianceHelp.AllianceID, allianceID),
 			mongo.NoSort[db.DbAllianceHelp](),
 			500,
 		)
@@ -114,9 +117,10 @@ func (allianceManager *AllianceManager) ensureAllianceLoaded(allianceActor *alli
 		}
 	}
 	if mongo.Db.DbAllianceLog != nil {
+		dbAllianceLog := mongo.Schema[db.DbAllianceLog]()
 		logs, _ := mongo.Db.DbAllianceLog.FindMany(
-			mongo.Eq(db.DbAllianceLogField.AllianceID, allianceID),
-			mongo.SortBy(mongo.Desc(db.DbAllianceLogField.CreatedAt)),
+			mongo.Eq(dbAllianceLog, &dbAllianceLog.AllianceID, allianceID),
+			mongo.SortBy(mongo.Desc(dbAllianceLog, &dbAllianceLog.CreatedAt)),
 			50,
 		)
 		state.Logs = logs

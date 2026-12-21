@@ -40,9 +40,10 @@ func (idService *IDService) nextSeq(seqKey string) (int64, error) {
 	if mongo.Db.DbIdSeq == nil {
 		return idService.memFallback.Add(1), nil
 	}
+	dbIdSeqSchema := mongo.Schema[db.DbIdSeq]()
 	dbIdSeq, err := mongo.Db.DbIdSeq.FindOneAndUpdate(
-		mongo.Eq(db.DbIdSeqField.Key, seqKey),
-		mongo.Inc(mongo.Assign(db.DbIdSeqField.Seq, 1)),
+		mongo.Eq(dbIdSeqSchema, &dbIdSeqSchema.Key, seqKey),
+		mongo.Inc(mongo.Assign(dbIdSeqSchema, &dbIdSeqSchema.Seq, 1)),
 		true,
 	)
 	if err != nil {

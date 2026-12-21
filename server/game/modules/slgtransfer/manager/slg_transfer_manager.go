@@ -14,6 +14,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
+	accountsub "simplegoactor/server/common/db/subdoc/account"
 	"simplegoactor/server/common/etcd"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
@@ -296,7 +297,7 @@ func (slgTransferManager *SlgTransferManager) HandleMigratePreview(playerActor *
 		if s.id == player.Doc.HomeSectorID {
 			continue
 		}
-		hasRole := dbAcc != nil && dbAcc.FindRoleByHomeSector(s.id) != nil
+		hasRole := dbAcc != nil && slgTransferManager.hasRoleInHomeSector(dbAcc.Players, s.id)
 		targets = append(targets, &clientpb.SlgMigrateTargetSector{
 			SectorId:       s.id,
 			SectorName:     s.name,
@@ -317,6 +318,18 @@ func (slgTransferManager *SlgTransferManager) HandleMigratePreview(playerActor *
 		ItemEnoughOk:      itemCount >= 1,
 		Targets:           targets,
 	})
+}
+
+/*
+功能: hasRoleInHomeSector 判断账号角色摘要列表中是否已在指定归属区服存在角色
+*/
+func (slgTransferManager *SlgTransferManager) hasRoleInHomeSector(roles []accountsub.AccountRole, homeSectorID int32) bool {
+	for index := range roles {
+		if roles[index].HomeSectorID == homeSectorID {
+			return true
+		}
+	}
+	return false
 }
 
 /*
@@ -372,7 +385,7 @@ func (slgTransferManager *SlgTransferManager) HandleMigrateServer(playerActor *p
 		return
 	}
 	if mongo.Db.DbAccount != nil {
-		if dbAcc, _ := mongo.Db.DbAccount.FindOne(player.Doc.Account); dbAcc != nil && dbAcc.FindRoleByHomeSector(targetSectorID) != nil {
+		if dbAcc, _ := mongo.Db.DbAccount.FindOne(player.Doc.Account); dbAcc != nil && slgTransferManager.hasRoleInHomeSector(dbAcc.Players, targetSectorID) {
 			slgTransferManager.replyMigrateError(playerActor, clientpb.ErrorCode_SLG_MIGRATE_TARGET_HAS_ROLE)
 			return
 		}
@@ -417,16 +430,18 @@ func (slgTransferManager *SlgTransferManager) HandleMigrateServer(playerActor *p
 	// 3. 更新 global.db_account 角色归属服、删除源服旧档与源服跳表
 	fromSector := player.Doc.HomeSectorID
 	if mongo.Db.DbAccount != nil {
+		dbAccountSchema := mongo.Schema[db.DbAccount]()
+		accountRoleSchema := mongo.Schema[accountsub.AccountRole]()
 		_, _ = mongo.Db.DbAccount.UpdateOne(
 			mongo.And(
-				mongo.Eq(db.DbAccountField.Account, player.Doc.Account),
-				mongo.Eq(db.ArrayElemField(db.DbAccountField.Players, db.AccountRoleField.PlayerID), player.Doc.PlayerID),
+				mongo.Eq(dbAccountSchema, &dbAccountSchema.Account, player.Doc.Account),
+				mongo.EqElem(dbAccountSchema, &dbAccountSchema.Players, accountRoleSchema, &accountRoleSchema.PlayerID, player.Doc.PlayerID),
 			),
 			mongo.Set(
-				mongo.Assign(db.ArrayPosField(db.DbAccountField.Players, db.AccountRoleField.HomeSectorID), targetSectorID),
-				mongo.Assign(db.ArrayPosField(db.DbAccountField.Players, db.AccountRoleField.CurrentServerID), targetSectorID),
-				mongo.Assign(db.DbAccountField.OnlineServerID, targetSectorID),
-				mongo.Assign(db.DbAccountField.UpdatedAt, clock.NowMillis()),
+				mongo.AssignPos(dbAccountSchema, &dbAccountSchema.Players, accountRoleSchema, &accountRoleSchema.HomeSectorID, targetSectorID),
+				mongo.AssignPos(dbAccountSchema, &dbAccountSchema.Players, accountRoleSchema, &accountRoleSchema.CurrentServerID, targetSectorID),
+				mongo.Assign(dbAccountSchema, &dbAccountSchema.OnlineServerID, targetSectorID),
+				mongo.Assign(dbAccountSchema, &dbAccountSchema.UpdatedAt, clock.NowMillis()),
 			),
 		)
 	}
@@ -559,15 +574,17 @@ func (slgTransferManager *SlgTransferManager) HandleKvkEnter(playerActor *player
 	player.Doc.CurrentServerID = kvkServerID
 	slgTransferManager.playerService.PersistActor(playerActor)
 	if mongo.Db.DbAccount != nil {
+		dbAccountSchema := mongo.Schema[db.DbAccount]()
+		accountRoleSchema := mongo.Schema[accountsub.AccountRole]()
 		_, _ = mongo.Db.DbAccount.UpdateOne(
 			mongo.And(
-				mongo.Eq(db.DbAccountField.Account, player.Doc.Account),
-				mongo.Eq(db.ArrayElemField(db.DbAccountField.Players, db.AccountRoleField.PlayerID), player.Doc.PlayerID),
+				mongo.Eq(dbAccountSchema, &dbAccountSchema.Account, player.Doc.Account),
+				mongo.EqElem(dbAccountSchema, &dbAccountSchema.Players, accountRoleSchema, &accountRoleSchema.PlayerID, player.Doc.PlayerID),
 			),
 			mongo.Set(
-				mongo.Assign(db.ArrayPosField(db.DbAccountField.Players, db.AccountRoleField.CurrentServerID), kvkServerID),
-				mongo.Assign(db.DbAccountField.OnlineServerID, kvkServerID),
-				mongo.Assign(db.DbAccountField.UpdatedAt, clock.NowMillis()),
+				mongo.AssignPos(dbAccountSchema, &dbAccountSchema.Players, accountRoleSchema, &accountRoleSchema.CurrentServerID, kvkServerID),
+				mongo.Assign(dbAccountSchema, &dbAccountSchema.OnlineServerID, kvkServerID),
+				mongo.Assign(dbAccountSchema, &dbAccountSchema.UpdatedAt, clock.NowMillis()),
 			),
 		)
 	}
@@ -658,15 +675,17 @@ func (slgTransferManager *SlgTransferManager) RunPlayerKvkExit(playerActor *play
 		_, _ = mongo.Db.DbPlayer.DeleteOne(player.Doc.PlayerID)
 	}
 	if mongo.Db.DbAccount != nil {
+		dbAccountSchema := mongo.Schema[db.DbAccount]()
+		accountRoleSchema := mongo.Schema[accountsub.AccountRole]()
 		_, _ = mongo.Db.DbAccount.UpdateOne(
 			mongo.And(
-				mongo.Eq(db.DbAccountField.Account, player.Doc.Account),
-				mongo.Eq(db.ArrayElemField(db.DbAccountField.Players, db.AccountRoleField.PlayerID), player.Doc.PlayerID),
+				mongo.Eq(dbAccountSchema, &dbAccountSchema.Account, player.Doc.Account),
+				mongo.EqElem(dbAccountSchema, &dbAccountSchema.Players, accountRoleSchema, &accountRoleSchema.PlayerID, player.Doc.PlayerID),
 			),
 			mongo.Set(
-				mongo.Assign(db.ArrayPosField(db.DbAccountField.Players, db.AccountRoleField.CurrentServerID), homeSector),
-				mongo.Assign(db.DbAccountField.OnlineServerID, homeSector),
-				mongo.Assign(db.DbAccountField.UpdatedAt, clock.NowMillis()),
+				mongo.AssignPos(dbAccountSchema, &dbAccountSchema.Players, accountRoleSchema, &accountRoleSchema.CurrentServerID, homeSector),
+				mongo.Assign(dbAccountSchema, &dbAccountSchema.OnlineServerID, homeSector),
+				mongo.Assign(dbAccountSchema, &dbAccountSchema.UpdatedAt, clock.NowMillis()),
 			),
 		)
 	}
@@ -752,13 +771,15 @@ func (slgTransferManager *SlgTransferManager) HandleForceKvkReturnBatch(ask *rpc
 		if callErr == nil && ans != nil && ans.GetOk() {
 			_, _ = mongo.Db.DbPlayer.DeleteOne(doc.PlayerID)
 			if mongo.Db.DbAccount != nil {
+				dbAccountSchema := mongo.Schema[db.DbAccount]()
+				accountRoleSchema := mongo.Schema[accountsub.AccountRole]()
 				_, _ = mongo.Db.DbAccount.UpdateOne(
 					mongo.And(
-						mongo.Eq(db.DbAccountField.Account, doc.Account),
-						mongo.Eq(db.ArrayElemField(db.DbAccountField.Players, db.AccountRoleField.PlayerID), doc.PlayerID),
+						mongo.Eq(dbAccountSchema, &dbAccountSchema.Account, doc.Account),
+						mongo.EqElem(dbAccountSchema, &dbAccountSchema.Players, accountRoleSchema, &accountRoleSchema.PlayerID, doc.PlayerID),
 					),
 					mongo.Set(
-						mongo.Assign(db.ArrayPosField(db.DbAccountField.Players, db.AccountRoleField.CurrentServerID), doc.HomeSectorID),
+						mongo.AssignPos(dbAccountSchema, &dbAccountSchema.Players, accountRoleSchema, &accountRoleSchema.CurrentServerID, doc.HomeSectorID),
 					),
 				)
 			}

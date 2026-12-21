@@ -8,6 +8,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
+	accountsub "simplegoactor/server/common/db/subdoc/account"
 	"simplegoactor/server/common/etcd"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/rpcpb"
@@ -99,7 +100,7 @@ func (sectorManager *SectorManager) HandleGetSectors(rawAccount string) *model.S
 		}
 
 		if dbAccount != nil {
-			if role := dbAccount.FindRoleByHomeSector(sectorDoc.SectorID); role != nil {
+			if role := sectorManager.findRoleByHomeSector(dbAccount.Players, sectorDoc.SectorID); role != nil {
 				item.HasRole = true
 				item.PlayerID = strconv.FormatInt(role.PlayerID, 10)
 				item.Nickname = role.Nickname
@@ -138,4 +139,16 @@ func (sectorManager *SectorManager) HandleGetSectors(rawAccount string) *model.S
 		ClusterReady: sectorManager.cluster.HasHealthyNodes(etcd.NodeKindGame, etcd.NodeKindAlliance, etcd.NodeKindCenter),
 		Sectors:      items,
 	}
+}
+
+/*
+功能: findRoleByHomeSector 按归属区服从账号角色摘要列表中查找角色
+*/
+func (sectorManager *SectorManager) findRoleByHomeSector(roles []accountsub.AccountRole, homeSectorID int32) *accountsub.AccountRole {
+	for index := range roles {
+		if roles[index].HomeSectorID == homeSectorID {
+			return &roles[index]
+		}
+	}
+	return nil
 }
