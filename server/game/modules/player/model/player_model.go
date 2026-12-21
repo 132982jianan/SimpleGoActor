@@ -7,6 +7,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
+	"simplegoactor/server/common/db/subdoc"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/xls"
 )
@@ -46,7 +47,7 @@ func NewDefaultPlayerModel(playerID int64, account string, nickname string, home
 	}
 
 	// 初始赠送 2 名核心奇幻英雄：亚瑟（步兵圣盾）+ 伊格尼斯（法师AoE）
-	heroes := map[int32]*db.DbSlgHero{
+	heroes := map[int32]*subdoc.SlgHero{
 		1001: {HeroID: 1001, Level: 1, Exp: 0, Star: 1, ActiveSkillLv: 1, PassiveSkillLv: 1},
 		1002: {HeroID: 1002, Level: 1, Exp: 0, Star: 1, ActiveSkillLv: 1, PassiveSkillLv: 1},
 	}
@@ -82,7 +83,7 @@ func NewDefaultPlayerModel(playerID int64, account string, nickname string, home
 		41: 1000, // 学徒秘法师
 	}
 
-	presets := []db.DbSlgFormationPreset{
+	presets := []subdoc.SlgFormationPreset{
 		{
 			SlotIndex: 1,
 			Name:      "先锋主力",
@@ -98,16 +99,16 @@ func NewDefaultPlayerModel(playerID int64, account string, nickname string, home
 		HomeSectorID:    homeSectorID,
 		CurrentServerID: currentServerID,
 		Items:           items,
-		SlgData: db.DbSlgPlayerData{
+		SlgData: subdoc.SlgPlayerData{
 			Buildings:          buildings,
 			BuildingCollectAt:  collectAt,
-			Queues:             []db.DbSlgQueue{},
+			Queues:             []subdoc.SlgQueue{},
 			TechLevels:         map[int32]int32{},
 			IdleTroops:         idleTroops,
 			WoundedTroops:      map[int32]int32{},
 			Heroes:             heroes,
 			Presets:            presets,
-			Bookmarks:          []db.DbSlgBookmark{},
+			Bookmarks:          []subdoc.SlgBookmark{},
 			Stamina:            globalCfg.SlgStaminaMax,
 			StaminaUpdatedAtMs: nowMs,
 			WallHP:             10000,
@@ -146,7 +147,7 @@ func WrapPlayerDoc(doc *db.DbPlayer) *PlayerModel {
 		doc.SlgData.WoundedTroops = make(map[int32]int32)
 	}
 	if doc.SlgData.Heroes == nil {
-		doc.SlgData.Heroes = make(map[int32]*db.DbSlgHero)
+		doc.SlgData.Heroes = make(map[int32]*subdoc.SlgHero)
 	}
 	if doc.SlgData.AllianceTechLevels == nil {
 		doc.SlgData.AllianceTechLevels = make(map[int32]int32)
@@ -318,7 +319,7 @@ func (playerModel *PlayerModel) PendingResourceForBuilding(bType int32, nowMs in
 /*
 功能: HeroLeadCapacity 计算单名英雄的统帅带兵上限
 */
-func HeroLeadCapacity(hero *db.DbSlgHero) int32 {
+func HeroLeadCapacity(hero *subdoc.SlgHero) int32 {
 	cfg := config.Tables().TbSlgHeroConfig.Get(hero.HeroID)
 	if cfg == nil {
 		return 2000

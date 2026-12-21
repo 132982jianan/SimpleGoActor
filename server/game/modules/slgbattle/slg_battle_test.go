@@ -7,7 +7,7 @@ import (
 
 	"simplegoactor/server/common/actor"
 	"simplegoactor/server/common/config"
-	"simplegoactor/server/common/db"
+	"simplegoactor/server/common/db/subdoc"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 	battleactor "simplegoactor/server/game/modules/slgbattle/actor"
@@ -65,7 +65,7 @@ func TestSlgBattleRangedKitingSkillsBuffsAndMultiTroopFlanking(t *testing.T) {
 		InitialUnits:    map[int32]int32{41: 1200},
 		CurrentTroops:   1200,
 		MaxTroops:       1200,
-		Attr:            db.DbSlgBattleAttrSnapshot{Atk: 220, Def: 120, HP: 150, RageGainBps: 4000},
+		Attr:            subdoc.SlgBattleAttrSnapshot{Atk: 220, Def: 120, HP: 150, RageGainBps: 4000},
 	}
 	staticMelee := &battleactor.BattleParticipant{
 		UnitEntityID:    600001,
@@ -82,7 +82,7 @@ func TestSlgBattleRangedKitingSkillsBuffsAndMultiTroopFlanking(t *testing.T) {
 		InitialUnits:    map[int32]int32{11: 900},
 		CurrentTroops:   900,
 		MaxTroops:       900,
-		Attr:            db.DbSlgBattleAttrSnapshot{Atk: 180, Def: 150, HP: 180},
+		Attr:            subdoc.SlgBattleAttrSnapshot{Atk: 180, Def: 150, HP: 180},
 		RewardExp:       400,
 	}
 
@@ -141,7 +141,7 @@ func TestSlgBattleRangedKitingSkillsBuffsAndMultiTroopFlanking(t *testing.T) {
 		InitialUnits:    map[int32]int32{31: 1000},
 		CurrentTroops:   1000,
 		MaxTroops:       1000,
-		Attr:            db.DbSlgBattleAttrSnapshot{Atk: 210, Def: 110, HP: 140},
+		Attr:            subdoc.SlgBattleAttrSnapshot{Atk: 210, Def: 110, HP: 140},
 	})
 	_, _ = actor.CallProtoWith[*rpcpb.SlgBattleOpAnswer](am, battleactor.SlgBattleActorID{BattleID: battleID}, &rpcpb.SlgBattleOpAsk{
 		OpType:  manager.BattleOpReinforce,

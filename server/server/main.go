@@ -24,20 +24,20 @@ import (
 */
 func buildNodeContainer(appConfig *config.AppConfig) (*di.Container, etcd.NodeKind, error) {
 	container := di.NewContainer()
-	nodeKind, err := common.RegisterCommon(container, appConfig)
+	nodeKind, err := common.Init(container, appConfig)
 	if err != nil {
 		return nil, "", err
 	}
 
 	switch nodeKind {
 	case etcd.NodeKindPortal:
-		portal.RegisterPortal(container)
+		portal.Init(container)
 	case etcd.NodeKindGame:
-		game.RegisterGame(container)
+		game.Init(container)
 	case etcd.NodeKindAlliance:
-		alliance.RegisterAlliance(container)
+		alliance.Init(container)
 	case etcd.NodeKindCenter:
-		center.RegisterCenter(container)
+		center.Init(container)
 	default:
 		return nil, "", fmt.Errorf("unsupported node kind: %s", nodeKind)
 	}

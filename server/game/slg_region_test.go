@@ -9,6 +9,7 @@ import (
 	"simplegoactor/server/common/actor"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
+	"simplegoactor/server/common/db/subdoc"
 	"simplegoactor/server/common/di"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
@@ -32,10 +33,10 @@ func TestSlgRegionCrossBoundaryHandover(t *testing.T) {
 	appCfg.Node.ServerID = 1
 
 	c := di.NewContainer()
-	if _, err := common.RegisterCommon(c, appCfg); err != nil {
+	if _, err := common.Init(c, appCfg); err != nil {
 		t.Fatalf("register common failed: %v", err)
 	}
-	game.RegisterGame(c)
+	game.Init(c)
 	holder := &struct {
 		am        *actor.ActorManager         `inject:""`
 		regionSvc *slgregion.SlgRegionService `inject:""`
@@ -82,7 +83,7 @@ func TestSlgRegionCrossBoundaryHandover(t *testing.T) {
 		TargetX:              104,
 		TargetY:              50,
 		MoveSpeedTilesPerSec: 4.0,
-		Waypoints: []db.DbSlgTilePos{
+		Waypoints: []subdoc.SlgTilePos{
 			{X: 99, Y: 50},
 			{X: 104, Y: 50},
 		},

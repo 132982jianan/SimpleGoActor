@@ -1,6 +1,6 @@
 package actor
 
-import "simplegoactor/server/common/db"
+import "simplegoactor/server/common/db/subdoc"
 
 /*
 集结单个参与成员
@@ -14,7 +14,7 @@ type RallyMember struct {
 	HomeCityX    int32                      //所属主城在大地图的 X 瓦片坐标
 	HomeCityY    int32                      //所属主城在大地图的 Y 瓦片坐标
 	Arrived      bool                       //集结成员部队是否已抵达队长主城集合
-	AttrSnapshot db.DbSlgBattleAttrSnapshot //出征时刻固化的部队战斗属性快照
+	AttrSnapshot subdoc.SlgBattleAttrSnapshot //出征时刻固化的部队战斗属性快照
 }
 
 /*

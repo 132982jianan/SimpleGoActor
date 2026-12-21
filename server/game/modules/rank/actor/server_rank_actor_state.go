@@ -2,7 +2,7 @@ package actor
 
 import (
 	"simplegoactor/server/common/datastructure/skiplist"
-	"simplegoactor/server/common/db"
+	"simplegoactor/server/common/db/subdoc"
 )
 
 /*
@@ -10,7 +10,7 @@ import (
 */
 type LocalRankBoard struct {
 	List  *skiplist.SkipList[int64]    //明细数据列表
-	Meta  map[int64]*db.DbSlgRankEntry //排行榜实体展示元数据映射（实体 ID -> 名称/标签/区服）
+	Meta  map[int64]*subdoc.SlgRankEntry //排行榜实体展示元数据映射（实体 ID -> 名称/标签/区服）
 	Dirty bool                         //内存数据是否存在未持久化脏变更标记
 }
 

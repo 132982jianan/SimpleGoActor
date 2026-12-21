@@ -7,11 +7,12 @@ import (
 )
 
 /*
-功能: RegisterPortal 统一注册 Portal 入口服全部单例到 DI 容器
+功能: Init 统一注册 Portal 入口服全部单例到 DI 容器
 */
-func RegisterPortal(container *di.Container) {
+func Init(container *di.Container) {
 	container.Provide(
-		&controller.GameController{},
-		&gateway.GatewayService{},
+		////////// Portal 入口服网关与路由（2）//////////
+		&controller.GameController{}, //处理选服直连路由 /api/sectors 与 GM 调试 HTTP 接口
+		&gateway.GatewayService{},    //启动并托管 Portal HTTP 服务、CORS 与优雅停服
 	)
 }

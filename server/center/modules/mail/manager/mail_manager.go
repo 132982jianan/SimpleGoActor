@@ -11,6 +11,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
+	"simplegoactor/server/common/db/subdoc"
 	"simplegoactor/server/common/id"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
@@ -83,7 +84,7 @@ func (mailManager *MailManager) HandleMailOp(
 			Title          string                `json:"title"`
 			Content        string                `json:"content"`
 			ReportJSON     string                `json:"reportJson"`
-			Attachments    []db.DbMailAttachment `json:"attachments"`
+			Attachments    []subdoc.MailAttachment `json:"attachments"`
 		}
 		_ = json.Unmarshal(ask.GetPayload(), &req)
 		mailID, err := mailManager.idService.NextMailID()
@@ -253,10 +254,10 @@ func (mailManager *MailManager) HandleMailOp(
 				_ = mongo.Db.DbMail.Replace(m.MailID, m)
 			}
 		}
-		claimed := make([]db.DbMailAttachment, 0, len(itemSum))
+		claimed := make([]subdoc.MailAttachment, 0, len(itemSum))
 		for itemID, count := range itemSum {
 			if count > 0 {
-				claimed = append(claimed, db.DbMailAttachment{ItemID: itemID, Count: count})
+				claimed = append(claimed, subdoc.MailAttachment{ItemID: itemID, Count: count})
 			}
 		}
 		payload, _ := json.Marshal(map[string]any{"claimed": claimed})

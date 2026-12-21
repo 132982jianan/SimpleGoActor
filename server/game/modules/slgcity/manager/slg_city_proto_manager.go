@@ -1,7 +1,7 @@
 package manager
 
 import (
-	"simplegoactor/server/common/db"
+	"simplegoactor/server/common/db/subdoc"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/game/modules/player/model"
 )
@@ -14,7 +14,7 @@ type SlgCityProtoManager struct{}
 /*
 功能: ToQueueProto 将持久化内城队列实体转换为客户端协议队列视图结构
 */
-func (slgCityProtoManager *SlgCityProtoManager) ToQueueProto(queue db.DbSlgQueue) *clientpb.SlgQueueInfo {
+func (slgCityProtoManager *SlgCityProtoManager) ToQueueProto(queue subdoc.SlgQueue) *clientpb.SlgQueueInfo {
 	return &clientpb.SlgQueueInfo{
 		QueueId:       queue.QueueID,
 		QueueType:     queue.QueueType,
@@ -31,7 +31,7 @@ func (slgCityProtoManager *SlgCityProtoManager) ToQueueProto(queue db.DbSlgQueue
 /*
 功能: ToHeroProto 将持久化统帅实体转换为客户端协议统帅详情视图结构
 */
-func (slgCityProtoManager *SlgCityProtoManager) ToHeroProto(hero *db.DbSlgHero) *clientpb.SlgHeroInfo {
+func (slgCityProtoManager *SlgCityProtoManager) ToHeroProto(hero *subdoc.SlgHero) *clientpb.SlgHeroInfo {
 	return &clientpb.SlgHeroInfo{
 		HeroId:          hero.HeroID,
 		Level:           hero.Level,

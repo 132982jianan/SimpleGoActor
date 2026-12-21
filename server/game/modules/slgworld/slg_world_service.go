@@ -12,6 +12,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
+	"simplegoactor/server/common/db/subdoc"
 	"simplegoactor/server/common/di"
 	"simplegoactor/server/common/id"
 	"simplegoactor/server/common/proto/clientpb"
@@ -636,7 +637,7 @@ func (slgWorldService *SlgWorldService) HandleScout(playerActor *playeractor.Pla
 	_, cityX, cityY := player.ActiveCityCoords(isKvk)
 	troopID, _ := slgWorldService.idService.NextTroopID()
 	nowMs := clock.NowMillis()
-	wps := []db.DbSlgTilePos{{X: cityX, Y: cityY}, {X: req.GetTargetX(), Y: req.GetTargetY()}}
+	wps := []subdoc.SlgTilePos{{X: cityX, Y: cityY}, {X: req.GetTargetX(), Y: req.GetTargetY()}}
 	dist := worldmodel.PathLengthTiles(wps)
 	tr := &db.DbSlgTroop{
 		TroopID:              troopID,
@@ -776,7 +777,7 @@ func (slgWorldService *SlgWorldService) HandleBookmarkOp(playerActor *playeracto
 	player := playerActor.State.Player
 	switch req.GetOp() {
 	case 1: // 新增
-		bm := db.DbSlgBookmark{
+		bm := subdoc.SlgBookmark{
 			ID:       fmt.Sprintf("bm-%d", clock.NowMillis()),
 			Label:    req.GetLabel(),
 			ServerID: slgWorldService.appConfig.Node.EffectiveServerID(),
@@ -1035,7 +1036,7 @@ func (slgWorldService *SlgWorldService) HandleMonsterSiegeStart(playerActor *pla
 		DepartTimeMs:         nowMs,
 		ArriveTimeMs:         nowMs + int64(math.Max(2000, dist/speed*1000)),
 		LastTickMs:           nowMs,
-		AttrSnapshot:         db.DbSlgBattleAttrSnapshot{Atk: int64(100 + wave*20), Def: int64(90 + wave*15), HP: 120},
+		AttrSnapshot:         subdoc.SlgBattleAttrSnapshot{Atk: int64(100 + wave*20), Def: int64(90 + wave*15), HP: 120},
 	}
 	raw, _ := json.Marshal(tr)
 	ans, err := actor.CallProtoWith[*rpcpb.SlgWorldDispatchCmdAnswer](slgWorldService.actorManager, slgWorldService.actorID(), &rpcpb.SlgWorldDispatchCmdAsk{

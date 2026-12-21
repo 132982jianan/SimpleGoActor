@@ -6,7 +6,7 @@ import (
 	mailactor "simplegoactor/server/center/modules/mail/actor"
 	"simplegoactor/server/center/modules/mail/manager"
 	"simplegoactor/server/common/actor"
-	"simplegoactor/server/common/db"
+	"simplegoactor/server/common/db/subdoc"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 )
@@ -59,9 +59,9 @@ func (mailService *MailService) HandleMailShutdown(mailActor *mailactor.MailActo
 功能: SendMail 发送跨服战报/侦查/采集/系统奖励邮件
 */
 func (mailService *MailService) SendMail(req *rpcpb.CenterSendMailAsk) (*rpcpb.CenterSendMailAnswer, error) {
-	atts := make([]db.DbMailAttachment, 0, len(req.GetAttachments()))
+	atts := make([]subdoc.MailAttachment, 0, len(req.GetAttachments()))
 	for _, a := range req.GetAttachments() {
-		atts = append(atts, db.DbMailAttachment{ItemID: a.GetItemId(), Count: a.GetCount()})
+		atts = append(atts, subdoc.MailAttachment{ItemID: a.GetItemId(), Count: a.GetCount()})
 	}
 	payload, _ := json.Marshal(map[string]any{
 		"receiverServer": req.GetReceiverServer(),
@@ -128,7 +128,7 @@ func (mailService *MailService) ClaimMail(req *rpcpb.CenterClaimMailAsk) (*rpcpb
 		return &rpcpb.CenterClaimMailAnswer{ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)}, nil
 	}
 	var out struct {
-		Claimed []db.DbMailAttachment `json:"claimed"`
+		Claimed []subdoc.MailAttachment `json:"claimed"`
 	}
 	_ = json.Unmarshal(ans.GetPayload(), &out)
 	atts := make([]*rpcpb.CenterMailAttachment, 0, len(out.Claimed))

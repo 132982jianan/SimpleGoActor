@@ -1,6 +1,6 @@
 package actor
 
-import "simplegoactor/server/common/db"
+import "simplegoactor/server/common/db/subdoc"
 
 /*
 战斗内生效的单个 Buff 实例
@@ -52,7 +52,7 @@ type BattleParticipant struct {
 	LockTargetID    int64                      //当前战局中锁定的敌方单位实体 ID
 	MoveTargetX100  int32                      // 战中拉扯走位目标（0 表示自动追击锁定目标）
 	MoveTargetY100  int32                      //战中主动拉扯走位目标百分制 Y 坐标
-	Attr            db.DbSlgBattleAttrSnapshot //参战单位实时战斗属性快照
+	Attr            subdoc.SlgBattleAttrSnapshot //参战单位实时战斗属性快照
 	SkillIDs        []int32                    //参战单位装配的技能配置 ID 列表
 	SkillCDMap      map[int32]int32            // skillId -> readyRound
 	Buffs           []*ActiveBuffInstance      //单位当前挂载的生效状态 Buff 列表

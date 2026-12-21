@@ -6,7 +6,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"simplegoactor/server/common/clock"
-	"simplegoactor/server/common/db"
+	"simplegoactor/server/common/db/subdoc"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 	"simplegoactor/server/game/modules/player"
@@ -47,7 +47,7 @@ type RallyLaunchPayload struct {
 	TargetY        int32                      `json:"targetY"`        //目标大地图 Y 瓦片坐标
 	HeroIDs        []int32                    `json:"heroIds"`        //部队或集结携带的统帅 ID 列表（首位为主将）
 	MergedUnits    map[int32]int32            `json:"mergedUnits"`    //集结到期发车合并后的大军各兵种总数映射
-	AttrSnapshot   db.DbSlgBattleAttrSnapshot `json:"attrSnapshot"`   //出征时刻固化的部队战斗属性快照
+	AttrSnapshot   subdoc.SlgBattleAttrSnapshot `json:"attrSnapshot"`   //出征时刻固化的部队战斗属性快照
 }
 
 /*
@@ -110,7 +110,7 @@ func (slgRallyManager *SlgRallyManager) HandleRallyOp(
 			MaxTroops      int32                      `json:"maxTroops"`
 			HeroIDs        []int32                    `json:"heroIds"`
 			Units          map[int32]int32            `json:"units"`
-			AttrSnapshot   db.DbSlgBattleAttrSnapshot `json:"attrSnapshot"`
+			AttrSnapshot   subdoc.SlgBattleAttrSnapshot `json:"attrSnapshot"`
 		}
 		_ = json.Unmarshal(ask.GetPayload(), &req)
 		prepSec := req.PrepareSec
@@ -172,7 +172,7 @@ func (slgRallyManager *SlgRallyManager) HandleRallyOp(
 			Units        map[int32]int32            `json:"units"`
 			HomeCityX    int32                      `json:"homeCityX"`
 			HomeCityY    int32                      `json:"homeCityY"`
-			AttrSnapshot db.DbSlgBattleAttrSnapshot `json:"attrSnapshot"`
+			AttrSnapshot subdoc.SlgBattleAttrSnapshot `json:"attrSnapshot"`
 		}
 		_ = json.Unmarshal(ask.GetPayload(), &req)
 		if req.AllianceID != state.AllianceID {

@@ -11,6 +11,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
+	"simplegoactor/server/common/db/subdoc"
 	"simplegoactor/server/common/id"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
@@ -137,7 +138,7 @@ func (accountManager *AccountManager) HandleAccountLogin(
 				if nick == "" {
 					nick = fmt.Sprintf("%s_%d", accountName, homeSectorID)
 				}
-				newRole := db.DbAccountRole{
+				newRole := subdoc.AccountRole{
 					PlayerID:        playerID,
 					HomeSectorID:    homeSectorID,
 					CurrentServerID: selfServerID,
