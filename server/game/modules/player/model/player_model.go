@@ -7,16 +7,16 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
-	"simplegoactor/server/common/db/subdoc"
+	playersub "simplegoactor/server/common/db/subdoc/player"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/xls"
 )
 
 const (
-	ItemFood  int32 = 1001
-	ItemWood  int32 = 1002
-	ItemStone int32 = 1003
-	ItemGold  int32 = 1004
+	ItemFood  int32 = 1001 //基础资源道具 ID：粮食
+	ItemWood  int32 = 1002 //基础资源道具 ID：木材
+	ItemStone int32 = 1003 //基础资源道具 ID：石料
+	ItemGold  int32 = 1004 //基础资源道具 ID：金币
 )
 
 /*
@@ -47,7 +47,7 @@ func NewDefaultPlayerModel(playerID int64, account string, nickname string, home
 	}
 
 	// 初始赠送 2 名核心奇幻英雄：亚瑟（步兵圣盾）+ 伊格尼斯（法师AoE）
-	heroes := map[int32]*subdoc.SlgHero{
+	heroes := map[int32]*playersub.SlgHero{
 		1001: {HeroID: 1001, Level: 1, Exp: 0, Star: 1, ActiveSkillLv: 1, PassiveSkillLv: 1},
 		1002: {HeroID: 1002, Level: 1, Exp: 0, Star: 1, ActiveSkillLv: 1, PassiveSkillLv: 1},
 	}
@@ -83,7 +83,7 @@ func NewDefaultPlayerModel(playerID int64, account string, nickname string, home
 		41: 1000, // 学徒秘法师
 	}
 
-	presets := []subdoc.SlgFormationPreset{
+	presets := []playersub.SlgFormationPreset{
 		{
 			SlotIndex: 1,
 			Name:      "先锋主力",
@@ -99,16 +99,16 @@ func NewDefaultPlayerModel(playerID int64, account string, nickname string, home
 		HomeSectorID:    homeSectorID,
 		CurrentServerID: currentServerID,
 		Items:           items,
-		SlgData: subdoc.SlgPlayerData{
+		SlgData: playersub.SlgPlayerData{
 			Buildings:          buildings,
 			BuildingCollectAt:  collectAt,
-			Queues:             []subdoc.SlgQueue{},
+			Queues:             []playersub.SlgQueue{},
 			TechLevels:         map[int32]int32{},
 			IdleTroops:         idleTroops,
 			WoundedTroops:      map[int32]int32{},
 			Heroes:             heroes,
 			Presets:            presets,
-			Bookmarks:          []subdoc.SlgBookmark{},
+			Bookmarks:          []playersub.SlgBookmark{},
 			Stamina:            globalCfg.SlgStaminaMax,
 			StaminaUpdatedAtMs: nowMs,
 			WallHP:             10000,
@@ -147,7 +147,7 @@ func WrapPlayerDoc(doc *db.DbPlayer) *PlayerModel {
 		doc.SlgData.WoundedTroops = make(map[int32]int32)
 	}
 	if doc.SlgData.Heroes == nil {
-		doc.SlgData.Heroes = make(map[int32]*subdoc.SlgHero)
+		doc.SlgData.Heroes = make(map[int32]*playersub.SlgHero)
 	}
 	if doc.SlgData.AllianceTechLevels == nil {
 		doc.SlgData.AllianceTechLevels = make(map[int32]int32)
@@ -319,7 +319,7 @@ func (playerModel *PlayerModel) PendingResourceForBuilding(bType int32, nowMs in
 /*
 功能: HeroLeadCapacity 计算单名英雄的统帅带兵上限
 */
-func HeroLeadCapacity(hero *subdoc.SlgHero) int32 {
+func HeroLeadCapacity(hero *playersub.SlgHero) int32 {
 	cfg := config.Tables().TbSlgHeroConfig.Get(hero.HeroID)
 	if cfg == nil {
 		return 2000

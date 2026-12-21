@@ -81,14 +81,14 @@ func (slgKvkService *SlgKvkService) HandleKvkOp(kvkActor *kvkactor.SlgKvkSupervi
 /*
 功能: HandleKvkShutdown Actor 邮箱回调：停服持久化并关闭 KvK 协调者 Actor
 */
-func (slgKvkService *SlgKvkService) HandleKvkShutdown(kvkActor *kvkactor.SlgKvkSupervisorActor) (*rpcpb.CenterKvkShutdownAnswer, error) {
+func (slgKvkService *SlgKvkService) HandleKvkShutdown(kvkActor *kvkactor.SlgKvkSupervisorActor, _ *rpcpb.CenterKvkShutdownAsk) (*rpcpb.CenterKvkShutdownAnswer, error) {
 	return slgKvkService.slgKvkManager.HandleKvkShutdown(kvkActor)
 }
 
 /*
-功能: GetInfo 查询当前 KvK 赛季状态与阵营积分
+功能: HandleGetInfo 查询当前 KvK 赛季状态与阵营积分
 */
-func (slgKvkService *SlgKvkService) GetInfo(playerID int64) (*rpcpb.CenterKvkGetInfoAnswer, error) {
+func (slgKvkService *SlgKvkService) HandleGetInfo(playerID int64) (*rpcpb.CenterKvkGetInfoAnswer, error) {
 	payload, _ := json.Marshal(map[string]any{"playerId": playerID})
 	ans, err := actor.CallProtoWith[*rpcpb.CenterKvkOpAnswer](slgKvkService.actorManager, kvkactor.SlgKvkSupervisorActorID{}, &rpcpb.CenterKvkOpAsk{
 		OpType:  manager.KvkOpGetInfo,
@@ -111,9 +111,9 @@ func (slgKvkService *SlgKvkService) GetInfo(playerID int64) (*rpcpb.CenterKvkGet
 }
 
 /*
-功能: AdminAdvancePhase GM 手动推进 KvK 阶段
+功能: HandleAdminAdvancePhase GM 手动推进 KvK 阶段
 */
-func (slgKvkService *SlgKvkService) AdminAdvancePhase(targetPhase int32) (*rpcpb.CenterKvkAdminAdvanceAnswer, error) {
+func (slgKvkService *SlgKvkService) HandleAdminAdvancePhase(targetPhase int32) (*rpcpb.CenterKvkAdminAdvanceAnswer, error) {
 	payload, _ := json.Marshal(map[string]any{"targetPhase": targetPhase})
 	ans, err := actor.CallProtoWith[*rpcpb.CenterKvkOpAnswer](slgKvkService.actorManager, kvkactor.SlgKvkSupervisorActorID{}, &rpcpb.CenterKvkOpAsk{
 		OpType:  manager.KvkOpAdvance,

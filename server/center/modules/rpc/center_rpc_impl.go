@@ -7,9 +7,9 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/proto"
 
-	"simplegoactor/server/center/modules/crosschat"
-	"simplegoactor/server/center/modules/crossrank"
+	"simplegoactor/server/center/modules/chat"
 	"simplegoactor/server/center/modules/mail"
+	"simplegoactor/server/center/modules/rank"
 	"simplegoactor/server/center/modules/slgkvk"
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/db"
@@ -27,10 +27,10 @@ Center 跨服协调服对外 gRPC 服务实现（含全局逻辑时钟持久化�
 type CenterRpcImpl struct {
 	rpcpb.UnimplementedCenterRpcServiceServer //gRPC 生成的默认未实现中心服接口内嵌基类
 
-	slgKvkService    *slgkvk.SlgKvkService       `inject:""` //协调 KvK 赛季 5 阶段流转、积分统计与节流返乡
-	mailService      *mail.MailService           `inject:""` //处理玩家跨服邮件发送、查询、已读、领奖与删除
-	crossChatService *crosschat.CrossChatService `inject:""` //处理跨服战区聊天与联盟跨服成员消息转发
-	crossRankService *crossrank.CrossRankService `inject:""` //维护 KvK 跨服个人、联盟与区服内存跳表三榜
+	slgKvkService *slgkvk.SlgKvkService `inject:""` //协调 KvK 赛季 5 阶段流转、积分统计与节流返乡
+	mailService   *mail.MailService     `inject:""` //处理玩家跨服邮件发送、查询、已读、领奖与删除
+	chatService   *chat.ChatService     `inject:""` //处理跨服战区聊天与联盟跨服成员消息转发
+	rankService   *rank.RankService     `inject:""` //维护 KvK 跨服个人、联盟与区服内存跳表三榜
 }
 
 /*
@@ -72,14 +72,14 @@ func (centerRpcImpl *CenterRpcImpl) RegisterGRPC(grpcServer *grpc.Server) {
 功能: KvkGetInfo 查询当前 KvK 赛季阶段与阵营积分
 */
 func (centerRpcImpl *CenterRpcImpl) KvkGetInfo(_ context.Context, req *rpcpb.CenterKvkGetInfoAsk) (*rpcpb.CenterKvkGetInfoAnswer, error) {
-	return centerRpcImpl.slgKvkService.GetInfo(req.GetPlayerId())
+	return centerRpcImpl.slgKvkService.HandleGetInfo(req.GetPlayerId())
 }
 
 /*
 功能: KvkReportScore 上报 KvK 个人、联盟与阵营积分
 */
 func (centerRpcImpl *CenterRpcImpl) KvkReportScore(_ context.Context, req *rpcpb.CenterKvkReportScoreAsk) (*rpcpb.CenterKvkReportScoreAnswer, error) {
-	total, err := centerRpcImpl.crossRankService.ReportScore(req)
+	total, err := centerRpcImpl.rankService.HandleReportScore(req)
 	if err != nil {
 		return &rpcpb.CenterKvkReportScoreAnswer{Ok: false}, nil
 	}
@@ -90,63 +90,63 @@ func (centerRpcImpl *CenterRpcImpl) KvkReportScore(_ context.Context, req *rpcpb
 功能: KvkAdminAdvancePhase GM 推进或切换 KvK 赛程阶段
 */
 func (centerRpcImpl *CenterRpcImpl) KvkAdminAdvancePhase(_ context.Context, req *rpcpb.CenterKvkAdminAdvanceAsk) (*rpcpb.CenterKvkAdminAdvanceAnswer, error) {
-	return centerRpcImpl.slgKvkService.AdminAdvancePhase(req.GetTargetPhase())
+	return centerRpcImpl.slgKvkService.HandleAdminAdvancePhase(req.GetTargetPhase())
 }
 
 /*
 功能: SendMail 发送跨服战报、侦查、采集或系统邮件
 */
 func (centerRpcImpl *CenterRpcImpl) SendMail(_ context.Context, req *rpcpb.CenterSendMailAsk) (*rpcpb.CenterSendMailAnswer, error) {
-	return centerRpcImpl.mailService.SendMail(req)
+	return centerRpcImpl.mailService.HandleSendMail(req)
 }
 
 /*
 功能: ListMail 查询玩家跨服邮箱列表
 */
 func (centerRpcImpl *CenterRpcImpl) ListMail(_ context.Context, req *rpcpb.CenterListMailAsk) (*rpcpb.CenterListMailAnswer, error) {
-	return centerRpcImpl.mailService.ListMail(req)
+	return centerRpcImpl.mailService.HandleListMail(req)
 }
 
 /*
 功能: ReadMail 标记邮件已读
 */
 func (centerRpcImpl *CenterRpcImpl) ReadMail(_ context.Context, req *rpcpb.CenterReadMailAsk) (*rpcpb.CenterReadMailAnswer, error) {
-	return centerRpcImpl.mailService.ReadMail(req)
+	return centerRpcImpl.mailService.HandleReadMail(req)
 }
 
 /*
 功能: ClaimMail 幂等核销并返回待发放邮件附件
 */
 func (centerRpcImpl *CenterRpcImpl) ClaimMail(_ context.Context, req *rpcpb.CenterClaimMailAsk) (*rpcpb.CenterClaimMailAnswer, error) {
-	return centerRpcImpl.mailService.ClaimMail(req)
+	return centerRpcImpl.mailService.HandleClaimMail(req)
 }
 
 /*
 功能: DeleteMail 删除指定邮件或批量清理已读邮件
 */
 func (centerRpcImpl *CenterRpcImpl) DeleteMail(_ context.Context, req *rpcpb.CenterDeleteMailAsk) (*rpcpb.CenterDeleteMailAnswer, error) {
-	return centerRpcImpl.mailService.DeleteMail(req)
+	return centerRpcImpl.mailService.HandleDeleteMail(req)
 }
 
 /*
 功能: CrossChatSend 发送跨服战区或跨服联盟聊天消息
 */
 func (centerRpcImpl *CenterRpcImpl) CrossChatSend(_ context.Context, req *rpcpb.CenterCrossChatSendAsk) (*rpcpb.CenterCrossChatSendAnswer, error) {
-	return centerRpcImpl.crossChatService.Send(req)
+	return centerRpcImpl.chatService.HandleSend(req)
 }
 
 /*
 功能: CrossChatHistory 查询跨服战区或联盟聊天历史
 */
 func (centerRpcImpl *CenterRpcImpl) CrossChatHistory(_ context.Context, req *rpcpb.CenterCrossChatHistoryAsk) (*rpcpb.CenterCrossChatHistoryAnswer, error) {
-	return centerRpcImpl.crossChatService.History(req)
+	return centerRpcImpl.chatService.HandleHistory(req)
 }
 
 /*
 功能: CrossRankQuery 查询 KvK 跨服跳表三榜
 */
 func (centerRpcImpl *CenterRpcImpl) CrossRankQuery(_ context.Context, req *rpcpb.CenterCrossRankQueryAsk) (*rpcpb.CenterCrossRankQueryAnswer, error) {
-	return centerRpcImpl.crossRankService.QueryRank(req)
+	return centerRpcImpl.rankService.HandleQueryRank(req)
 }
 
 /*

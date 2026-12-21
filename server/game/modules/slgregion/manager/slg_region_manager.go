@@ -14,7 +14,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
-	"simplegoactor/server/common/db/subdoc"
+	worldsub "simplegoactor/server/common/db/subdoc/world"
 	"simplegoactor/server/common/id"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
@@ -1630,7 +1630,7 @@ func (slgRegionManager *SlgRegionManager) launchTroopVsObjBattle(state *regionac
 		InitialUnits:    map[int32]int32{11: defTroops},
 		CurrentTroops:   defTroops,
 		MaxTroops:       defTroops,
-		Attr: subdoc.SlgBattleAttrSnapshot{
+		Attr: worldsub.SlgBattleAttrSnapshot{
 			Atk: int64(regionutil.Max32(90, obj.MonsterAtk)),
 			Def: int64(regionutil.Max32(90, obj.MonsterDef)),
 			HP:  120,

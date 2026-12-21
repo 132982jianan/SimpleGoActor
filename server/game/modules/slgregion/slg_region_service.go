@@ -196,6 +196,6 @@ func (slgRegionService *SlgRegionService) HandleRegionTick(a *regionactor.SlgReg
 /*
 功能: HandleRegionShutdown 优雅停服时落盘当前 Region 全部实体与部队并关闭 SlgRegionActor
 */
-func (slgRegionService *SlgRegionService) HandleRegionShutdown(a *regionactor.SlgRegionActor) (*rpcpb.SlgRegionShutdownAnswer, error) {
-	return slgRegionService.slgRegionManager.HandleRegionShutdown(a)
+func (slgRegionService *SlgRegionService) HandleRegionShutdown(slgRegionActor *regionactor.SlgRegionActor, _ *rpcpb.SlgRegionShutdownAsk) (*rpcpb.SlgRegionShutdownAnswer, error) {
+	return slgRegionService.slgRegionManager.HandleRegionShutdown(slgRegionActor)
 }

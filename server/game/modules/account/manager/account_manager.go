@@ -11,7 +11,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
-	"simplegoactor/server/common/db/subdoc"
+	accountsub "simplegoactor/server/common/db/subdoc/account"
 	"simplegoactor/server/common/id"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
@@ -100,7 +100,7 @@ func (accountManager *AccountManager) HandleAccountLogin(
 				}
 				dbAcc = &db.DbAccount{
 					Account:   accountName,
-					Players:   []subdoc.AccountRole{},
+					Players:   []accountsub.AccountRole{},
 					CreatedAt: nowMs,
 					UpdatedAt: nowMs,
 				}
@@ -139,7 +139,7 @@ func (accountManager *AccountManager) HandleAccountLogin(
 				if nick == "" {
 					nick = fmt.Sprintf("%s_%d", accountName, homeSectorID)
 				}
-				newRole := subdoc.AccountRole{
+				newRole := accountsub.AccountRole{
 					PlayerID:        playerID,
 					HomeSectorID:    homeSectorID,
 					CurrentServerID: selfServerID,
@@ -147,7 +147,7 @@ func (accountManager *AccountManager) HandleAccountLogin(
 					CastleLevel:     1,
 					Power:           5000,
 				}
-				updatedPlayers := make([]subdoc.AccountRole, 0, len(dbAcc.Players)+1)
+				updatedPlayers := make([]accountsub.AccountRole, 0, len(dbAcc.Players)+1)
 				updatedPlayers = append(updatedPlayers, dbAcc.Players...)
 				updatedPlayers = append(updatedPlayers, newRole)
 				dbAcc.Players = updatedPlayers

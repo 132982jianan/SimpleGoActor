@@ -3,18 +3,18 @@ package model
 import (
 	"sort"
 
-	"simplegoactor/server/common/db/subdoc"
+	worldsub "simplegoactor/server/common/db/subdoc/world"
 	"simplegoactor/server/common/proto/clientpb"
 )
 
 // 属性来源类型常量（严格覆盖 6 大属性来源：建筑/学院科技/英雄/联盟科技/道具Buff/王国王座增益）
 const (
-	AttrSourceBuilding     int32 = 1
-	AttrSourceTech         int32 = 2
-	AttrSourceHero         int32 = 3
-	AttrSourceAllianceTech int32 = 4
-	AttrSourceItemBuff     int32 = 5
-	AttrSourceKingdomBuff  int32 = 6
+	AttrSourceBuilding     int32 = 1 //属性来源槽位 1：内城建筑加成
+	AttrSourceTech         int32 = 2 //属性来源槽位 2：学院科技加成
+	AttrSourceHero         int32 = 3 //属性来源槽位 3：奇幻统帅加成
+	AttrSourceAllianceTech int32 = 4 //属性来源槽位 4：联盟科技加成
+	AttrSourceItemBuff     int32 = 5 //属性来源槽位 5：道具与临时增益加成
+	AttrSourceKingdomBuff  int32 = 6 //属性来源槽位 6：王国奇观与圣坛全局加成
 )
 
 /*
@@ -99,8 +99,8 @@ func (slgAttrTable *SlgAttrTable) SumBySource(attrType int32, sourceType int32) 
 /*
 功能: ToBattleSnapshot 导出出征冻结的战斗属性快照
 */
-func (slgAttrTable *SlgAttrTable) ToBattleSnapshot() subdoc.SlgBattleAttrSnapshot {
-	return subdoc.SlgBattleAttrSnapshot{
+func (slgAttrTable *SlgAttrTable) ToBattleSnapshot() worldsub.SlgBattleAttrSnapshot {
+	return worldsub.SlgBattleAttrSnapshot{
 		Atk:            slgAttrTable.Sum(1),
 		Def:            slgAttrTable.Sum(2),
 		HP:             slgAttrTable.Sum(3),

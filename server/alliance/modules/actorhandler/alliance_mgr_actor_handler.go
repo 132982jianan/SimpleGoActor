@@ -8,7 +8,7 @@ import (
 )
 
 /*
-分服联盟管理 AllianceMgrActor 协议注册器（实现 di.ActorHandler）
+分服联盟管理 AllianceMgrActor 消息注册器（实现 di.ActorHandler）
 */
 type AllianceMgrActorHandler struct {
 	actorManager       *actor.ActorManager             `inject:""` //向 Actor 系统注册 AllianceMgrActor 邮箱处理器
@@ -19,19 +19,15 @@ type AllianceMgrActorHandler struct {
 功能: RegisterActorHandlers 注册 AllianceMgrActor 全部邮箱消息处理器
 */
 func (allianceMgrActorHandler *AllianceMgrActorHandler) RegisterActorHandlers() {
-	mgrBuilder := actor.ServeWith[mgractor.AllianceMgrActorID, *mgractor.AllianceMgrActorState](allianceMgrActorHandler.actorManager)
+	allianceMgrBuilder := actor.ServeWith[mgractor.AllianceMgrActorID, *mgractor.AllianceMgrActorState](allianceMgrActorHandler.actorManager)
 
-	//处理单区服联盟列表、建盟占名校验与成员归属索引维护
-	actor.ProtoRequestSpawn[*rpcpb.AllianceMgrOpAsk, *rpcpb.AllianceMgrOpAnswer](
-		mgrBuilder,
-		allianceMgrActorHandler.allianceMgrService.HandleMgrOp,
-	)
+	/***************玩家请求***************/
 
-	//停服优雅关闭单区服联盟管理 Actor
-	actor.ProtoRequest[*rpcpb.AllianceMgrShutdownAsk, *rpcpb.AllianceMgrShutdownAnswer](
-		mgrBuilder,
-		func(mgrActor *mgractor.AllianceMgrActor, _ *rpcpb.AllianceMgrShutdownAsk) (*rpcpb.AllianceMgrShutdownAnswer, error) {
-			return allianceMgrActorHandler.allianceMgrService.HandleMgrShutdown(mgrActor)
-		},
-	)
+	//功能：（Game.PlayerActor -> Alliance.AllianceMgrActor）处理单区服联盟分页检索、建盟占名校验与成员归属索引查询。
+	actor.ProtoRequestSpawn[*rpcpb.AllianceMgrOpAsk, *rpcpb.AllianceMgrOpAnswer](allianceMgrBuilder, allianceMgrActorHandler.allianceMgrService.HandleMgrOp)
+
+	/***************非玩家请求***************/
+
+	//功能：（Alliance.AllianceMgrService.Stop -> Alliance.AllianceMgrActor）停服优雅关闭单区服联盟管理 AllianceMgrActor。
+	actor.ProtoRequest[*rpcpb.AllianceMgrShutdownAsk, *rpcpb.AllianceMgrShutdownAnswer](allianceMgrBuilder, allianceMgrActorHandler.allianceMgrService.HandleMgrShutdown)
 }

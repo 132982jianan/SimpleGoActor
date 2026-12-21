@@ -17,15 +17,6 @@ import (
 var protoMessageType = reflect.TypeOf((*proto.Message)(nil)).Elem()
 
 /*
-客户端上行 MsgId 对应的消息类型、路由域与处理函数元数据
-*/
-type clientHandlerEntry struct {
-	ownerType reflect.Type                    //客户端协议归属路由域（Session/Account/Player）
-	msgID     clientpb.MsgId                  //客户端协议消息号枚举值
-	invoke    func(ownerAny any, body []byte) //封装具体业务消息处理函数的统一闭包
-}
-
-/*
 框架层客户端协议注册与分发器（零业务耦合、无全局状态） 仅负责 MsgId -> (OwnerType, Handler) 映射、Protobuf 自动反序列化与按 Owner 类型匹配触发， 不感知任何业务 Actor 类型（Session / Account / Player）或会话路由状态。
 */
 type ClientMsgDispatcher struct {

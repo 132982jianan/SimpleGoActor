@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	LocalChatOpSend    int32 = 1
-	LocalChatOpHistory int32 = 2
+	LocalChatOpSend    int32 = 1 //发送本服世界频道聊天消息并全服广播
+	LocalChatOpHistory int32 = 2 //查询本服世界频道最近聊天历史记录
 )
 
 /*

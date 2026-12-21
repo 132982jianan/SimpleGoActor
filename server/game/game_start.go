@@ -9,13 +9,16 @@ import (
 	"simplegoactor/server/game/modules/actorhandler"
 	"simplegoactor/server/game/modules/alliance"
 	alliancehandler "simplegoactor/server/game/modules/alliance/handler"
+	alliancemgr "simplegoactor/server/game/modules/alliance/manager"
 	"simplegoactor/server/game/modules/bag"
 	baghandler "simplegoactor/server/game/modules/bag/handler"
+	bagmgr "simplegoactor/server/game/modules/bag/manager"
 	"simplegoactor/server/game/modules/chat"
 	chathandler "simplegoactor/server/game/modules/chat/handler"
 	chatmgr "simplegoactor/server/game/modules/chat/manager"
 	"simplegoactor/server/game/modules/mail"
 	mailhandler "simplegoactor/server/game/modules/mail/handler"
+	mailmgr "simplegoactor/server/game/modules/mail/manager"
 	"simplegoactor/server/game/modules/network"
 	"simplegoactor/server/game/modules/player"
 	playermgr "simplegoactor/server/game/modules/player/manager"
@@ -54,21 +57,22 @@ func Init(container *di.Container) {
 		dispatcher,                 //客户端上行协议 MsgId -> Handler 路由分发器
 		&network.WSServerService{}, //WebSocket 长连接监听网关（RSA 握手 + AES 加密帧编解码）
 
-		////////// 2. 会话、账号、玩家与背包领域（7）//////////
+		////////// 2. 会话、账号、玩家与背包领域（8）//////////
 		&sessionmgr.SessionManager{}, //管理在线连接状态、心跳续期、帧下发与强制踢下线
 		&session.SessionService{},    //客户端会话 SessionActor 对外唯一服务入口
 		&playermgr.PlayerManager{},   //在 PlayerActor 内处理玩家加载、队列结算、归城入账与定时刷盘
 		&player.PlayerService{},      //玩家 PlayerActor 对外唯一服务入口
 		&accountmgr.AccountManager{}, //在 AccountActor 内处理直连登录、创角、跨服互踢与切服票据接管
 		&account.AccountService{},    //账号 AccountActor 对外唯一服务入口
-		&bag.BagService{},            //处理背包查询与资源箱/体力/加速/护盾等道具使用
+		&bagmgr.BagManager{},         //执行背包道具查询与资源箱、体力药水、护盾道具结算逻辑
+		&bag.BagService{},            //背包与道具领域对外唯一服务入口
 
 		////////// 3. SLG 内城养成领域（3）//////////
 		&citymgr.SlgCityProtoManager{}, //将内城队列与统帅子文档转换为客户端 Protobuf 视图
 		&citymgr.SlgCityManager{},      //在 PlayerActor 内执行建筑、科技、造兵、治疗、英雄与编队养成
 		&slgcity.SlgCityService{},      //SLG 内城养成领域对外唯一服务入口
 
-		////////// 4. SLG 大地图（WorldCoord + 36 Region + Rally + 1Hz Battle）（10）//////////
+		////////// 4. SLG 大地图（WorldCoord + 36 Region + Rally + 1Hz Battle）（12）//////////
 		&battlemgr.SlgBattleManager{},      //在 SlgBattleActor 内执行 1Hz 实时回合制战斗、技能 Buff 与拉扯结算
 		&slgbattle.SlgBattleService{},      //大地图实时战局 SlgBattleActor 对外唯一服务入口
 		&rallymgr.SlgRallyProtoManager{},   //统计集结兵力并组装客户端集结列表与详情 Protobuf
@@ -78,25 +82,35 @@ func Init(container *di.Container) {
 		&regionmgr.SlgRegionManager{},      //在 36×RegionActor 内维护实体、2Hz 行军、穿格 AOI 与无锁跨区交接
 		&slgregion.SlgRegionService{},      //大地图分块 SlgRegionActor 对外唯一服务入口
 		&worldmgr.SlgWorldManager{},        //在 SlgWorldCoordActor 内维护全服主城索引与跨区坐标分配
-		&slgworld.SlgWorldService{},        //大地图全局协调、寻路出征、迁城书签与攻城事件唯一服务入口
+		&worldmgr.SlgWorldMarchManager{},   //处理 14 种出征行军、改道加速召回、斥候侦查与野怪攻城逻辑
+		&worldmgr.SlgWorldActionManager{},  //处理视口订阅、搜索、迁城护盾、书签奇观与集结前端交互逻辑
+		&slgworld.SlgWorldService{},        //大地图全局协调与客户端地图请求唯一服务入口
 
 		////////// 5. 同构切服引擎（永久迁服 + KvK 进出）（2）//////////
 		&transfermgr.SlgTransferManager{}, //执行玩家冻结、摘城/虚影、跨服接档与 30s 一次性切服票据签发
 		&slgtransfer.SlgTransferService{}, //永久迁服与 KvK 跨服进出对外唯一服务入口
 
-		////////// 6. 独立联盟代理、邮件代理、本服排行与聊天（6）//////////
-		&alliance.AllianceService{}, //代理玩家联盟操作并按 sectorId 路由至 4 节点独立联盟服集群
-		&mail.MailService{},         //代理玩家跨服邮件读写并在领奖核销后原子入账本地背包
-		&rankmgr.RankManager{},      //在 ServerRankActor 内维护本服战力/击杀/联盟三榜跳表并定时落盘
-		&rank.RankService{},         //本服与跨服排行榜查询及积分上报服务入口
-		&chatmgr.ChatManager{},      //在 ServerChatActor 内维护本服世界/联盟聊天历史与在线广播
-		&chat.ChatService{},         //本服、联盟与跨服聊天统一服务入口
+		////////// 6. 独立联盟代理、邮件代理、本服排行与聊天（9）//////////
+		&alliancemgr.AllianceMemberManager{},  //执行联盟列表、详情、建盟、申请审批、退盟踢人与职级代理逻辑
+		&alliancemgr.AllianceFeatureManager{}, //执行联盟互助、科技捐献与大地图领地旗帜建造代理逻辑
+		&alliance.AllianceService{},           //独立联盟服代理领域对外唯一服务入口
+		&mailmgr.MailManager{},                //执行跨服邮箱代理查询、已读、附件核销入包与删除逻辑
+		&mail.MailService{},                   //战报与系统邮件代理领域对外唯一服务入口
+		&rankmgr.RankManager{},                //在 ServerRankActor 内维护本服战力/击杀/联盟三榜跳表并定时落盘
+		&rank.RankService{},                   //本服与跨服排行榜查询及积分上报服务入口
+		&chatmgr.ChatManager{},                //在 ServerChatActor 内维护本服世界/联盟聊天历史与在线广播
+		&chat.ChatService{},                   //本服、联盟与跨服聊天统一服务入口
 
-		////////// 7. 本节点全部 ActorHandler 注册器（4）//////////
-		&actorhandler.SessionActorHandler{}, //向 ActorManager 绑定 SessionActor 消息处理器
-		&actorhandler.AccountActorHandler{}, //向 ActorManager 绑定 AccountActor 消息处理器
-		&actorhandler.PlayerActorHandler{},  //向 ActorManager 绑定 PlayerActor 消息处理器
-		&actorhandler.SlgActorHandlers{},    //向 ActorManager 绑定大地图/集结/战斗/排行/聊天全部 Actor 处理器
+		////////// 7. 本节点全部 ActorHandler 注册器（9）//////////
+		&actorhandler.SessionActorHandler{},       //向 ActorManager 绑定 SessionActor 邮箱消息处理器
+		&actorhandler.AccountActorHandler{},       //向 ActorManager 绑定 AccountActor 邮箱消息处理器
+		&actorhandler.PlayerActorHandler{},        //向 ActorManager 绑定 PlayerActor 邮箱消息处理器
+		&actorhandler.SlgWorldCoordActorHandler{}, //向 ActorManager 绑定 SlgWorldCoordActor 邮箱消息处理器
+		&actorhandler.SlgRegionActorHandler{},     //向 ActorManager 绑定 SlgRegionActor 邮箱消息处理器
+		&actorhandler.SlgRallyActorHandler{},      //向 ActorManager 绑定 SlgRallyActor 邮箱消息处理器
+		&actorhandler.SlgBattleActorHandler{},     //向 ActorManager 绑定 SlgBattleActor 邮箱消息处理器
+		&actorhandler.ServerRankActorHandler{},    //向 ActorManager 绑定 ServerRankActor 邮箱消息处理器
+		&actorhandler.ServerChatActorHandler{},    //向 ActorManager 绑定 ServerChatActor 邮箱消息处理器
 
 		////////// 8. 对外 gRPC 服务（1）//////////
 		&gamerpc.GameRpcImpl{}, //Game 逻辑服对外 gRPC 接口实现（互踢、切服接档、推包、联盟回调与时钟同步）

@@ -210,6 +210,6 @@ func (slgRallyService *SlgRallyService) HandleRallyOp(a *rallyactor.SlgRallyActo
 /*
 功能: HandleRallyShutdown 优雅停服时安全退还集结内全部兵力并关闭 SlgRallyActor
 */
-func (slgRallyService *SlgRallyService) HandleRallyShutdown(a *rallyactor.SlgRallyActor) (*rpcpb.SlgRallyShutdownAnswer, error) {
-	return slgRallyService.slgRallyManager.HandleRallyShutdown(a)
+func (slgRallyService *SlgRallyService) HandleRallyShutdown(slgRallyActor *rallyactor.SlgRallyActor, _ *rpcpb.SlgRallyShutdownAsk) (*rpcpb.SlgRallyShutdownAnswer, error) {
+	return slgRallyService.slgRallyManager.HandleRallyShutdown(slgRallyActor)
 }

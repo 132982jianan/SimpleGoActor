@@ -19,53 +19,13 @@ import (
 )
 
 const (
-	BattleOpCreate       int32 = 1
-	BattleOpReinforce    int32 = 2
-	BattleOpRetreat      int32 = 3
-	BattleOpRedirect     int32 = 4
-	BattleOpHalfTick     int32 = 5 // 2Hz (500ms) 空间追击 + 逢偶拍 1Hz 权威回合结算
-	BattleOpForceEndStop int32 = 6 // 优雅停服脱战回写
+	BattleOpCreate       int32 = 1 //创建新战局并登记攻守双方初始参战单位
+	BattleOpReinforce    int32 = 2 //向进行中的实时战局增援入团新部队
+	BattleOpRetreat      int32 = 3 //触发指定部队提前脱战撤军并结算伤亡
+	BattleOpRedirect     int32 = 4 //处理战中切换锁定目标或拉扯走位坐标指令
+	BattleOpHalfTick     int32 = 5 //2Hz(500ms) 空间追击移动 + 逢偶拍 1Hz 权威回合结算
+	BattleOpForceEndStop int32 = 6 //优雅停服时强制脱战并回写全部单位
 )
-
-/*
-战毕单个参战单位回写给 Region 的结算结果
-*/
-type BattleUnitOutcome struct {
-	UnitEntityID  int64           `json:"unitEntityId"`  // 参战单位实体唯一 ID（部队 ID 或地图对象 ID）
-	IsStaticObj   bool            `json:"isStaticObj"`   // 是否为城池、据点或野怪等静态地图对象
-	Side          int32           `json:"side"`          // 参战阵营标识（1=攻方，2=守方）
-	OwnerPlayerID int64           `json:"ownerPlayerId"` // 所属玩家 ID（野怪或无主据点为 0）
-	RemainTroops  int32           `json:"remainTroops"`  // 战毕剩余仍可作战的兵力总数
-	LightWounded  int32           `json:"lightWounded"`  // 轻伤兵力数（战毕归城后自动恢复）
-	HeavyWounded  int32           `json:"heavyWounded"`  // 重伤兵力数（回城后进入医院等待治疗）
-	DeadTroops    int32           `json:"deadTroops"`    // 阵亡兵力数（永久损耗）
-	SurvivedUnits map[int32]int32 `json:"survivedUnits"` // 按兵种拆分的存活兵力映射（含轻伤自愈）
-	WoundedUnits  map[int32]int32 `json:"woundedUnits"`  // 按兵种拆分的重伤进医院兵力映射
-	Retreated     bool            `json:"retreated"`     // 该单位是否已提前脱战撤军
-	HeroExpGain   int32           `json:"heroExpGain"`   // 胜方统帅本次战斗可获得的英雄经验
-	KillsGain     int64           `json:"killsGain"`     // 本次战斗记入排行榜的击杀战功增量
-}
-
-/*
-战毕汇总回写载荷（单向 PostProto 回 Region）
-*/
-type BattleFinishResult struct {
-	BattleID        int64               `json:"battleId"`        // 战局唯一 ID
-	ServerID        int32               `json:"serverId"`        // 战局所属游戏服 ID
-	OriginRX        int32               `json:"originRx"`        // 发起战局的归属 Region X 坐标
-	OriginRY        int32               `json:"originRy"`        // 发起战局的归属 Region Y 坐标
-	BattleKind      string              `json:"battleKind"`      // 战局类型（pve/pvp_field/city_siege/building_siege）
-	TargetObjID     int64               `json:"targetObjId"`     // 目标静态地图对象 ID（纯野战部队互殴时为 0）
-	CenterX         int32               `json:"centerX"`         // 战场中心点 X 瓦片坐标
-	CenterY         int32               `json:"centerY"`         // 战场中心点 Y 瓦片坐标
-	WinnerSide      int32               `json:"winnerSide"`      // 获胜阵营（0=平局/脱战，1=攻方胜，2=守方胜）
-	Rounds          int32               `json:"rounds"`          // 战斗总持续回合数（1Hz 拍数）
-	RewardExp       int32               `json:"rewardExp"`       // 击杀野怪等掉落的英雄经验奖励
-	RewardItemID    int32               `json:"rewardItemId"`    // 战利品奖励道具配置 ID
-	RewardItemCount int64               `json:"rewardItemCount"` // 战利品奖励道具数量
-	Units           []BattleUnitOutcome `json:"units"`           // 全部参战单位的伤亡与经验明细列表
-	ReportJSON      string              `json:"reportJson"`      // 结构化战报 JSON 文本（供邮件与回放）
-}
 
 /*
 战斗向大地图 Region 异步反馈回调接口（由 SlgRegionService 自动按接口注入）
@@ -73,21 +33,6 @@ type BattleFinishResult struct {
 type BattleRegionCallback interface {
 	PostBroadcastBattleFrame(rx, ry int32, frame *clientpb.SlgBattleFramePush)
 	PostBattleFinished(rx, ry int32, result BattleFinishResult)
-}
-
-/*
-创建新战局载荷
-*/
-type BattleCreatePayload struct {
-	BattleID     int64                            `json:"battleId"`     // 新建战局唯一 ID
-	ServerID     int32                            `json:"serverId"`     // 战局所属游戏服 ID
-	OriginRX     int32                            `json:"originRx"`     // 战局归属 Region X 坐标
-	OriginRY     int32                            `json:"originRy"`     // 战局归属 Region Y 坐标
-	BattleKind   string                           `json:"battleKind"`   // 战局类型（pve/pvp_field/city_siege/building_siege）
-	TargetObjID  int64                            `json:"targetObjId"`  // 目标地图静态对象 ID
-	CenterX      int32                            `json:"centerX"`      // 战场中心 X 瓦片坐标
-	CenterY      int32                            `json:"centerY"`      // 战场中心 Y 瓦片坐标
-	Participants []*battleactor.BattleParticipant `json:"participants"` // 初始参战单位列表
 }
 
 /*

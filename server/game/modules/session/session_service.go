@@ -211,6 +211,6 @@ func (sessionService *SessionService) HandleSessionDisconnected(sessionActor *se
 /*
 功能: HandleSessionShutdown 优雅停服时断开所有活跃会话连接并关闭 SessionActor
 */
-func (sessionService *SessionService) HandleSessionShutdown(sessionActor *sessionactor.SessionActor) (*rpcpb.SessionShutdownAnswer, error) {
+func (sessionService *SessionService) HandleSessionShutdown(sessionActor *sessionactor.SessionActor, _ *rpcpb.SessionShutdownAsk) (*rpcpb.SessionShutdownAnswer, error) {
 	return sessionService.sessionManager.HandleSessionShutdown(sessionActor)
 }

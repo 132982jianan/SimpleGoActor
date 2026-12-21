@@ -18,23 +18,7 @@ import (
 	"simplegoactor/server/common/etcd"
 )
 
-const postLaneCount = 64
-
-/*
-异步保序 RPC 投递任务单元
-*/
-type postTask struct {
-	label string //异步 RPC 任务日志标识标签
-	run   func() //异步通道执行的具体闭包任务函数
-}
-
-/*
-异步保序 RPC 的单分片串行消费队列通道
-*/
-type postLane struct {
-	mailbox *actor.UnboundedMailbox[postTask] //Actor 专属无锁 MPSC 无界消息邮箱指针
-	doneCh  chan struct{}                     //后台任务或协程退出完成信号通道
-}
+const postLaneCount = 64 //异步保序 RPC 固定分片通道数量
 
 /*
 跨进程 gRPC 框架层通用门面（零业务依赖） - CallNode / CallAny：同步等待远端返回（自动附加默认超时） - PostNode / PostAny：通过 64 分片无锁串行通道池按目标节点保序异步投递，绝不阻塞调用方 Actor，且停服时优雅排空在途投递。

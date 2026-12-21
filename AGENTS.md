@@ -35,7 +35,7 @@
 | `game1` ~ `game5` | `--kind=game --id=1..5 --server-id=1..5 --server-mode=normal` | WS `30100`~`30104` | `31200`~`31204` | `s1`~`s5` + `global(sector/account)` | 1~5 常规服内城+大地图合一（100% 同构）：`Session/Account/Player/WorldCoord/36×Region/Rally/Battle/ServerRank/ServerChat` |
 | `game1001` | `--kind=game --id=6 --server-id=1001 --server-mode=kvk` | WS `30105` | `31205` | `s1001` + `global(sector/account)` | KvK 跨服战场（与常规服完全同构，进程内零 RPC 运行内城+战场大地图） |
 | `alliance1` ~ `alliance4` | `--kind=alliance --id=1..4` | — | `31400`~`31403` | `simplegoactor_alliance` | 4 节点独立联盟服集群：按 `sectorId` 确定性一致性分片路由（`(sectorId-1)%len(nodes)`），拆分为 `alliancemgr`（`AllianceMgrActor`）与 `alliance`（`AllianceActor`）两个独立 Actor 包，支持向玩家当前所在服（含 1001）主动回推帮助与科技升级 |
-| `center` | `--kind=center --id=1` | — | `31300` | `global`（`kvk/mail/clock/...`） | `SlgKvkSupervisorActor`（5阶段赛程+节流每批50人返乡）、`MailActor`、`CrossChatActor`、`CrossRankActor`（KvK 跳表三榜）与逻辑时钟持久化广播 |
+| `center` | `--kind=center --id=1` | — | `31300` | `global`（`kvk/mail/clock/...`） | `SlgKvkSupervisorActor`（5阶段赛程+节流每批50人返乡）、`MailActor`、`ChatActor`、`RankActor`（KvK 跳表三榜）与逻辑时钟持久化广播 |
 | `etcd` | v3.5.17 | `42379` | — | — | 服务发现与健康租约 |
 | `mongodb` | 5.0.14 | `47017` | — | 三层逻辑分库 | 持久化存储（零 Redis） |
 
@@ -52,6 +52,6 @@
 4. **编码、拆分、命名与注释规范**：
    - 源码、YAML、Markdown 使用 UTF-8（无 BOM）+ LF；Windows `.bat` 脚本使用 UTF-8（无 BOM）+ CRLF 且仅使用 `%~dp0` 相对路径。
    - 禁止在业务包中使用 `init()` 做隐式注册；所有 DI Bean 统一在 `*_start.go` 中显式注册，且所有奇数客户端请求 `MsgId` 必须在 `game_start.go` 的 `network.BindHandlers` 中全量绑定（由 `TestAllNodeKindsDIWiring` 强制验收）。
-   - **包与职责拆分**：1 个 Actor 独立 1 个包（含独立 `actor/`、`manager/`、`*_service.go` 与 `actorhandler/`）；每个客户端协议 Handler 独立 1 个 `msg_*_handler.go` 文件；Protobuf 视图转换拆分至 `*_proto_manager.go`；纯无状态数值公式与计算辅助独立至 `util/` 包。
-   - **严格全名小驼峰（禁止简写）**：方法接收者、`` `inject:""` `` 注入字段及核心领域局部变量必须使用完整小驼峰（如 `gameRpcImpl *GameRpcImpl`、`slgCityService *slgcity.SlgCityService`、`player := playerActor.State.Player`），禁止使用 `impl` / `svc` / `mgr` / `pm` 等缩写。
-   - **三级注释风格**：类/结构体/接口使用 `/*\n描述\n*/`；方法与函数使用 `/*\n功能: MethodName 描述\n*/`；结构体成员与依赖注入字段使用行尾 `//描述`（注入字段需说明使用了目标 Bean 的哪项能力）。
+   - **包与职责拆分**：尽量 1 个 `type ... struct` 独立 1 个 `.go` 文件；Controller/Handler 只负责薄入口，Service + Manager 经 DI 负责领域逻辑；1 个 Actor 独立 1 个包与 1 个 `*ActorHandler`（以 `/***************玩家请求***************/` 与 `/***************非玩家请求***************/` 分组并标明 `//功能：（来源 -> 目标Actor）说明。`，统一直接传入服务回调不写匿名闭包）；`common/db/subdoc/<module>` 按领域分包；每个客户端协议 Handler 独立 1 个 `msg_*_handler.go` 文件；Protobuf 视图转换拆分至 `*_proto_manager.go`；纯无状态数值公式与计算辅助独立至 `util/` 包。
+   - **严格全名小驼峰与 HandleXxx 入口**：方法接收者、`` `inject:""` `` 注入字段及核心领域局部变量必须使用完整小驼峰（如 `gameRpcImpl *GameRpcImpl`、`slgCityService *slgcity.SlgCityService`、`player := playerActor.State.Player`），禁止使用 `impl` / `svc` / `mgr` / `pm` 等缩写；Service/Manager 处理请求入口统一采用 `HandleXxx` 命名。
+   - **三级注释与步骤注释风格**：类/结构体/接口使用 `/*\n描述\n*/`；方法与函数使用 `/*\n功能: MethodName 描述\n*/`；结构体成员、依赖注入字段与 `const` 常量均使用行尾 `//描述`（注入字段需说明使用了目标 Bean 的哪项能力）；Service/Manager/Rpc 内多步骤业务流程按 `// 1. ...`、`// 2. ...` 分步注释。

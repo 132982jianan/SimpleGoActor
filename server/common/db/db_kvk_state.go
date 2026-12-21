@@ -1,6 +1,6 @@
 package db
 
-import "simplegoactor/server/common/db/subdoc"
+import kvksub "simplegoactor/server/common/db/subdoc/kvk"
 
 /*
 KvK 赛季阶段与跨服三榜存档文档（位于 simplegoactor_global.db_kvk_state）
@@ -12,9 +12,9 @@ type DbKvkState struct {
 	Phase          int32                   `bson:"phase" json:"phase"`                    //KvK 赛季当前阶段编号（1~5）
 	PhaseStartMs   int64                   `bson:"phase_start_ms" json:"phaseStartMs"`    //KvK 当前阶段开始时间戳（毫秒）
 	PhaseEndMs     int64                   `bson:"phase_end_ms" json:"phaseEndMs"`        //KvK 当前阶段结束时间戳（毫秒）
-	PlayerScores   []subdoc.KvkScoreRecord `bson:"player_scores" json:"playerScores"`     //KvK 个人积分统计列表
-	AllianceScores []subdoc.KvkScoreRecord `bson:"alliance_scores" json:"allianceScores"` //KvK 联盟积分与排名统计列表
-	SectorScores   []subdoc.KvkScoreRecord `bson:"sector_scores" json:"sectorScores"`     //KvK 各参战区服总积分统计列表
+	PlayerScores   []kvksub.KvkScoreRecord `bson:"player_scores" json:"playerScores"`     //KvK 个人积分统计列表
+	AllianceScores []kvksub.KvkScoreRecord `bson:"alliance_scores" json:"allianceScores"` //KvK 联盟积分与排名统计列表
+	SectorScores   []kvksub.KvkScoreRecord `bson:"sector_scores" json:"sectorScores"`     //KvK 各参战区服总积分统计列表
 	Settled        bool                    `bson:"settled" json:"settled"`                //KvK 赛季奖励是否已结算发奖
 	UpdatedAt      int64                   `bson:"updated_at" json:"updatedAt"`           //记录最近更新时间戳（毫秒）
 }

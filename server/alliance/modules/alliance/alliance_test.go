@@ -72,7 +72,7 @@ func TestAllianceSectorIsolationHelpAndTechActivePush(t *testing.T) {
 	svc, mgrSvc, _, events, mu := setupAllianceTest(t)
 
 	//1. 1服玩家 10001 创建联盟
-	createAns, err := svc.CreateAlliance(&rpcpb.AllianceRpcCreateAsk{
+	createAns, err := svc.HandleCreateAlliance(&rpcpb.AllianceRpcCreateAsk{
 		SectorId:        1,
 		CurrentServerId: 1,
 		PlayerId:        10001,
@@ -87,14 +87,14 @@ func TestAllianceSectorIsolationHelpAndTechActivePush(t *testing.T) {
 	aid := createAns.GetAllianceId()
 
 	//验证分服列表查询隔离：1服可见，2服不可见
-	listS1, _ := mgrSvc.ListAlliances(&rpcpb.AllianceRpcListAsk{SectorId: 1})
-	listS2, _ := mgrSvc.ListAlliances(&rpcpb.AllianceRpcListAsk{SectorId: 2})
+	listS1, _ := mgrSvc.HandleListAlliances(&rpcpb.AllianceRpcListAsk{SectorId: 1})
+	listS2, _ := mgrSvc.HandleListAlliances(&rpcpb.AllianceRpcListAsk{SectorId: 2})
 	if listS1.GetErrorCode() != 0 || len(listS1.GetPayloadRaw()) == 0 || listS2.GetErrorCode() != 0 {
 		t.Fatalf("list alliances failed")
 	}
 
 	//2. 2服玩家 20001 严禁跨服加入 1服联盟
-	crossAns, _ := svc.ApplyAlliance(&rpcpb.AllianceRpcApplyAsk{
+	crossAns, _ := svc.HandleApplyAlliance(&rpcpb.AllianceRpcApplyAsk{
 		SectorId:        2,
 		CurrentServerId: 2,
 		AllianceId:      aid,
@@ -106,7 +106,7 @@ func TestAllianceSectorIsolationHelpAndTechActivePush(t *testing.T) {
 	}
 
 	//3. 1服玩家 10002 申请入盟并获批
-	applyAns, _ := svc.ApplyAlliance(&rpcpb.AllianceRpcApplyAsk{
+	applyAns, _ := svc.HandleApplyAlliance(&rpcpb.AllianceRpcApplyAsk{
 		SectorId:        1,
 		CurrentServerId: 1,
 		AllianceId:      aid,
@@ -117,7 +117,7 @@ func TestAllianceSectorIsolationHelpAndTechActivePush(t *testing.T) {
 	if applyAns.GetErrorCode() != 0 {
 		t.Fatalf("apply failed: %d", applyAns.GetErrorCode())
 	}
-	approveAns, _ := svc.ApproveApply(&rpcpb.AllianceRpcApproveAsk{
+	approveAns, _ := svc.HandleApproveApply(&rpcpb.AllianceRpcApproveAsk{
 		SectorId:          1,
 		AllianceId:        aid,
 		OperatorPlayerId:  10001,
@@ -129,7 +129,7 @@ func TestAllianceSectorIsolationHelpAndTechActivePush(t *testing.T) {
 	}
 
 	//4. 玩家 10002 进入 KvK 1001 服后发起队列求助，1服盟主点击帮助应主动推送至 game1001
-	_, _ = svc.UpdateMemberServer(&rpcpb.AllianceRpcUpdateMemberServerAsk{
+	_, _ = svc.HandleUpdateMemberServer(&rpcpb.AllianceRpcUpdateMemberServerAsk{
 		SectorId:        1,
 		PlayerId:        10002,
 		AllianceId:      aid,
@@ -137,7 +137,7 @@ func TestAllianceSectorIsolationHelpAndTechActivePush(t *testing.T) {
 		Online:          true,
 		Power:           32000,
 	})
-	reqHelpAns, _ := svc.RequestHelp(&rpcpb.AllianceRpcHelpRequestAsk{
+	reqHelpAns, _ := svc.HandleRequestHelp(&rpcpb.AllianceRpcHelpRequestAsk{
 		SectorId:        1,
 		AllianceId:      aid,
 		PlayerId:        10002,
@@ -150,7 +150,7 @@ func TestAllianceSectorIsolationHelpAndTechActivePush(t *testing.T) {
 	if reqHelpAns.GetErrorCode() != 0 {
 		t.Fatalf("request help failed: %d", reqHelpAns.GetErrorCode())
 	}
-	clickAns, _ := svc.ClickHelpAll(&rpcpb.AllianceRpcHelpClickAsk{
+	clickAns, _ := svc.HandleClickHelpAll(&rpcpb.AllianceRpcHelpClickAsk{
 		SectorId:   1,
 		AllianceId: aid,
 		HelperId:   10001,
@@ -173,7 +173,7 @@ func TestAllianceSectorIsolationHelpAndTechActivePush(t *testing.T) {
 	}
 
 	//5. 捐献联盟科技 302 升级，验证主动推送给 1服 与 1001服 全部在线成员
-	donateAns, _ := svc.DonateTech(&rpcpb.AllianceRpcTechDonateAsk{
+	donateAns, _ := svc.HandleDonateTech(&rpcpb.AllianceRpcTechDonateAsk{
 		SectorId:   1,
 		AllianceId: aid,
 		PlayerId:   10001,

@@ -3,7 +3,7 @@ package model
 import (
 	"math"
 
-	"simplegoactor/server/common/db/subdoc"
+	worldsub "simplegoactor/server/common/db/subdoc/world"
 )
 
 /*
@@ -19,7 +19,7 @@ type AoiCellCoord struct {
 /*
 功能: RasterizeLineCells 使用 DDA/超级覆盖光栅化算法计算整条行军折线途径的全部 20×20 AOI 桶 彻底解决“起终点均不在屏幕内，但行军线横穿屏幕”的跨格可见性问题！
 */
-func RasterizeLineCells(waypoints []subdoc.SlgTilePos, mapSize int32, regionSize int32, cellSize int32) []AoiCellCoord {
+func RasterizeLineCells(waypoints []worldsub.SlgTilePos, mapSize int32, regionSize int32, cellSize int32) []AoiCellCoord {
 	if len(waypoints) == 0 || cellSize <= 0 {
 		return nil
 	}
@@ -79,7 +79,7 @@ func RasterizeLineCells(waypoints []subdoc.SlgTilePos, mapSize int32, regionSize
 /*
 功能: PathLengthTiles 计算折线总长度（格数）
 */
-func PathLengthTiles(waypoints []subdoc.SlgTilePos) float64 {
+func PathLengthTiles(waypoints []worldsub.SlgTilePos) float64 {
 	var total float64
 	for i := 0; i < len(waypoints)-1; i++ {
 		total += math.Hypot(

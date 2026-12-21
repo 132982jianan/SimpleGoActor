@@ -54,7 +54,7 @@ func (allianceService *AllianceService) HandleAllianceOp(allianceActor *alliance
 /*
 功能: HandleAllianceShutdown Actor 邮箱回调：停服持久化并关闭单联盟 Actor
 */
-func (allianceService *AllianceService) HandleAllianceShutdown(allianceActor *allianceactor.AllianceActor) (*rpcpb.AllianceActorShutdownAnswer, error) {
+func (allianceService *AllianceService) HandleAllianceShutdown(allianceActor *allianceactor.AllianceActor, _ *rpcpb.AllianceActorShutdownAsk) (*rpcpb.AllianceActorShutdownAnswer, error) {
 	return allianceService.allianceManager.HandleAllianceShutdown(allianceActor)
 }
 
@@ -72,9 +72,9 @@ func (allianceService *AllianceService) resolveAllianceID(sectorID int32, allian
 }
 
 /*
-功能: GetAllianceDetail 查询单联盟完整详情
+功能: HandleGetAllianceDetail 查询单联盟完整详情
 */
-func (allianceService *AllianceService) GetAllianceDetail(req *rpcpb.AllianceRpcDetailAsk) (*rpcpb.AllianceRpcDetailAnswer, error) {
+func (allianceService *AllianceService) HandleGetAllianceDetail(req *rpcpb.AllianceRpcDetailAsk) (*rpcpb.AllianceRpcDetailAnswer, error) {
 	allianceID := allianceService.resolveAllianceID(req.GetSectorId(), req.GetAllianceId(), req.GetPlayerId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcDetailAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
@@ -89,9 +89,9 @@ func (allianceService *AllianceService) GetAllianceDetail(req *rpcpb.AllianceRpc
 }
 
 /*
-功能: CreateAlliance 创建本服新联盟（先经 AllianceMgrService 占名发号，再初始化 AllianceActor 落库）
+功能: HandleCreateAlliance 创建本服新联盟（先经 AllianceMgrService 占名发号，再初始化 AllianceActor 落库）
 */
-func (allianceService *AllianceService) CreateAlliance(req *rpcpb.AllianceRpcCreateAsk) (*rpcpb.AllianceRpcCreateAnswer, error) {
+func (allianceService *AllianceService) HandleCreateAlliance(req *rpcpb.AllianceRpcCreateAsk) (*rpcpb.AllianceRpcCreateAnswer, error) {
 	allianceID, name, tag, errCode := allianceService.allianceMgrService.ReserveCreateAlliance(req)
 	if errCode != int32(clientpb.ErrorCode_ERROR_CODE_OK) {
 		return &rpcpb.AllianceRpcCreateAnswer{ErrorCode: errCode}, nil
@@ -125,9 +125,9 @@ func (allianceService *AllianceService) CreateAlliance(req *rpcpb.AllianceRpcCre
 }
 
 /*
-功能: ApplyAlliance 申请加入指定联盟
+功能: HandleApplyAlliance 申请加入指定联盟
 */
-func (allianceService *AllianceService) ApplyAlliance(req *rpcpb.AllianceRpcApplyAsk) (*rpcpb.AllianceRpcApplyAnswer, error) {
+func (allianceService *AllianceService) HandleApplyAlliance(req *rpcpb.AllianceRpcApplyAsk) (*rpcpb.AllianceRpcApplyAnswer, error) {
 	if allianceService.allianceMgrService.LookupPlayerAllianceID(req.GetSectorId(), req.GetPlayerId()) > 0 {
 		return &rpcpb.AllianceRpcApplyAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_ALREADY_IN)}, nil
 	}
@@ -150,9 +150,9 @@ func (allianceService *AllianceService) ApplyAlliance(req *rpcpb.AllianceRpcAppl
 }
 
 /*
-功能: ApproveApply 审批入盟申请
+功能: HandleApproveApply 审批入盟申请
 */
-func (allianceService *AllianceService) ApproveApply(req *rpcpb.AllianceRpcApproveAsk) (*rpcpb.AllianceRpcApproveAnswer, error) {
+func (allianceService *AllianceService) HandleApproveApply(req *rpcpb.AllianceRpcApproveAsk) (*rpcpb.AllianceRpcApproveAnswer, error) {
 	allianceID := allianceService.resolveAllianceID(req.GetSectorId(), req.GetAllianceId(), req.GetOperatorPlayerId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcApproveAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
@@ -173,9 +173,9 @@ func (allianceService *AllianceService) ApproveApply(req *rpcpb.AllianceRpcAppro
 }
 
 /*
-功能: LeaveOrKick 主动退盟或踢出成员
+功能: HandleLeaveOrKick 主动退盟或踢出成员
 */
-func (allianceService *AllianceService) LeaveOrKick(req *rpcpb.AllianceRpcLeaveKickAsk) (*rpcpb.AllianceRpcLeaveKickAnswer, error) {
+func (allianceService *AllianceService) HandleLeaveOrKick(req *rpcpb.AllianceRpcLeaveKickAsk) (*rpcpb.AllianceRpcLeaveKickAnswer, error) {
 	allianceID := allianceService.resolveAllianceID(req.GetSectorId(), req.GetAllianceId(), req.GetOperatorPlayerId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcLeaveKickAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
@@ -195,9 +195,9 @@ func (allianceService *AllianceService) LeaveOrKick(req *rpcpb.AllianceRpcLeaveK
 }
 
 /*
-功能: SetMemberRank 调整成员职级或官职
+功能: HandleSetMemberRank 调整成员职级或官职
 */
-func (allianceService *AllianceService) SetMemberRank(req *rpcpb.AllianceRpcSetRankAsk) (*rpcpb.AllianceRpcSetRankAnswer, error) {
+func (allianceService *AllianceService) HandleSetMemberRank(req *rpcpb.AllianceRpcSetRankAsk) (*rpcpb.AllianceRpcSetRankAnswer, error) {
 	allianceID := allianceService.resolveAllianceID(req.GetSectorId(), req.GetAllianceId(), req.GetOperatorPlayerId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcSetRankAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
@@ -219,9 +219,9 @@ func (allianceService *AllianceService) SetMemberRank(req *rpcpb.AllianceRpcSetR
 }
 
 /*
-功能: ListHelp 查询盟友待帮助队列列表
+功能: HandleListHelp 查询盟友待帮助队列列表
 */
-func (allianceService *AllianceService) ListHelp(req *rpcpb.AllianceRpcHelpListAsk) (*rpcpb.AllianceRpcHelpListAnswer, error) {
+func (allianceService *AllianceService) HandleListHelp(req *rpcpb.AllianceRpcHelpListAsk) (*rpcpb.AllianceRpcHelpListAnswer, error) {
 	allianceID := allianceService.resolveAllianceID(req.GetSectorId(), req.GetAllianceId(), req.GetPlayerId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcHelpListAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
@@ -238,9 +238,9 @@ func (allianceService *AllianceService) ListHelp(req *rpcpb.AllianceRpcHelpListA
 }
 
 /*
-功能: RequestHelp 发布己方队列联盟求助
+功能: HandleRequestHelp 发布己方队列联盟求助
 */
-func (allianceService *AllianceService) RequestHelp(req *rpcpb.AllianceRpcHelpRequestAsk) (*rpcpb.AllianceRpcHelpRequestAnswer, error) {
+func (allianceService *AllianceService) HandleRequestHelp(req *rpcpb.AllianceRpcHelpRequestAsk) (*rpcpb.AllianceRpcHelpRequestAnswer, error) {
 	allianceID := allianceService.resolveAllianceID(req.GetSectorId(), req.GetAllianceId(), req.GetPlayerId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcHelpRequestAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
@@ -264,9 +264,9 @@ func (allianceService *AllianceService) RequestHelp(req *rpcpb.AllianceRpcHelpRe
 }
 
 /*
-功能: ClickHelpAll 一键帮助全部盟友并主动推送减时
+功能: HandleClickHelpAll 一键帮助全部盟友并主动推送减时
 */
-func (allianceService *AllianceService) ClickHelpAll(req *rpcpb.AllianceRpcHelpClickAsk) (*rpcpb.AllianceRpcHelpClickAnswer, error) {
+func (allianceService *AllianceService) HandleClickHelpAll(req *rpcpb.AllianceRpcHelpClickAsk) (*rpcpb.AllianceRpcHelpClickAnswer, error) {
 	allianceID := allianceService.resolveAllianceID(req.GetSectorId(), req.GetAllianceId(), req.GetHelperId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcHelpClickAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
@@ -290,9 +290,9 @@ func (allianceService *AllianceService) ClickHelpAll(req *rpcpb.AllianceRpcHelpC
 }
 
 /*
-功能: DonateTech 联盟科技捐献并在升级时推送全盟在线成员
+功能: HandleDonateTech 联盟科技捐献并在升级时推送全盟在线成员
 */
-func (allianceService *AllianceService) DonateTech(req *rpcpb.AllianceRpcTechDonateAsk) (*rpcpb.AllianceRpcTechDonateAnswer, error) {
+func (allianceService *AllianceService) HandleDonateTech(req *rpcpb.AllianceRpcTechDonateAsk) (*rpcpb.AllianceRpcTechDonateAnswer, error) {
 	allianceID := allianceService.resolveAllianceID(req.GetSectorId(), req.GetAllianceId(), req.GetPlayerId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcTechDonateAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
@@ -324,9 +324,9 @@ func (allianceService *AllianceService) DonateTech(req *rpcpb.AllianceRpcTechDon
 }
 
 /*
-功能: ReserveTerritory 校验并增减联盟领地旗帜或要塞配额
+功能: HandleReserveTerritory 校验并增减联盟领地旗帜或要塞配额
 */
-func (allianceService *AllianceService) ReserveTerritory(req *rpcpb.AllianceRpcReserveTerritoryAsk) (*rpcpb.AllianceRpcReserveTerritoryAnswer, error) {
+func (allianceService *AllianceService) HandleReserveTerritory(req *rpcpb.AllianceRpcReserveTerritoryAsk) (*rpcpb.AllianceRpcReserveTerritoryAnswer, error) {
 	allianceID := allianceService.resolveAllianceID(req.GetSectorId(), req.GetAllianceId(), req.GetPlayerId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcReserveTerritoryAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
@@ -355,9 +355,9 @@ func (allianceService *AllianceService) ReserveTerritory(req *rpcpb.AllianceRpcR
 }
 
 /*
-功能: UpdateMemberServer 同步联盟成员当前所在游戏服、在线状态与战力
+功能: HandleUpdateMemberServer 同步联盟成员当前所在游戏服、在线状态与战力
 */
-func (allianceService *AllianceService) UpdateMemberServer(req *rpcpb.AllianceRpcUpdateMemberServerAsk) (*rpcpb.AllianceRpcUpdateMemberServerAnswer, error) {
+func (allianceService *AllianceService) HandleUpdateMemberServer(req *rpcpb.AllianceRpcUpdateMemberServerAsk) (*rpcpb.AllianceRpcUpdateMemberServerAnswer, error) {
 	allianceID := allianceService.resolveAllianceID(req.GetSectorId(), req.GetAllianceId(), req.GetPlayerId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcUpdateMemberServerAnswer{Ok: false}, nil
@@ -380,9 +380,9 @@ func (allianceService *AllianceService) UpdateMemberServer(req *rpcpb.AllianceRp
 }
 
 /*
-功能: GetPlayerAlliance 查询玩家所属联盟简要信息、科技等级与全盟成员分布
+功能: HandleGetPlayerAlliance 查询玩家所属联盟简要信息、科技等级与全盟成员分布
 */
-func (allianceService *AllianceService) GetPlayerAlliance(req *rpcpb.AllianceRpcGetPlayerAllianceAsk) (*rpcpb.AllianceRpcGetPlayerAllianceAnswer, error) {
+func (allianceService *AllianceService) HandleGetPlayerAlliance(req *rpcpb.AllianceRpcGetPlayerAllianceAsk) (*rpcpb.AllianceRpcGetPlayerAllianceAnswer, error) {
 	allianceID := allianceService.allianceMgrService.LookupPlayerAllianceID(req.GetSectorId(), req.GetPlayerId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcGetPlayerAllianceAnswer{}, nil

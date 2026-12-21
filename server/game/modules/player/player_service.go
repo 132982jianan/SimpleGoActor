@@ -250,8 +250,8 @@ func (playerService *PlayerService) HandlePlayerOffline(a *playeractor.PlayerAct
 /*
 功能: HandlePlayerSaveTick 定时将脏标记的玩家主档持久化写回 MongoDB
 */
-func (playerService *PlayerService) HandlePlayerSaveTick(a *playeractor.PlayerActor) (*rpcpb.PlayerSaveTickAnswer, error) {
-	return playerService.playerManager.HandlePlayerSaveTick(a)
+func (playerService *PlayerService) HandlePlayerSaveTick(playerActor *playeractor.PlayerActor, _ *rpcpb.PlayerSaveTickAsk) (*rpcpb.PlayerSaveTickAnswer, error) {
+	return playerService.playerManager.HandlePlayerSaveTick(playerActor)
 }
 
 /*
@@ -306,6 +306,6 @@ func (playerService *PlayerService) HandlePlayerGmGrant(a *playeractor.PlayerAct
 /*
 功能: HandlePlayerShutdown 优雅停服时强制持久化玩家数据并关闭 PlayerActor
 */
-func (playerService *PlayerService) HandlePlayerShutdown(a *playeractor.PlayerActor) (*rpcpb.PlayerShutdownAnswer, error) {
-	return playerService.playerManager.HandlePlayerShutdown(a)
+func (playerService *PlayerService) HandlePlayerShutdown(playerActor *playeractor.PlayerActor, _ *rpcpb.PlayerShutdownAsk) (*rpcpb.PlayerShutdownAnswer, error) {
+	return playerService.playerManager.HandlePlayerShutdown(playerActor)
 }

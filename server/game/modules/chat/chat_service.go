@@ -62,7 +62,7 @@ func (chatService *ChatService) HandleServerChatOp(chatActor *chatactor.ServerCh
 /*
 功能: HandleServerChatShutdown 优雅停服时关闭本服世界聊天 ServerChatActor
 */
-func (chatService *ChatService) HandleServerChatShutdown(chatActor *chatactor.ServerChatActor) (*rpcpb.ServerChatShutdownAnswer, error) {
+func (chatService *ChatService) HandleServerChatShutdown(chatActor *chatactor.ServerChatActor, _ *rpcpb.ServerChatShutdownAsk) (*rpcpb.ServerChatShutdownAnswer, error) {
 	return chatService.chatManager.HandleServerChatShutdown(chatActor)
 }
 

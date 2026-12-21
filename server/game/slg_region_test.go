@@ -9,7 +9,7 @@ import (
 	"simplegoactor/server/common/actor"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
-	"simplegoactor/server/common/db/subdoc"
+	worldsub "simplegoactor/server/common/db/subdoc/world"
 	"simplegoactor/server/common/di"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
@@ -83,7 +83,7 @@ func TestSlgRegionCrossBoundaryHandover(t *testing.T) {
 		TargetX:              104,
 		TargetY:              50,
 		MoveSpeedTilesPerSec: 4.0,
-		Waypoints: []subdoc.SlgTilePos{
+		Waypoints: []worldsub.SlgTilePos{
 			{X: 99, Y: 50},
 			{X: 104, Y: 50},
 		},

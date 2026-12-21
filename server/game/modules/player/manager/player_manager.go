@@ -12,7 +12,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
-	"simplegoactor/server/common/db/subdoc"
+	playersub "simplegoactor/server/common/db/subdoc/player"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
@@ -356,8 +356,8 @@ func (playerManager *PlayerManager) SettleFinishedQueues(playerActor *playeracto
 		return 0
 	}
 	isKvk := playerManager.appConfig.Node.IsKvkMode()
-	remaining := make([]subdoc.SlgQueue, 0, len(player.Doc.SlgData.Queues))
-	finished := make([]subdoc.SlgQueue, 0)
+	remaining := make([]playersub.SlgQueue, 0, len(player.Doc.SlgData.Queues))
+	finished := make([]playersub.SlgQueue, 0)
 	for _, q := range player.Doc.SlgData.Queues {
 		if q.FinishTimeMs <= nowMs {
 			finished = append(finished, q)

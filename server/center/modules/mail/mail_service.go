@@ -6,7 +6,7 @@ import (
 	mailactor "simplegoactor/server/center/modules/mail/actor"
 	"simplegoactor/server/center/modules/mail/manager"
 	"simplegoactor/server/common/actor"
-	"simplegoactor/server/common/db/subdoc"
+	mailsub "simplegoactor/server/common/db/subdoc/mail"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 )
@@ -51,17 +51,17 @@ func (mailService *MailService) HandleMailOp(mailActor *mailactor.MailActor, ask
 /*
 功能: HandleMailShutdown Actor 邮箱回调：优雅关闭邮件 Actor
 */
-func (mailService *MailService) HandleMailShutdown(mailActor *mailactor.MailActor) (*rpcpb.CenterMailShutdownAnswer, error) {
+func (mailService *MailService) HandleMailShutdown(mailActor *mailactor.MailActor, _ *rpcpb.CenterMailShutdownAsk) (*rpcpb.CenterMailShutdownAnswer, error) {
 	return mailService.mailManager.HandleMailShutdown(mailActor)
 }
 
 /*
-功能: SendMail 发送跨服战报/侦查/采集/系统奖励邮件
+功能: HandleSendMail 发送跨服战报/侦查/采集/系统奖励邮件
 */
-func (mailService *MailService) SendMail(req *rpcpb.CenterSendMailAsk) (*rpcpb.CenterSendMailAnswer, error) {
-	atts := make([]subdoc.MailAttachment, 0, len(req.GetAttachments()))
+func (mailService *MailService) HandleSendMail(req *rpcpb.CenterSendMailAsk) (*rpcpb.CenterSendMailAnswer, error) {
+	atts := make([]mailsub.MailAttachment, 0, len(req.GetAttachments()))
 	for _, a := range req.GetAttachments() {
-		atts = append(atts, subdoc.MailAttachment{ItemID: a.GetItemId(), Count: a.GetCount()})
+		atts = append(atts, mailsub.MailAttachment{ItemID: a.GetItemId(), Count: a.GetCount()})
 	}
 	payload, _ := json.Marshal(map[string]any{
 		"receiverServer": req.GetReceiverServer(),
@@ -86,9 +86,9 @@ func (mailService *MailService) SendMail(req *rpcpb.CenterSendMailAsk) (*rpcpb.C
 }
 
 /*
-功能: ListMail 查询玩家邮箱列表
+功能: HandleListMail 查询玩家邮箱列表
 */
-func (mailService *MailService) ListMail(req *rpcpb.CenterListMailAsk) (*rpcpb.CenterListMailAnswer, error) {
+func (mailService *MailService) HandleListMail(req *rpcpb.CenterListMailAsk) (*rpcpb.CenterListMailAnswer, error) {
 	payload, _ := json.Marshal(map[string]any{"category": req.GetCategory()})
 	ans, err := actor.CallProtoWith[*rpcpb.CenterMailOpAnswer](mailService.actorManager, mailactor.MailActorID{PlayerID: req.GetPlayerId()}, &rpcpb.CenterMailOpAsk{
 		OpType:  manager.MailOpList,
@@ -101,9 +101,9 @@ func (mailService *MailService) ListMail(req *rpcpb.CenterListMailAsk) (*rpcpb.C
 }
 
 /*
-功能: ReadMail 标记已读
+功能: HandleReadMail 标记已读
 */
-func (mailService *MailService) ReadMail(req *rpcpb.CenterReadMailAsk) (*rpcpb.CenterReadMailAnswer, error) {
+func (mailService *MailService) HandleReadMail(req *rpcpb.CenterReadMailAsk) (*rpcpb.CenterReadMailAnswer, error) {
 	payload, _ := json.Marshal(map[string]any{"mailId": req.GetMailId()})
 	ans, err := actor.CallProtoWith[*rpcpb.CenterMailOpAnswer](mailService.actorManager, mailactor.MailActorID{PlayerID: req.GetPlayerId()}, &rpcpb.CenterMailOpAsk{
 		OpType:  manager.MailOpRead,
@@ -116,9 +116,9 @@ func (mailService *MailService) ReadMail(req *rpcpb.CenterReadMailAsk) (*rpcpb.C
 }
 
 /*
-功能: ClaimMail 幂等核销邮件附件
+功能: HandleClaimMail 幂等核销邮件附件
 */
-func (mailService *MailService) ClaimMail(req *rpcpb.CenterClaimMailAsk) (*rpcpb.CenterClaimMailAnswer, error) {
+func (mailService *MailService) HandleClaimMail(req *rpcpb.CenterClaimMailAsk) (*rpcpb.CenterClaimMailAnswer, error) {
 	payload, _ := json.Marshal(map[string]any{"mailId": req.GetMailId()})
 	ans, err := actor.CallProtoWith[*rpcpb.CenterMailOpAnswer](mailService.actorManager, mailactor.MailActorID{PlayerID: req.GetPlayerId()}, &rpcpb.CenterMailOpAsk{
 		OpType:  manager.MailOpClaim,
@@ -128,7 +128,7 @@ func (mailService *MailService) ClaimMail(req *rpcpb.CenterClaimMailAsk) (*rpcpb
 		return &rpcpb.CenterClaimMailAnswer{ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)}, nil
 	}
 	var out struct {
-		Claimed []subdoc.MailAttachment `json:"claimed"`
+		Claimed []mailsub.MailAttachment `json:"claimed"`
 	}
 	_ = json.Unmarshal(ans.GetPayload(), &out)
 	atts := make([]*rpcpb.CenterMailAttachment, 0, len(out.Claimed))
@@ -139,9 +139,9 @@ func (mailService *MailService) ClaimMail(req *rpcpb.CenterClaimMailAsk) (*rpcpb
 }
 
 /*
-功能: DeleteMail 删除邮件
+功能: HandleDeleteMail 删除邮件
 */
-func (mailService *MailService) DeleteMail(req *rpcpb.CenterDeleteMailAsk) (*rpcpb.CenterDeleteMailAnswer, error) {
+func (mailService *MailService) HandleDeleteMail(req *rpcpb.CenterDeleteMailAsk) (*rpcpb.CenterDeleteMailAnswer, error) {
 	payload, _ := json.Marshal(map[string]any{"mailId": req.GetMailId()})
 	ans, err := actor.CallProtoWith[*rpcpb.CenterMailOpAnswer](mailService.actorManager, mailactor.MailActorID{PlayerID: req.GetPlayerId()}, &rpcpb.CenterMailOpAsk{
 		OpType:  manager.MailOpDelete,

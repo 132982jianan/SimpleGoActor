@@ -19,26 +19,21 @@ type AccountActorHandler struct {
 功能: RegisterActorHandlers 注册 AccountActor 全部邮箱消息处理器
 */
 func (accountActorHandler *AccountActorHandler) RegisterActorHandlers() {
-	builder := actor.ServeWith[accountactor.AccountActorID, *accountactor.AccountActorState](accountActorHandler.actorManager)
+	accountBuilder := actor.ServeWith[accountactor.AccountActorID, *accountactor.AccountActorState](accountActorHandler.actorManager)
 
-	// ==================== 玩家请求 ====================
+	/***************玩家请求***************/
 
-	// 功能：（SessionActor -> AccountActor）直连角色登录/创角/切服票据接管与 MongoDB 原子互踢
-	actor.ProtoRequestSpawn[*rpcpb.AccountLoginInternalAsk, *rpcpb.AccountLoginInternalAnswer](builder, accountActorHandler.accountService.HandleAccountLogin)
+	//功能：（Game.SessionActor -> Game.AccountActor）直连角色登录、创角、切服票据接管与 MongoDB 原子互踢。
+	actor.ProtoRequestSpawn[*rpcpb.AccountLoginInternalAsk, *rpcpb.AccountLoginInternalAnswer](accountBuilder, accountActorHandler.accountService.HandleAccountLogin)
 
-	// ==================== 非玩家请求 ====================
+	/***************非玩家请求***************/
 
-	// 功能：（GameRpcImpl.KickAccount -> AccountActor）执行跨服账号互踢
-	actor.ProtoRequest[*rpcpb.AccountKickInternalAsk, *rpcpb.AccountKickInternalAnswer](builder, accountActorHandler.accountService.HandleAccountKick)
+	//功能：（Game.GameRpcImpl.KickAccount -> Game.AccountActor）执行跨服同账号互踢。
+	actor.ProtoRequest[*rpcpb.AccountKickInternalAsk, *rpcpb.AccountKickInternalAnswer](accountBuilder, accountActorHandler.accountService.HandleAccountKick)
 
-	// 功能：（SessionActor.OnClose -> AccountActor）会话断开后安全下线玩家并释放占位
-	actor.ProtoRequest[*rpcpb.AccountSessionClosedAsk, *rpcpb.AccountSessionClosedAnswer](builder, accountActorHandler.accountService.HandleSessionClosed)
+	//功能：（Game.SessionActor.OnClose -> Game.AccountActor）会话断开后安全下线玩家并释放账号在线占位。
+	actor.ProtoRequest[*rpcpb.AccountSessionClosedAsk, *rpcpb.AccountSessionClosedAnswer](accountBuilder, accountActorHandler.accountService.HandleSessionClosed)
 
-	// 功能：（AccountService.Stop -> AccountActor）停服刷盘玩家并释放占位
-	actor.ProtoRequest[*rpcpb.AccountShutdownAsk, *rpcpb.AccountShutdownAnswer](
-		builder,
-		func(a *accountactor.AccountActor, _ *rpcpb.AccountShutdownAsk) (*rpcpb.AccountShutdownAnswer, error) {
-			return accountActorHandler.accountService.HandleAccountShutdown(a)
-		},
-	)
+	//功能：（Game.AccountService.Stop -> Game.AccountActor）优雅停服刷盘玩家并释放账号在线占位。
+	actor.ProtoRequest[*rpcpb.AccountShutdownAsk, *rpcpb.AccountShutdownAnswer](accountBuilder, accountActorHandler.accountService.HandleAccountShutdown)
 }

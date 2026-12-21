@@ -140,6 +140,6 @@ func (slgBattleService *SlgBattleService) HandleBattleOp(a *battleactor.SlgBattl
 /*
 功能: HandleBattleShutdown 优雅停服时强制结算并关闭进行中的 SlgBattleActor
 */
-func (slgBattleService *SlgBattleService) HandleBattleShutdown(a *battleactor.SlgBattleActor) (*rpcpb.SlgBattleShutdownAnswer, error) {
-	return slgBattleService.slgBattleManager.HandleBattleShutdown(a)
+func (slgBattleService *SlgBattleService) HandleBattleShutdown(slgBattleActor *battleactor.SlgBattleActor, _ *rpcpb.SlgBattleShutdownAsk) (*rpcpb.SlgBattleShutdownAnswer, error) {
+	return slgBattleService.slgBattleManager.HandleBattleShutdown(slgBattleActor)
 }

@@ -6,7 +6,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"simplegoactor/server/common/clock"
-	"simplegoactor/server/common/db/subdoc"
+	worldsub "simplegoactor/server/common/db/subdoc/world"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 	"simplegoactor/server/game/modules/player"
@@ -14,12 +14,12 @@ import (
 )
 
 const (
-	RallyOpCreate     int32 = 1
-	RallyOpJoin       int32 = 2
-	RallyOpArrive     int32 = 3
-	RallyOpKickCancel int32 = 4
-	RallyOpTick       int32 = 5
-	RallyOpQuery      int32 = 6
+	RallyOpCreate     int32 = 1 //创建联盟集结房间并锁定队长初始出兵
+	RallyOpJoin       int32 = 2 //盟友派兵加入进行中的集结房间
+	RallyOpArrive     int32 = 3 //标记已加入成员部队抵达队长主城
+	RallyOpKickCancel int32 = 4 //队长踢出指定成员或解散集结并全额退兵
+	RallyOpTick       int32 = 5 //1 秒周期驱动集结倒计时并在到期时合成大军发车
+	RallyOpQuery      int32 = 6 //查询单个集结房间的实时详情视图
 )
 
 /*
@@ -27,27 +27,6 @@ const (
 */
 type RallyLaunchCallback interface {
 	PostLaunchRallyArmy(launch RallyLaunchPayload)
-}
-
-/*
-集结到期发车合成的大军载荷
-*/
-type RallyLaunchPayload struct {
-	RallyID        int64                      `json:"rallyId"`        //联盟集结房间唯一 ID
-	AllianceID     int64                      `json:"allianceId"`     //联盟唯一 ID
-	AllianceTag    string                     `json:"allianceTag"`    //联盟简称标签（如 KNT）
-	HomeSectorID   int32                      `json:"homeSectorId"`   //玩家归属常驻区服 ID（跨服进入 KvK 后保持原服号不变）
-	LeaderPlayerID int64                      `json:"leaderPlayerId"` //集结发起队长玩家 ID
-	LeaderName     string                     `json:"leaderName"`     //盟主或集结队长角色昵称
-	StartX         int32                      `json:"startX"`         //集结或行军出发点 X 坐标
-	StartY         int32                      `json:"startY"`         //集结或行军出发点 Y 坐标
-	TargetObjID    int64                      `json:"targetObjId"`    //目标静态地图实体 ID
-	TargetTroopID  int64                      `json:"targetTroopId"`  //目标敌方行军部队 ID
-	TargetX        int32                      `json:"targetX"`        //目标大地图 X 瓦片坐标
-	TargetY        int32                      `json:"targetY"`        //目标大地图 Y 瓦片坐标
-	HeroIDs        []int32                    `json:"heroIds"`        //部队或集结携带的统帅 ID 列表（首位为主将）
-	MergedUnits    map[int32]int32            `json:"mergedUnits"`    //集结到期发车合并后的大军各兵种总数映射
-	AttrSnapshot   subdoc.SlgBattleAttrSnapshot `json:"attrSnapshot"`   //出征时刻固化的部队战斗属性快照
 }
 
 /*
@@ -92,25 +71,25 @@ func (slgRallyManager *SlgRallyManager) HandleRallyOp(
 	switch ask.GetOpType() {
 	case RallyOpCreate:
 		var req struct {
-			RallyID        int64                      `json:"rallyId"`
-			ServerID       int32                      `json:"serverId"`
-			AllianceID     int64                      `json:"allianceId"`
-			AllianceTag    string                     `json:"allianceTag"`
-			HomeSectorID   int32                      `json:"homeSectorId"`
-			LeaderPlayerID int64                      `json:"leaderPlayerId"`
-			LeaderName     string                     `json:"leaderName"`
-			LeaderCityX    int32                      `json:"leaderCityX"`
-			LeaderCityY    int32                      `json:"leaderCityY"`
-			TargetObjID    int64                      `json:"targetObjId"`
-			TargetTroopID  int64                      `json:"targetTroopId"`
-			TargetName     string                     `json:"targetName"`
-			TargetX        int32                      `json:"targetX"`
-			TargetY        int32                      `json:"targetY"`
-			PrepareSec     int32                      `json:"prepareSec"`
-			MaxTroops      int32                      `json:"maxTroops"`
-			HeroIDs        []int32                    `json:"heroIds"`
-			Units          map[int32]int32            `json:"units"`
-			AttrSnapshot   subdoc.SlgBattleAttrSnapshot `json:"attrSnapshot"`
+			RallyID        int64                          `json:"rallyId"`
+			ServerID       int32                          `json:"serverId"`
+			AllianceID     int64                          `json:"allianceId"`
+			AllianceTag    string                         `json:"allianceTag"`
+			HomeSectorID   int32                          `json:"homeSectorId"`
+			LeaderPlayerID int64                          `json:"leaderPlayerId"`
+			LeaderName     string                         `json:"leaderName"`
+			LeaderCityX    int32                          `json:"leaderCityX"`
+			LeaderCityY    int32                          `json:"leaderCityY"`
+			TargetObjID    int64                          `json:"targetObjId"`
+			TargetTroopID  int64                          `json:"targetTroopId"`
+			TargetName     string                         `json:"targetName"`
+			TargetX        int32                          `json:"targetX"`
+			TargetY        int32                          `json:"targetY"`
+			PrepareSec     int32                          `json:"prepareSec"`
+			MaxTroops      int32                          `json:"maxTroops"`
+			HeroIDs        []int32                        `json:"heroIds"`
+			Units          map[int32]int32                `json:"units"`
+			AttrSnapshot   worldsub.SlgBattleAttrSnapshot `json:"attrSnapshot"`
 		}
 		_ = json.Unmarshal(ask.GetPayload(), &req)
 		prepSec := req.PrepareSec
@@ -165,14 +144,14 @@ func (slgRallyManager *SlgRallyManager) HandleRallyOp(
 			return &rpcpb.SlgRallyOpAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_SLG_RALLY_NOT_FOUND)}, nil
 		}
 		var req struct {
-			PlayerID     int64                      `json:"playerId"`
-			Nickname     string                     `json:"nickname"`
-			AllianceID   int64                      `json:"allianceId"`
-			HeroIDs      []int32                    `json:"heroIds"`
-			Units        map[int32]int32            `json:"units"`
-			HomeCityX    int32                      `json:"homeCityX"`
-			HomeCityY    int32                      `json:"homeCityY"`
-			AttrSnapshot subdoc.SlgBattleAttrSnapshot `json:"attrSnapshot"`
+			PlayerID     int64                          `json:"playerId"`
+			Nickname     string                         `json:"nickname"`
+			AllianceID   int64                          `json:"allianceId"`
+			HeroIDs      []int32                        `json:"heroIds"`
+			Units        map[int32]int32                `json:"units"`
+			HomeCityX    int32                          `json:"homeCityX"`
+			HomeCityY    int32                          `json:"homeCityY"`
+			AttrSnapshot worldsub.SlgBattleAttrSnapshot `json:"attrSnapshot"`
 		}
 		_ = json.Unmarshal(ask.GetPayload(), &req)
 		if req.AllianceID != state.AllianceID {

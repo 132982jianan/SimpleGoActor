@@ -4,18 +4,18 @@ import (
 	"container/heap"
 	"math"
 
-	"simplegoactor/server/common/db/subdoc"
+	worldsub "simplegoactor/server/common/db/subdoc/world"
 )
 
 /*
 功能: FindPath 三段式零外部依赖纯 Go 寻路： Step 1: Bresenham LOS 直线快速检测（无阻挡 0ms 返回 2 点） Step 2: 遇山河阻挡走 8 方向网格 A*（自动绕石桥关隘，步数受控上限防卡顿） Step 3: String-Pulling 折点抽稀为 2~8 个平滑拐点 若 ignoreTerrain == true（高速斥候侦查），直接返回起终直线 2 点。
 */
-func FindPath(tm *SlgTerrainMap, startX, startY, endX, endY int32, ignoreTerrain bool) []subdoc.SlgTilePos {
+func FindPath(tm *SlgTerrainMap, startX, startY, endX, endY int32, ignoreTerrain bool) []worldsub.SlgTilePos {
 	if startX == endX && startY == endY {
-		return []subdoc.SlgTilePos{{X: startX, Y: startY}}
+		return []worldsub.SlgTilePos{{X: startX, Y: startY}}
 	}
 	if ignoreTerrain || HasLineOfSight(tm, startX, startY, endX, endY) {
-		return []subdoc.SlgTilePos{
+		return []worldsub.SlgTilePos{
 			{X: startX, Y: startY},
 			{X: endX, Y: endY},
 		}
@@ -24,7 +24,7 @@ func FindPath(tm *SlgTerrainMap, startX, startY, endX, endY int32, ignoreTerrain
 	raw := astar8Dir(tm, startX, startY, endX, endY, 18000)
 	if len(raw) < 2 {
 		// 极端情况下（例如目标点本身位于不可通行边界内），兜底返回近似折线
-		return []subdoc.SlgTilePos{
+		return []worldsub.SlgTilePos{
 			{X: startX, Y: startY},
 			{X: endX, Y: endY},
 		}
@@ -118,7 +118,7 @@ var dirs8 = [8][2]int32{
 /*
 功能: astar8Dir 在地形网格上执行 8 方向 A* 寻路并避开不可通行障碍物
 */
-func astar8Dir(tm *SlgTerrainMap, sx, sy, ex, ey int32, maxExpand int) []subdoc.SlgTilePos {
+func astar8Dir(tm *SlgTerrainMap, sx, sy, ex, ey int32, maxExpand int) []worldsub.SlgTilePos {
 	size := int(tm.Size)
 	keyOf := func(x, y int32) int { return int(y)*size + int(x) }
 	heuristic := func(x, y int32) float64 {
@@ -186,18 +186,18 @@ func astar8Dir(tm *SlgTerrainMap, sx, sy, ex, ey int32, maxExpand int) []subdoc.
 /*
 功能: reconstructPath 从 A* 寻路终点节点反向回溯并简化生成完整路径点列表
 */
-func reconstructPath(cameFrom map[int]int, startKey, endKey, size int) []subdoc.SlgTilePos {
-	rev := make([]subdoc.SlgTilePos, 0, 64)
+func reconstructPath(cameFrom map[int]int, startKey, endKey, size int) []worldsub.SlgTilePos {
+	rev := make([]worldsub.SlgTilePos, 0, 64)
 	cur := endKey
 	for cur != startKey {
-		rev = append(rev, subdoc.SlgTilePos{X: int32(cur % size), Y: int32(cur / size)})
+		rev = append(rev, worldsub.SlgTilePos{X: int32(cur % size), Y: int32(cur / size)})
 		prev, ok := cameFrom[cur]
 		if !ok {
 			break
 		}
 		cur = prev
 	}
-	rev = append(rev, subdoc.SlgTilePos{X: int32(startKey % size), Y: int32(startKey / size)})
+	rev = append(rev, worldsub.SlgTilePos{X: int32(startKey % size), Y: int32(startKey / size)})
 	for i, j := 0, len(rev)-1; i < j; i, j = i+1, j-1 {
 		rev[i], rev[j] = rev[j], rev[i]
 	}
@@ -207,11 +207,11 @@ func reconstructPath(cameFrom map[int]int, startKey, endKey, size int) []subdoc.
 /*
 功能: stringPull 贪心折点抽稀，将稠密网格路径精简为最少可视拐点
 */
-func stringPull(tm *SlgTerrainMap, path []subdoc.SlgTilePos) []subdoc.SlgTilePos {
+func stringPull(tm *SlgTerrainMap, path []worldsub.SlgTilePos) []worldsub.SlgTilePos {
 	if len(path) <= 2 {
 		return path
 	}
-	out := []subdoc.SlgTilePos{path[0]}
+	out := []worldsub.SlgTilePos{path[0]}
 	anchor := 0
 	for anchor < len(path)-1 {
 		furthest := anchor + 1

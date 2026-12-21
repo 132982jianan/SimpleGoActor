@@ -6,14 +6,6 @@ import (
 )
 
 /*
-无锁 MPSC 无界队列单向链表节点
-*/
-type unboundedMailboxNode[T any] struct {
-	next  atomic.Pointer[unboundedMailboxNode[T]] //链表下一节点原子指针
-	value T                                       //节点承载的实际数据值
-}
-
-/*
 基于 Dmitry Vyukov MPSC 无锁链表实现的无界邮箱 多生产者并发 Push 无锁且永不阻塞，单消费者串行 Pop 搭配 1 缓冲 notifyCh 唤醒。
 */
 type UnboundedMailbox[T any] struct {

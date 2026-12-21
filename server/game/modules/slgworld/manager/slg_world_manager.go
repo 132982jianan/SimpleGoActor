@@ -20,17 +20,17 @@ import (
 )
 
 const (
-	WorldCmdViewportSubscribe int32 = 1
-	WorldCmdObjDetail         int32 = 2
-	WorldCmdMapSearch         int32 = 3
-	WorldCmdSpawnTroop        int32 = 4
-	WorldCmdRedirectTroop     int32 = 5
-	WorldCmdSpeedupTroop      int32 = 6
-	WorldCmdRecallTroop       int32 = 7
-	WorldCmdWonderInfo        int32 = 8
-	WorldCmdPlaceFlag         int32 = 9
-	WorldCmdCountTroops       int32 = 10
-	WorldCmdRecallAllTroops   int32 = 11
+	WorldCmdViewportSubscribe int32 = 1  //分发玩家大地图视口订阅与 AOI 初始快照拉取
+	WorldCmdObjDetail         int32 = 2  //跨 Region 定位并查询单个大地图静态对象详情
+	WorldCmdMapSearch         int32 = 3  //全图 36 块 Region 搜索指定类型与等级的最近目标
+	WorldCmdSpawnTroop        int32 = 4  //按起始坐标将新出征部队落位至对应 RegionActor
+	WorldCmdRedirectTroop     int32 = 5  //向所在 Region 转发自由行军改道或战中换目标指令
+	WorldCmdSpeedupTroop      int32 = 6  //向所在 Region 转发部队行军加速道具效果
+	WorldCmdRecallTroop       int32 = 7  //向所在 Region 转发单个部队中途召回返城指令
+	WorldCmdWonderInfo        int32 = 8  //汇总全服王座、关隘与圣坛等战略奇观占领信息
+	WorldCmdPlaceFlag         int32 = 9  //在目标 Region 校验占地并放置联盟领地旗帜或要塞
+	WorldCmdCountTroops       int32 = 10 //统计指定玩家在全部 36 块 Region 中的在外部队总数
+	WorldCmdRecallAllTroops   int32 = 11 //强制召回指定玩家在全部 36 块 Region 中的在外部队
 )
 
 /*

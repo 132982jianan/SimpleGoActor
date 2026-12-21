@@ -16,22 +16,6 @@ import (
 )
 
 /*
-集群节点类型与节点 ID 组成的 gRPC 连接索引键
-*/
-type nodeConnKey struct {
-	kind      etcd.NodeKind //节点类型标识
-	routingID int32         //用于选服或跨服一致性路由的逻辑节点号
-}
-
-/*
-受管节点元信息与复用 gRPC 长连接封装
-*/
-type managedNodeConn struct {
-	nodeInfo etcd.NodeInfo    //节点服务发现元数据快照
-	grpcConn *grpc.ClientConn //复用的 gRPC 客户端底层 TCP 长连接
-}
-
-/*
 订阅 etcd 节点实例列表并维护 gRPC 长连接池 对于 game 节点，使用业务服号 ServerID（1/2/1001）作为连接路由键，支持按 serverId 精准跨服通讯。
 */
 type NodeSubscriber struct {

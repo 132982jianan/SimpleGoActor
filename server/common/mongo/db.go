@@ -12,25 +12,25 @@ import (
 
 const (
 	// 全局库 simplegoactor_global 集合名
-	CollectionSector      = "db_sector"
-	CollectionAccount     = "db_account"
-	CollectionIDSeq       = "db_id_seq"
-	CollectionKvkState    = "db_kvk_state"
-	CollectionMail        = "db_mail"
-	CollectionGlobalClock = "db_global_clock"
+	CollectionSector      = "db_sector"       //区服元数据与注册人数集合
+	CollectionAccount     = "db_account"      //全局账号、多服角色索引与在线路由集合
+	CollectionIDSeq       = "db_id_seq"       //全局分布式原子发号器序列集合
+	CollectionKvkState    = "db_kvk_state"    //KvK 跨服赛季五阶段状态集合
+	CollectionMail        = "db_mail"         //跨服全局战报、侦查与系统邮件集合
+	CollectionGlobalClock = "db_global_clock" //全集群分布式逻辑时钟偏移量持久化集合
 
 	// 联盟独立库 simplegoactor_alliance 集合名
-	CollectionAlliance       = "db_alliance"
-	CollectionAllianceMember = "db_alliance_member"
-	CollectionAllianceApply  = "db_alliance_apply"
-	CollectionAllianceHelp   = "db_alliance_help"
-	CollectionAllianceLog    = "db_alliance_log"
+	CollectionAlliance       = "db_alliance"        //联盟主档、科技等级与领地配额集合
+	CollectionAllianceMember = "db_alliance_member" //联盟成员职级、当前所在服与战力集合
+	CollectionAllianceApply  = "db_alliance_apply"  //入盟待审批申请记录集合
+	CollectionAllianceHelp   = "db_alliance_help"   //联盟互助队列记录集合
+	CollectionAllianceLog    = "db_alliance_log"    //联盟成员变动与事件日志集合
 
 	// 单服独占库 simplegoactor_s<serverId> 集合名
-	CollectionPlayer    = "db_player"
-	CollectionSlgMapObj = "db_slg_map_obj"
-	CollectionSlgTroop  = "db_slg_troop"
-	CollectionSlgRank   = "db_slg_rank"
+	CollectionPlayer    = "db_player"      //单服玩家完整角色与内城养成主档集合
+	CollectionSlgMapObj = "db_slg_map_obj" //单服大地图城池、矿点、野怪与奇观集合
+	CollectionSlgTroop  = "db_slg_troop"   //单服大地图在途行军与驻守部队集合
+	CollectionSlgRank   = "db_slg_rank"    //单服内存跳表排行榜持久化快照集合
 )
 
 /*

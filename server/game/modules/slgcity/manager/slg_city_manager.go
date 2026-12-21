@@ -6,7 +6,7 @@ import (
 
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
-	"simplegoactor/server/common/db/subdoc"
+	playersub "simplegoactor/server/common/db/subdoc/player"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/game/modules/player"
 	playeractor "simplegoactor/server/game/modules/player/actor"
@@ -145,7 +145,7 @@ func (slgCityManager *SlgCityManager) HandleBuildUpgrade(playerActor *playeracto
 	if durSec <= 0 {
 		durSec = 10
 	}
-	q := subdoc.SlgQueue{
+	q := playersub.SlgQueue{
 		QueueID:      playermgr.FormatQueueID(1, bType, nowMs),
 		QueueType:    1,
 		TargetID:     bType,
@@ -274,7 +274,7 @@ func (slgCityManager *SlgCityManager) HandleTechResearch(playerActor *playeracto
 	if durSec <= 0 {
 		durSec = 15
 	}
-	q := subdoc.SlgQueue{
+	q := playersub.SlgQueue{
 		QueueID:      playermgr.FormatQueueID(2, techID, nowMs),
 		QueueType:    2,
 		TargetID:     techID,
@@ -341,7 +341,7 @@ func (slgCityManager *SlgCityManager) HandleTrainTroop(playerActor *playeractor.
 	if durSec < 5 {
 		durSec = 5
 	}
-	q := subdoc.SlgQueue{
+	q := playersub.SlgQueue{
 		QueueID:      playermgr.FormatQueueID(3, unitID, nowMs),
 		QueueType:    3,
 		TargetID:     unitID,
@@ -426,7 +426,7 @@ func (slgCityManager *SlgCityManager) HandleHealWounded(playerActor *playeractor
 
 	nowMs := clock.NowMillis()
 	durSec := int64(math.Max(5, float64(totalHeal)/20.0))
-	q := subdoc.SlgQueue{
+	q := playersub.SlgQueue{
 		QueueID:      playermgr.FormatQueueID(4, 0, nowMs),
 		QueueType:    4,
 		TargetID:     0,
@@ -471,7 +471,7 @@ func (slgCityManager *SlgCityManager) HandleHeroRecruit(playerActor *playeractor
 		return
 	}
 
-	hero := &subdoc.SlgHero{HeroID: heroID, Level: 1, Star: 1, ActiveSkillLv: 1, PassiveSkillLv: 1}
+	hero := &playersub.SlgHero{HeroID: heroID, Level: 1, Star: 1, ActiveSkillLv: 1, PassiveSkillLv: 1}
 	player.Doc.SlgData.Heroes[heroID] = hero
 	playerActor.State.Dirty = true
 	slgCityManager.playerService.SyncPowerAndCityMeta(playerActor)
@@ -544,7 +544,7 @@ func (slgCityManager *SlgCityManager) HandleHeroStarUp(playerActor *playeractor.
 			})
 			return
 		}
-		hero = &subdoc.SlgHero{HeroID: heroID, Level: 1, Star: 1, ActiveSkillLv: 1, PassiveSkillLv: 1}
+		hero = &playersub.SlgHero{HeroID: heroID, Level: 1, Star: 1, ActiveSkillLv: 1, PassiveSkillLv: 1}
 		player.Doc.SlgData.Heroes[heroID] = hero
 	} else {
 		if hero.Star >= 5 {
@@ -641,7 +641,7 @@ func (slgCityManager *SlgCityManager) HandleFormationSave(playerActor *playeract
 			units[k] = v
 		}
 	}
-	saved := subdoc.SlgFormationPreset{
+	saved := playersub.SlgFormationPreset{
 		SlotIndex: in.GetSlotIndex(),
 		Name:      name,
 		HeroIDs:   append([]int32(nil), in.GetHeroIds()...),

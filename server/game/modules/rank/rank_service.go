@@ -95,7 +95,7 @@ func (rankService *RankService) HandleServerRankOp(rankActor *rankactor.ServerRa
 /*
 功能: HandleServerRankShutdown 优雅停服时刷盘本服排行榜并关闭 ServerRankActor
 */
-func (rankService *RankService) HandleServerRankShutdown(rankActor *rankactor.ServerRankActor) (*rpcpb.ServerRankShutdownAnswer, error) {
+func (rankService *RankService) HandleServerRankShutdown(rankActor *rankactor.ServerRankActor, _ *rpcpb.ServerRankShutdownAsk) (*rpcpb.ServerRankShutdownAnswer, error) {
 	return rankService.rankManager.HandleServerRankShutdown(rankActor)
 }
 

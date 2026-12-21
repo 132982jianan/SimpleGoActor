@@ -140,6 +140,6 @@ func (accountService *AccountService) HandleSessionClosed(a *accountactor.Accoun
 /*
 功能: HandleAccountShutdown 优雅停服时释放账号在线声明并关闭 AccountActor
 */
-func (accountService *AccountService) HandleAccountShutdown(a *accountactor.AccountActor) (*rpcpb.AccountShutdownAnswer, error) {
-	return accountService.accountManager.HandleAccountShutdown(a)
+func (accountService *AccountService) HandleAccountShutdown(accountActor *accountactor.AccountActor, _ *rpcpb.AccountShutdownAsk) (*rpcpb.AccountShutdownAnswer, error) {
+	return accountService.accountManager.HandleAccountShutdown(accountActor)
 }

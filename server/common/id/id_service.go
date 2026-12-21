@@ -10,21 +10,21 @@ import (
 )
 
 const (
-	seqKeyPlayerID   = "player_id"
-	seqKeyAllianceID = "alliance_id"
-	seqKeyMapObjID   = "map_obj_id"
-	seqKeyTroopID    = "troop_id"
-	seqKeyBattleID   = "battle_id"
-	seqKeyRallyID    = "rally_id"
-	seqKeyMailID     = "mail_id"
+	seqKeyPlayerID   = "player_id"   //玩家 ID 自增序列键名
+	seqKeyAllianceID = "alliance_id" //联盟 ID 自增序列键名
+	seqKeyMapObjID   = "map_obj_id"  //大地图静态对象 ID 自增序列键名
+	seqKeyTroopID    = "troop_id"    //大地图行军部队 ID 自增序列键名
+	seqKeyBattleID   = "battle_id"   //实时团战战局 ID 自增序列键名
+	seqKeyRallyID    = "rally_id"    //联盟集结房间 ID 自增序列键名
+	seqKeyMailID     = "mail_id"     //跨服邮件 ID 自增序列键名
 
-	playerIDBase   int64 = 10000
-	allianceIDBase int64 = 20000
-	mapObjIDBase   int64 = 100000
-	troopIDBase    int64 = 500000
-	battleIDBase   int64 = 700000
-	rallyIDBase    int64 = 800000
-	mailIDBase     int64 = 900000
+	playerIDBase   int64 = 10000  //玩家 ID 起始偏移基数
+	allianceIDBase int64 = 20000  //联盟 ID 起始偏移基数
+	mapObjIDBase   int64 = 100000 //大地图静态对象 ID 起始偏移基数
+	troopIDBase    int64 = 500000 //大地图行军部队 ID 起始偏移基数
+	battleIDBase   int64 = 700000 //实时团战战局 ID 起始偏移基数
+	rallyIDBase    int64 = 800000 //联盟集结房间 ID 起始偏移基数
+	mailIDBase     int64 = 900000 //跨服邮件 ID 起始偏移基数
 )
 
 /*

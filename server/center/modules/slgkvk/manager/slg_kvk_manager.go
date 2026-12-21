@@ -8,8 +8,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"simplegoactor/server/center/modules/crossrank"
 	"simplegoactor/server/center/modules/mail"
+	"simplegoactor/server/center/modules/rank"
 	kvkactor "simplegoactor/server/center/modules/slgkvk/actor"
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
@@ -22,25 +22,25 @@ import (
 )
 
 const (
-	KvkOpGetInfo int32 = 1
-	KvkOpAdvance int32 = 2
-	KvkOpTick    int32 = 3
+	KvkOpGetInfo int32 = 1 //查询当前 KvK 赛季阶段、个人积分与各区服阵营积分
+	KvkOpAdvance int32 = 2 //GM 手动推进或切换至指定 KvK 赛程阶段
+	KvkOpTick    int32 = 3 //2 秒周期逻辑时钟驱动自动切换到期阶段
 )
 
 const (
-	KvkPhaseIdle      int32 = 0
-	KvkPhasePreview   int32 = 1
-	KvkPhasePreparing int32 = 2
-	KvkPhaseFighting  int32 = 3
-	KvkPhaseSettling  int32 = 4
+	KvkPhaseIdle      int32 = 0 //休战期：等待下一赛季开启
+	KvkPhasePreview   int32 = 1 //预告期：展示下届 KvK 匹配区服与开战倒计时
+	KvkPhasePreparing int32 = 2 //备战期：开放备战动员与战区集结准备
+	KvkPhaseFighting  int32 = 3 //激战期：开放进入 1001 跨服战场争夺王座与积分
+	KvkPhaseSettling  int32 = 4 //结算期：节流分批返乡并按三榜发放赛季结算奖励
 )
 
 /*
 负责 KvK 五阶段赛程驱动、跨服分片节流返乡与赛季奖励发件
 */
 type SlgKvkManager struct {
-	crossRankService *crossrank.CrossRankService `inject:""` //维护 KvK 跨服个人、联盟与区服内存跳表三榜
-	mailService      *mail.MailService           `inject:""` //处理玩家跨服邮件发送、查询、已读、领奖与删除
+	rankService *rank.RankService `inject:""` //维护 KvK 跨服个人、联盟与区服内存跳表三榜
+	mailService *mail.MailService `inject:""` //处理玩家跨服邮件发送、查询、已读、领奖与删除
 }
 
 /*
@@ -148,7 +148,7 @@ func phaseLabel(phase int32) string {
 功能: buildSectorScores 初始化或补齐 1~5 服在 KvK 赛季中的区服总积分统计结构
 */
 func (slgKvkManager *SlgKvkManager) buildSectorScores() []*clientpb.SlgKvkSectorScore {
-	_, sectors := slgKvkManager.crossRankService.ExportSnapshot()
+	_, sectors := slgKvkManager.rankService.ExportSnapshot()
 	byID := make(map[int32]*clientpb.SlgKvkSectorScore)
 	for _, s := range sectors {
 		byID[s.SectorID] = &clientpb.SlgKvkSectorScore{
@@ -199,7 +199,7 @@ func (slgKvkManager *SlgKvkManager) transitionToPhase(state *kvkactor.SlgKvkSupe
 	if targetPhase == KvkPhaseIdle {
 		doc.SeasonID++
 		doc.Settled = false
-		slgKvkManager.crossRankService.ResetAll()
+		slgKvkManager.rankService.ResetAll()
 	}
 
 	notice := fmt.Sprintf("KvK 跨服王座争霸进入【%s】！", phaseLabel(targetPhase))
@@ -234,7 +234,7 @@ func (slgKvkManager *SlgKvkManager) transitionToPhase(state *kvkactor.SlgKvkSupe
 */
 func (slgKvkManager *SlgKvkManager) settleRewardsAndLaunchBatchReturn() {
 	cfg := slgKvkManager.firstSeasonCfg()
-	players, _ := slgKvkManager.crossRankService.ExportSnapshot()
+	players, _ := slgKvkManager.rankService.ExportSnapshot()
 	for idx, p := range players {
 		rank := idx + 1
 		atts := []*rpcpb.CenterMailAttachment{
@@ -246,7 +246,7 @@ func (slgKvkManager *SlgKvkManager) settleRewardsAndLaunchBatchReturn() {
 				Count:  int64(cfg.Top1RewardCount),
 			})
 		}
-		_, _ = slgKvkManager.mailService.SendMail(&rpcpb.CenterSendMailAsk{
+		_, _ = slgKvkManager.mailService.HandleSendMail(&rpcpb.CenterSendMailAsk{
 			ReceiverId:  p.EntityID,
 			Category:    int32(clientpb.MailCategory_MAIL_CATEGORY_SYSTEM),
 			Title:       "KvK 跨服王座争霸赛季结算奖励",
@@ -305,7 +305,7 @@ func (slgKvkManager *SlgKvkManager) HandleKvkOp(
 		if kvkServerID <= 0 {
 			kvkServerID = 1001
 		}
-		players, _ := slgKvkManager.crossRankService.ExportSnapshot()
+		players, _ := slgKvkManager.rankService.ExportSnapshot()
 		var myScore int64
 		for _, p := range players {
 			if p.EntityID == req.PlayerID {

@@ -11,7 +11,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
-	"simplegoactor/server/common/db/subdoc"
+	mailsub "simplegoactor/server/common/db/subdoc/mail"
 	"simplegoactor/server/common/id"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
@@ -20,11 +20,11 @@ import (
 )
 
 const (
-	MailOpSend   int32 = 1
-	MailOpList   int32 = 2
-	MailOpRead   int32 = 3
-	MailOpClaim  int32 = 4
-	MailOpDelete int32 = 5
+	MailOpSend   int32 = 1 //发送新邮件并异步向收件人在线服推送未读红点
+	MailOpList   int32 = 2 //按分类拉取玩家跨服邮箱列表
+	MailOpRead   int32 = 3 //标记单封或全部未读邮件为已读状态
+	MailOpClaim  int32 = 4 //幂等核销单封或全部邮件附件并返回待发放道具清单
+	MailOpDelete int32 = 5 //删除单封邮件或批量清理已读无附件邮件
 )
 
 /*
@@ -79,12 +79,12 @@ func (mailManager *MailManager) HandleMailOp(
 	switch ask.GetOpType() {
 	case MailOpSend:
 		var req struct {
-			ReceiverServer int32                 `json:"receiverServer"`
-			Category       int32                 `json:"category"`
-			Title          string                `json:"title"`
-			Content        string                `json:"content"`
-			ReportJSON     string                `json:"reportJson"`
-			Attachments    []subdoc.MailAttachment `json:"attachments"`
+			ReceiverServer int32                    `json:"receiverServer"`
+			Category       int32                    `json:"category"`
+			Title          string                   `json:"title"`
+			Content        string                   `json:"content"`
+			ReportJSON     string                   `json:"reportJson"`
+			Attachments    []mailsub.MailAttachment `json:"attachments"`
 		}
 		_ = json.Unmarshal(ask.GetPayload(), &req)
 		mailID, err := mailManager.idService.NextMailID()
@@ -254,10 +254,10 @@ func (mailManager *MailManager) HandleMailOp(
 				_ = mongo.Db.DbMail.Replace(m.MailID, m)
 			}
 		}
-		claimed := make([]subdoc.MailAttachment, 0, len(itemSum))
+		claimed := make([]mailsub.MailAttachment, 0, len(itemSum))
 		for itemID, count := range itemSum {
 			if count > 0 {
-				claimed = append(claimed, subdoc.MailAttachment{ItemID: itemID, Count: count})
+				claimed = append(claimed, mailsub.MailAttachment{ItemID: itemID, Count: count})
 			}
 		}
 		payload, _ := json.Marshal(map[string]any{"claimed": claimed})

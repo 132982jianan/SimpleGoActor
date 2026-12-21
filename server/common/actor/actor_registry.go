@@ -9,24 +9,6 @@ import (
 )
 
 /*
-Actor 类型与请求消息类型组成的路由查找键
-*/
-type handlerKey struct {
-	actorIDType reflect.Type //当前 ActorGroup 绑定的 ActorID 反射类型
-	askType     reflect.Type //处理器接收的请求 Protobuf 反射类型
-}
-
-/*
-已注册的 Actor 消息处理器元信息与反射调用包装
-*/
-type handlerDescriptor struct {
-	allowSpawn   bool                                                                        //收到该消息时若目标 Actor 不存在是否自动创建
-	allowRequest bool                                                                        //处理器是否支持同步 CallProto 请求响应模式
-	answerType   reflect.Type                                                                //处理器期望返回的响应 Protobuf 反射类型
-	invoke       func(actorAny any, ask proto.Message, spawning bool) (proto.Message, error) //封装具体业务消息处理函数的统一闭包
-}
-
-/*
 功能: validateProtoNaming 校验注册的 Actor 请求/响应 Protobuf 类型名是否严格满足 Ask/Answer 规范
 */
 func validateProtoNaming(askType reflect.Type, answerType reflect.Type) {

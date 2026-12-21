@@ -9,7 +9,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/datastructure/skiplist"
 	"simplegoactor/server/common/db"
-	"simplegoactor/server/common/db/subdoc"
+	ranksub "simplegoactor/server/common/db/subdoc/rank"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
@@ -17,10 +17,10 @@ import (
 )
 
 const (
-	LocalRankOpUpsert int32 = 1
-	LocalRankOpDelete int32 = 2
-	LocalRankOpQuery  int32 = 3
-	LocalRankOpFlush  int32 = 4
+	LocalRankOpUpsert int32 = 1 //更新或插入本服排行榜实体积分与展示元数据
+	LocalRankOpDelete int32 = 2 //从本服排行榜摘除已迁出或失效实体
+	LocalRankOpQuery  int32 = 3 //查询本服排行榜 Top-N 与指定实体自身名次
+	LocalRankOpFlush  int32 = 4 //定时将脏排行榜内存跳表快照持久化至 MongoDB
 )
 
 /*
@@ -39,7 +39,7 @@ func ensureLocalBoard(state *rankactor.ServerRankActorState, rankType int32) *ra
 	if !ok {
 		b = &rankactor.LocalRankBoard{
 			List: skiplist.New[int64](),
-			Meta: make(map[int64]*subdoc.SlgRankEntry),
+			Meta: make(map[int64]*ranksub.SlgRankEntry),
 		}
 		state.Boards[rankType] = b
 	}
@@ -86,7 +86,7 @@ func (rankManager *RankManager) flushAll(state *rankactor.ServerRankActorState, 
 			continue
 		}
 		all := board.List.All()
-		entries := make([]subdoc.SlgRankEntry, 0, len(all))
+		entries := make([]ranksub.SlgRankEntry, 0, len(all))
 		for _, item := range all {
 			if m := board.Meta[item.Key]; m != nil {
 				entries = append(entries, *m)
@@ -127,7 +127,7 @@ func (rankManager *RankManager) HandleServerRankOp(
 		}
 		nowMs := clock.NowMillis()
 		b := ensureLocalBoard(state, req.RankType)
-		b.Meta[req.EntityID] = &subdoc.SlgRankEntry{
+		b.Meta[req.EntityID] = &ranksub.SlgRankEntry{
 			EntityID:  req.EntityID,
 			Name:      req.Name,
 			Tag:       req.Tag,

@@ -6,23 +6,11 @@ import (
 )
 
 const (
-	DefaultMapSize    = 600
-	DefaultRegionGrid = 6
-	DefaultRegionSize = 100 // 600 / 6
-	DefaultAoiCell    = 20  // 100 / 20 = 5x5 AOI cells per Region
+	DefaultMapSize    = 600 //默认大地图总边长瓦片数（600×600）
+	DefaultRegionGrid = 6   //默认大地图每边 Region 分块网格数（6×6 = 36 块）
+	DefaultRegionSize = 100 //单块 Region 边长瓦片数（600 / 6）
+	DefaultAoiCell    = 20  //单个 AOI 分桶边长瓦片数（100 / 20 = 5×5 桶）
 )
-
-/*
-地图固定战略据点定义（关隘/圣坛/帝国王座）
-*/
-type StrategicPoint struct {
-	ObjType   int32  //大地图静态实体类型（主城/矿点/野怪/Boss/遗迹/关隘/圣坛/王座/旗帜）
-	ConfigID  int32  //策划表配置 ID
-	Name      string //实体、角色、联盟或赛季名称
-	X         int32  //大地图瓦片 X 坐标
-	Y         int32  //大地图瓦片 Y 坐标
-	Footprint int32  //地图静态对象占地边长格数（如主城 2×2）
-}
 
 /*
 共享只读大地图山河障碍位图（600×600 仅占 45 KB 内存，全进程无锁只读共享） 包含三层同心生态带（Zone 1 外环安全区、Zone 2 中环争夺区、Zone 3 核心王座区）、 环形护城河、山脉阻挡与 4 座跨河石桥咽喉关隘。

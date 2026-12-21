@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	defaultCallTimeout     = 10 * time.Second
-	defaultFinalizeTimeout = 15 * time.Second
+	defaultCallTimeout     = 10 * time.Second //单次同步 Actor.Call 默认超时时长
+	defaultFinalizeTimeout = 15 * time.Second //优雅停服批量 Finalize 关闭 Actor 组默认超时时长
 )
 
 /*

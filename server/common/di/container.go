@@ -16,21 +16,21 @@ import (
 // 统一生命周期启动分层常量（数值越小越先 Init/Start，停服时严格逆序越晚 Stop）
 // Game 停服严格遵循：WSServer -> SlgBattle -> SlgRegion -> SlgWorld -> Session -> Account -> Player -> ServerRank -> Cluster -> NodeSubscriber -> Etcd -> GRPC -> Mongo -> Config
 const (
-	OrderConfig     = -500
-	OrderDatabase   = -400
-	OrderGRPC       = -300
-	OrderEtcd       = -250
-	OrderSubscriber = -200
-	OrderCluster    = -150
-	OrderRank       = -50
-	OrderDefault    = 0
-	OrderPlayer     = 0
-	OrderAccount    = 10
-	OrderSession    = 20
-	OrderSlgWorld   = 30
-	OrderSlgRegion  = 40
-	OrderSlgBattle  = 50
-	OrderGateway    = 100
+	OrderConfig     = -500 //配置与策划表加载层优先级（最先启动、最后停止）
+	OrderDatabase   = -400 //MongoDB 三层逻辑分库连接层优先级
+	OrderGRPC       = -300 //跨进程 gRPC 服务监听层优先级
+	OrderEtcd       = -250 //etcd 服务注册与心跳续约层优先级
+	OrderSubscriber = -200 //集群节点发现与 gRPC 连接池层优先级
+	OrderCluster    = -150 //跨进程同步/异步 RPC 门面层优先级
+	OrderRank       = -50  //排行榜预热层优先级
+	OrderDefault    = 0    //通用业务服务默认启动优先级
+	OrderPlayer     = 0    //玩家主档 PlayerActor 服务优先级
+	OrderAccount    = 10   //账号登录认证 AccountActor 服务优先级
+	OrderSession    = 20   //客户端会话 SessionActor 服务优先级
+	OrderSlgWorld   = 30   //大地图全局协调 SlgWorldCoordActor 服务优先级
+	OrderSlgRegion  = 40   //36 块大地图分块 SlgRegionActor 服务优先级
+	OrderSlgBattle  = 50   //实时团战引擎 SlgBattleActor 服务优先级
+	OrderGateway    = 100  //对外 HTTP/WS 网关接入层优先级（最后启动、最先停止）
 )
 
 /*
@@ -66,15 +66,6 @@ type GRPCServerProvider interface {
 */
 type GRPCRegistrar interface {
 	RegisterGRPC(grpcServer *grpc.Server)
-}
-
-/*
-DI 容器内单个已注册 Bean 的类型与实例元数据
-*/
-type registeredBean struct {
-	instance any          //DI 容器中注册的 Bean 单例对象值
-	beanType reflect.Type //已注册 Bean 的 Go 反射类型
-	regIndex int          //注册序列索引
 }
 
 /*
@@ -302,15 +293,6 @@ func (container *Container) Start() error {
 
 	if err := container.ValidateWiring(); err != nil {
 		return err
-	}
-
-	/*
-	   DI 容器内带启动顺序权重的生命周期服务条目
-	*/
-	type orderedService struct {
-		service  lifecycle.IService //生命周期服务接口实现
-		order    int                //生命周期服务启动优先级数值（越小越先启动）
-		regIndex int                //注册序列索引
 	}
 
 	var services []orderedService

@@ -50,7 +50,7 @@ func (allianceMgrService *AllianceMgrService) HandleMgrOp(mgrActor *mgractor.All
 /*
 功能: HandleMgrShutdown Actor 邮箱回调：停服关闭单区服联盟管理 Actor
 */
-func (allianceMgrService *AllianceMgrService) HandleMgrShutdown(mgrActor *mgractor.AllianceMgrActor) (*rpcpb.AllianceMgrShutdownAnswer, error) {
+func (allianceMgrService *AllianceMgrService) HandleMgrShutdown(mgrActor *mgractor.AllianceMgrActor, _ *rpcpb.AllianceMgrShutdownAsk) (*rpcpb.AllianceMgrShutdownAnswer, error) {
 	return allianceMgrService.allianceMgrManager.HandleMgrShutdown(mgrActor)
 }
 
@@ -65,9 +65,9 @@ func normalizeSectorID(sectorID int32) int32 {
 }
 
 /*
-功能: ListAlliances 查询指定区服的联盟列表
+功能: HandleListAlliances 查询指定区服的联盟列表
 */
-func (allianceMgrService *AllianceMgrService) ListAlliances(req *rpcpb.AllianceRpcListAsk) (*rpcpb.AllianceRpcListAnswer, error) {
+func (allianceMgrService *AllianceMgrService) HandleListAlliances(req *rpcpb.AllianceRpcListAsk) (*rpcpb.AllianceRpcListAnswer, error) {
 	sectorID := normalizeSectorID(req.GetSectorId())
 	payload, _ := json.Marshal(map[string]any{"keyword": req.GetKeyword()})
 	ans, err := actor.CallProtoWith[*rpcpb.AllianceMgrOpAnswer](allianceMgrService.actorManager, mgractor.AllianceMgrActorID{SectorID: sectorID}, &rpcpb.AllianceMgrOpAsk{
