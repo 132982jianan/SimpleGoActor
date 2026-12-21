@@ -126,6 +126,18 @@ const selectedObj = computed<SlgMapObjView | null>(() =>
 const selectedTroop = computed<SlgTroopView | null>(() =>
   selectedTroopId.value ? slg.troopsMap[selectedTroopId.value] || null : null,
 );
+const isAllyObj = computed<boolean>(() => {
+  const obj = selectedObj.value;
+  if (!obj) return false;
+  if (obj.ownerPlayerId && obj.ownerPlayerId === game.myPlayerId) return true;
+  return Boolean(game.myAllianceId && obj.guildId && obj.guildId === game.myAllianceId);
+});
+const isAllyTroop = computed<boolean>(() => {
+  const tr = selectedTroop.value;
+  if (!tr) return false;
+  if (tr.ownerPlayerId === game.myPlayerId) return true;
+  return Boolean(game.myAllianceId && tr.guildId && tr.guildId === game.myAllianceId);
+});
 
 let rafId = 0;
 let clockTimer = 0;
@@ -199,10 +211,11 @@ function switchZoomPreset(targetZoom: number) {
 }
 
 watch(
-  () => slg.city?.cityObjId,
-  (newObjId, oldObjId) => {
-    if (slg.city && newObjId && newObjId !== oldObjId) {
-      focusOn(slg.city.cityX, slg.city.cityY, 1.05);
+  () => [slg.city?.cityObjId, slg.city?.cityX, slg.city?.cityY] as const,
+  ([newObjId, newX, newY], oldVal) => {
+    const [oldObjId, oldX, oldY] = oldVal ?? [];
+    if (newObjId && newX !== undefined && newY !== undefined && (newObjId !== oldObjId || newX !== oldX || newY !== oldY)) {
+      focusOn(newX, newY, 1.05);
     }
   },
   { immediate: true },
@@ -700,9 +713,10 @@ function isStrategicBuilding(objType: number): boolean {
             ✨ 探索遗迹
           </button>
         </template>
-        <!-- 野怪 / 巨龙 Boss / 敌方主城 / 战略据点 -->
+        <!-- 野怪 / 巨龙 Boss / 敌方主城 / 盟友主城 / 战略据点 -->
         <template v-else>
           <button
+            v-if="!isAllyObj"
             class="slg-btn"
             @click="
               openMarch(
@@ -720,11 +734,11 @@ function isStrategicBuilding(objType: number): boolean {
           >
             ⚔️ 攻击
           </button>
-          <button v-if="game.myAllianceId" class="slg-btn-secondary" @click="openRallyCreate(selectedObj)">🚩 发起集结</button>
-          <button class="slg-btn-secondary" @click="slg.scoutTarget(selectedObj.objId, selectedObj.x, selectedObj.y)">🔍 斥候侦查</button>
+          <button v-if="game.myAllianceId && !isAllyObj" class="slg-btn-secondary" @click="openRallyCreate(selectedObj)">🚩 发起集结</button>
+          <button v-if="!isAllyObj" class="slg-btn-secondary" @click="slg.scoutTarget(selectedObj.objId, selectedObj.x, selectedObj.y)">🔍 斥候侦查</button>
           <button
-            v-if="game.myAllianceId && selectedObj.guildId === game.myAllianceId"
-            class="slg-btn-secondary"
+            v-if="isAllyObj"
+            class="slg-btn"
             @click="openMarch(SlgMarchType.SLG_MARCH_REINFORCE_GARRISON, selectedObj.name, selectedObj.x, selectedObj.y, selectedObj.objId)"
           >
             🛡️ 增援驻防
@@ -751,7 +765,7 @@ function isStrategicBuilding(objType: number): boolean {
           <button class="slg-btn-secondary" @click="slg.speedupMarch(selectedTroop.troopId)">⚡ 加速</button>
           <button class="slg-btn-danger" @click="slg.recallMarch(selectedTroop.troopId)">🏠 撤军回城</button>
         </template>
-        <template v-else>
+        <template v-else-if="!isAllyTroop">
           <button
             class="slg-btn-danger"
             @click="openMarch(SlgMarchType.SLG_MARCH_ATTACK_TROOP, selectedTroop.ownerName, Math.round(selectedTroop.curX / 100), Math.round(selectedTroop.curY / 100), '0', selectedTroop.troopId)"

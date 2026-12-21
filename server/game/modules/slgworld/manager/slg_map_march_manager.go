@@ -48,11 +48,23 @@ func (slgMapMarchManager *SlgMapMarchManager) HandleSpawnMapTroop(
 	slgMapActor *mapactor.SlgMapActor,
 	ask *rpcpb.SlgMapSpawnTroopAsk,
 ) (*rpcpb.SlgMapSpawnTroopAnswer, error) {
-	// 1. 解析部队快照并落位至全图索引与 AOI 空间桶
+	// 1. 解析部队快照并在落位前权威校验同盟友军保护（禁止攻击/侦查自己或同联盟目标）
 	state := slgMapMarchManager.slgMapManager.ensureMapInitialized(slgMapActor)
 	var troop db.DbSlgTroop
 	if err := json.Unmarshal(ask.GetTroopJson(), &troop); err != nil {
 		return &rpcpb.SlgMapSpawnTroopAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)}, nil
+	}
+	if maputil.IsHostileMarchType(troop.MarchType) {
+		if troop.TargetObjID > 0 {
+			if targetObj := state.ObjMap[troop.TargetObjID]; targetObj != nil && maputil.IsSameSideObj(&troop, targetObj) {
+				return &rpcpb.SlgMapSpawnTroopAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_SLG_TARGET_IS_ALLY)}, nil
+			}
+		}
+		if troop.TargetTroopID > 0 {
+			if targetTroop := state.TroopMap[troop.TargetTroopID]; targetTroop != nil && maputil.IsSameSide(&troop, targetTroop) {
+				return &rpcpb.SlgMapSpawnTroopAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_SLG_TARGET_IS_ALLY)}, nil
+			}
+		}
 	}
 	slgMapMarchManager.slgMapManager.AddTroopToState(state, &troop, true)
 
@@ -135,6 +147,9 @@ func (slgMapMarchManager *SlgMapMarchManager) HandleRedirectMapTroop(
 	marchType := int32(clientpb.SlgMarchType_SLG_MARCH_MOVE_AND_CAMP)
 	if ask.GetTargetTroopId() > 0 {
 		if enemy := state.TroopMap[ask.GetTargetTroopId()]; enemy != nil {
+			if maputil.IsSameSide(troop, enemy) {
+				return &rpcpb.SlgMapRedirectTroopAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_SLG_TARGET_IS_ALLY)}, nil
+			}
 			targetX = enemy.CurX100 / 100
 			targetY = enemy.CurY100 / 100
 		}
@@ -145,19 +160,27 @@ func (slgMapMarchManager *SlgMapMarchManager) HandleRedirectMapTroop(
 			targetY = targetObj.Y
 			switch {
 			case maputil.IsCityObjType(targetObj.ObjType):
+				if maputil.IsSameSideObj(troop, targetObj) {
+					return &rpcpb.SlgMapRedirectTroopAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_SLG_TARGET_IS_ALLY)}, nil
+				}
 				marchType = int32(clientpb.SlgMarchType_SLG_MARCH_ATTACK_CITY)
 			case maputil.IsResourceNodeObjType(targetObj.ObjType):
 				marchType = int32(clientpb.SlgMarchType_SLG_MARCH_GATHER_RESOURCE)
 			case maputil.IsDiscoveryObjType(targetObj.ObjType):
 				marchType = int32(clientpb.SlgMarchType_SLG_MARCH_EXPLORE_DISCOVERY)
 			case maputil.IsCapturableBuildingObjType(targetObj.ObjType):
+				if maputil.IsSameSideObj(troop, targetObj) {
+					return &rpcpb.SlgMapRedirectTroopAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_SLG_TARGET_IS_ALLY)}, nil
+				}
 				marchType = int32(clientpb.SlgMarchType_SLG_MARCH_ATTACK_BUILDING)
 			default:
 				marchType = int32(clientpb.SlgMarchType_SLG_MARCH_ATTACK_MONSTER)
 			}
 		}
 	}
+	slgMapMarchManager.slgMapManager.ClearTroopAttackWarning(state, troop)
 	slgMapMarchManager.replanTroopPath(state, troop, marchType, targetX, targetY, ask.GetTargetObjId(), ask.GetTargetTroopId())
+	slgMapMarchManager.tryPushAttackWarning(state, troop)
 	raw, _ := proto.Marshal(slgMapMarchManager.slgMapProtoManager.ToTroopBriefProto(state, troop))
 	return &rpcpb.SlgMapRedirectTroopAnswer{Ok: true, PayloadRaw: raw}, nil
 }
@@ -489,6 +512,10 @@ func (slgMapMarchManager *SlgMapMarchManager) onTroopArrived(state *mapactor.Slg
 
 	case clientpb.SlgMarchType_SLG_MARCH_SCOUT:
 		obj := state.ObjMap[troop.TargetObjID]
+		if obj != nil && maputil.IsSameSideObj(troop, obj) {
+			slgMapMarchManager.startReturnHome(state, troop)
+			return
+		}
 		intel := map[string]any{
 			"type":       "scout",
 			"x":          troop.TargetX,
@@ -547,7 +574,7 @@ func (slgMapMarchManager *SlgMapMarchManager) onTroopArrived(state *mapactor.Slg
 	case clientpb.SlgMarchType_SLG_MARCH_ATTACK_MONSTER,
 		clientpb.SlgMarchType_SLG_MARCH_RALLY_START:
 		obj := state.ObjMap[troop.TargetObjID]
-		if obj == nil {
+		if obj == nil || maputil.IsSameSideObj(troop, obj) {
 			slgMapMarchManager.startReturnHome(state, troop)
 			return
 		}
@@ -561,7 +588,7 @@ func (slgMapMarchManager *SlgMapMarchManager) onTroopArrived(state *mapactor.Slg
 
 	case clientpb.SlgMarchType_SLG_MARCH_ATTACK_CITY:
 		obj := state.ObjMap[troop.TargetObjID]
-		if obj == nil || obj.CrossShadow || obj.ShieldEndMs > clock.NowMillis() {
+		if obj == nil || obj.CrossShadow || obj.ShieldEndMs > clock.NowMillis() || maputil.IsSameSideObj(troop, obj) {
 			slgMapMarchManager.startReturnHome(state, troop)
 			return
 		}
@@ -569,7 +596,7 @@ func (slgMapMarchManager *SlgMapMarchManager) onTroopArrived(state *mapactor.Slg
 
 	case clientpb.SlgMarchType_SLG_MARCH_ATTACK_BUILDING:
 		obj := state.ObjMap[troop.TargetObjID]
-		if obj == nil {
+		if obj == nil || maputil.IsSameSideObj(troop, obj) {
 			slgMapMarchManager.startReturnHome(state, troop)
 			return
 		}
@@ -678,6 +705,9 @@ func (slgMapMarchManager *SlgMapMarchManager) finishGatherAndReturn(state *mapac
 功能: startReturnHome 将部队切换为返城行军状态并自动对齐玩家最新主城坐标（支持主城迁城/打飞后自动改道回新家）
 */
 func (slgMapMarchManager *SlgMapMarchManager) startReturnHome(state *mapactor.SlgMapActorState, troop *db.DbSlgTroop) {
+	// 部队返城前先消除其原目标主城的敌袭告警
+	slgMapMarchManager.slgMapManager.ClearTroopAttackWarning(state, troop)
+
 	// 若归属玩家在部队外出期间迁城或被打飞，自动更新返城终点为最新主城坐标
 	if cityObj := state.ObjMap[state.Player2CityObjID[troop.OwnerPlayerID]]; cityObj != nil {
 		troop.HomeCityX = cityObj.X

@@ -207,7 +207,8 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchCreate(playerActor 
 	for itemID, amount := range tradeRes {
 		player.ConsumeItem(itemID, amount)
 	}
-	// 主动发起 PvP 攻城或野外攻击自动破除自身和平护盾
+	// 主动发起 PvP 攻城或野外攻击自动破除自身和平护盾（保留旧值以便落队失败时原子回滚）
+	prevShieldEndMs := player.Doc.SlgData.ShieldEndMs
 	if req.GetMarchType() == clientpb.SlgMarchType_SLG_MARCH_ATTACK_CITY ||
 		req.GetMarchType() == clientpb.SlgMarchType_SLG_MARCH_ATTACK_TROOP {
 		if player.Doc.SlgData.ShieldEndMs > nowMs {
@@ -273,7 +274,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchCreate(playerActor 
 		},
 	)
 	if err != nil || ans == nil || !ans.GetOk() {
-		// 地图落队失败：原地原子回滚兵力、英雄、体力与商队资源
+		// 地图落队失败：原地原子回滚兵力、英雄、体力、护盾与商队资源，并透传真实错误码
 		for unitID, count := range units {
 			player.Doc.SlgData.IdleTroops[unitID] += count
 		}
@@ -281,11 +282,16 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchCreate(playerActor 
 			player.Doc.SlgData.Heroes[heroID].DeployedTroopID = 0
 		}
 		player.Doc.SlgData.Stamina += staminaCost
+		player.Doc.SlgData.ShieldEndMs = prevShieldEndMs
 		for itemID, amount := range tradeRes {
 			player.AddItem(itemID, amount)
 		}
+		errCode := clientpb.ErrorCode_ERROR_CODE_UNKNOWN
+		if ans != nil && ans.GetErrorCode() > 0 {
+			errCode = clientpb.ErrorCode(ans.GetErrorCode())
+		}
 		slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MARCH_CREATE_RESP, &clientpb.SlgMarchCreateResp{
-			Code: clientpb.ErrorCode_ERROR_CODE_UNKNOWN,
+			Code: errCode,
 		})
 		return
 	}
@@ -322,8 +328,12 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchRedirect(playerActo
 		},
 	)
 	if err != nil || ans == nil || !ans.GetOk() {
+		errCode := clientpb.ErrorCode_SLG_TROOP_NOT_FOUND
+		if ans != nil && ans.GetErrorCode() > 0 {
+			errCode = clientpb.ErrorCode(ans.GetErrorCode())
+		}
 		slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MARCH_REDIRECT_RESP, &clientpb.SlgMarchRedirectResp{
-			Code: clientpb.ErrorCode_SLG_TROOP_NOT_FOUND,
+			Code: errCode,
 		})
 		return
 	}
@@ -474,8 +484,12 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleScout(playerActor *playe
 		},
 	)
 	if err != nil || ans == nil || !ans.GetOk() {
+		errCode := clientpb.ErrorCode_ERROR_CODE_UNKNOWN
+		if ans != nil && ans.GetErrorCode() > 0 {
+			errCode = clientpb.ErrorCode(ans.GetErrorCode())
+		}
 		slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_SCOUT_RESP, &clientpb.SlgScoutResp{
-			Code: clientpb.ErrorCode_ERROR_CODE_UNKNOWN,
+			Code: errCode,
 		})
 		return
 	}

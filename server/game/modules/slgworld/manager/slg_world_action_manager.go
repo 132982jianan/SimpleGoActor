@@ -296,8 +296,16 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleRallyCreate(playerActo
 			})
 			return
 		}
-		targetX = detail.GetBrief().GetX()
-		targetY = detail.GetBrief().GetY()
+		brief := detail.GetBrief()
+		if (brief.GetOwnerPlayerId() > 0 && brief.GetOwnerPlayerId() == player.Doc.PlayerID) ||
+			(brief.GetAllianceId() > 0 && brief.GetAllianceId() == player.Doc.AllianceID) {
+			slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_CREATE_RESP, &clientpb.SlgRallyCreateResp{
+				Code: clientpb.ErrorCode_SLG_TARGET_IS_ALLY,
+			})
+			return
+		}
+		targetX = brief.GetX()
+		targetY = brief.GetY()
 		if detail.GetBrief().GetName() != "" {
 			targetName = detail.GetBrief().GetName()
 		} else {

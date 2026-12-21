@@ -364,6 +364,7 @@ func (slgMapManager *SlgMapManager) RemoveTroopFromState(state *mapactor.SlgMapA
 	if !ok {
 		return nil
 	}
+	slgMapManager.ClearTroopAttackWarning(state, troop)
 	cx, cy := slgMapManager.aoiCellOf(troop.CurX100/100, troop.CurY100/100)
 	delete(state.AoiCells[cx][cy].TroopIDs, troopID)
 	delete(state.TroopMap, troopID)
@@ -678,6 +679,95 @@ func (slgMapManager *SlgMapManager) MoveCityObjAtomically(
 		slgMapManager.slgMapPersistManager.RecordObjUpdate(cityObj, true)
 	}
 	slgMapManager.BroadcastObjEnter(state, newCX, newCY, cityObj)
+
+	// 4. 主城迁离旧坐标后，消除指向旧坐标的敌袭告警并遣返扑空的在途/驻防部队
+	slgMapManager.handleCityMovedTroops(state, cityObj)
+}
+
+/*
+功能: ClearAttackWarning 向指定守城玩家推送取消敌袭告警通知
+*/
+func (slgMapManager *SlgMapManager) ClearAttackWarning(state *mapactor.SlgMapActorState, defenderPlayerID int64, attackerTroopID int64) {
+	if defenderPlayerID <= 0 || attackerTroopID <= 0 || slgMapManager.playerService == nil {
+		return
+	}
+	slgMapManager.playerService.PushProtoToPlayer(defenderPlayerID, clientpb.MsgId_SLG_ATTACK_WARN_PUSH, &clientpb.SlgAttackWarnPush{
+		ServerId:        state.ServerID,
+		AttackerTroopId: attackerTroopID,
+		Active:          false,
+	})
+}
+
+/*
+功能: ClearTroopAttackWarning 若部队当前指向某玩家主城且属于敌袭类型，立即取消该守方的红光告警
+*/
+func (slgMapManager *SlgMapManager) ClearTroopAttackWarning(state *mapactor.SlgMapActorState, troop *db.DbSlgTroop) {
+	if troop == nil || troop.TargetObjID <= 0 {
+		return
+	}
+	marchType := clientpb.SlgMarchType(troop.MarchType)
+	if marchType != clientpb.SlgMarchType_SLG_MARCH_ATTACK_CITY &&
+		marchType != clientpb.SlgMarchType_SLG_MARCH_RALLY_START &&
+		marchType != clientpb.SlgMarchType_SLG_MARCH_MONSTER_SIEGE {
+		return
+	}
+	targetObj := state.ObjMap[troop.TargetObjID]
+	if targetObj == nil || !maputil.IsCityObjType(targetObj.ObjType) || targetObj.OwnerPlayerID <= 0 {
+		return
+	}
+	slgMapManager.ClearAttackWarning(state, targetObj.OwnerPlayerID, troop.TroopID)
+}
+
+/*
+功能: handleCityMovedTroops 主城迁城或被打飞后，取消全部指向旧坐标的敌袭告警并让扑空在途或旧城驻防部队返城
+*/
+func (slgMapManager *SlgMapManager) handleCityMovedTroops(state *mapactor.SlgMapActorState, cityObj *db.DbSlgMapObj) {
+	if cityObj == nil {
+		return
+	}
+	terrainMap := model.SharedTerrainMap()
+	nowMs := clock.NowMillis()
+	for _, troop := range state.TroopMap {
+		if troop.TargetObjID != cityObj.ObjID {
+			continue
+		}
+		if troop.State != int32(clientpb.SlgTroopState_SLG_TROOP_MARCHING) &&
+			troop.State != int32(clientpb.SlgTroopState_SLG_TROOP_GARRISONED) {
+			continue
+		}
+		slgMapManager.ClearAttackWarning(state, cityObj.OwnerPlayerID, troop.TroopID)
+
+		// 兽潮攻城目标迁走后直接消散，玩家部队则自动转为返城行军
+		if clientpb.SlgMarchType(troop.MarchType) == clientpb.SlgMarchType_SLG_MARCH_MONSTER_SIEGE {
+			slgMapManager.RemoveTroopFromState(state, troop.TroopID, true)
+			continue
+		}
+		if ownerCity := state.ObjMap[state.Player2CityObjID[troop.OwnerPlayerID]]; ownerCity != nil {
+			troop.HomeCityX = ownerCity.X
+			troop.HomeCityY = ownerCity.Y
+		}
+		startX, startY := troop.CurX100/100, troop.CurY100/100
+		waypoints := model.FindPath(terrainMap, startX, startY, troop.HomeCityX, troop.HomeCityY, troop.MarchType == int32(clientpb.SlgMarchType_SLG_MARCH_SCOUT))
+		speed := troop.MoveSpeedTilesPerSec
+		if speed < 2.0 {
+			speed = 3.0
+		}
+		dist := model.PathLengthTiles(waypoints)
+		troop.State = int32(clientpb.SlgTroopState_SLG_TROOP_RETURNING)
+		troop.TargetX = troop.HomeCityX
+		troop.TargetY = troop.HomeCityY
+		troop.TargetObjID = 0
+		troop.TargetTroopID = 0
+		troop.Waypoints = waypoints
+		troop.WaypointIdx = 0
+		troop.DepartTimeMs = nowMs
+		troop.ArriveTimeMs = nowMs + int64(math.Max(400, dist/speed*1000))
+		troop.LastTickMs = nowMs
+		state.DirtyTroopIDs[troop.TroopID] = true
+		slgMapManager.SyncMarchLine(state, troop, false)
+		cx, cy := slgMapManager.aoiCellOf(startX, startY)
+		slgMapManager.BroadcastTroopEnter(state, cx, cy, troop)
+	}
 }
 
 /*

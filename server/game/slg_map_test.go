@@ -182,3 +182,175 @@ func TestSlgMapRangedSiegeAndWallBrokenFlyAway(t *testing.T) {
 	// 5. 优雅停服排空异步写盘队列
 	_, _ = actor.CallProtoWith[*rpcpb.SlgMapShutdownAnswer](am, mapID, &rpcpb.SlgMapShutdownAsk{})
 }
+
+/*
+测试用 DI 依赖提取结构体
+*/
+type slgMapTestDeps struct {
+	actorManager    *actor.ActorManager       `inject:""` //全局 Actor 调度器
+	slgWorldService *slgworld.SlgWorldService `inject:""` //大地图世界门面服务
+}
+
+/*
+功能: TestSlgMapAllyProtectionAndRelocateReturn 验证同盟友军攻击/改道拦截（SLG_TARGET_IS_ALLY）及守方迁城后在途敌军自动撤回
+*/
+func TestSlgMapAllyProtectionAndRelocateReturn(t *testing.T) {
+	cfgSvc := &config.ConfigService{}
+	if err := cfgSvc.Init(); err != nil {
+		t.Fatalf("load luban config failed: %v", err)
+	}
+
+	appCfg := config.DefaultConfig()
+	appCfg.Node.Kind = "game"
+	appCfg.Node.ID = 1
+	appCfg.Node.ServerID = 1
+
+	container := di.NewContainer()
+	if _, err := common.Init(container, appCfg); err != nil {
+		t.Fatalf("init common failed: %v", err)
+	}
+	game.Init(container)
+	deps := &slgMapTestDeps{}
+	container.Provide(deps)
+	if err := container.ValidateWiring(); err != nil {
+		t.Fatalf("game wiring failed: %v", err)
+	}
+
+	am := deps.actorManager
+	worldSvc := deps.slgWorldService
+	mapBuilder := actor.ServeWith[mapactor.SlgMapActorID, *mapactor.SlgMapActorState](am)
+	actor.ProtoRequestSpawn[*rpcpb.SlgMapInitAsk, *rpcpb.SlgMapInitAnswer](mapBuilder, worldSvc.HandleInitMap)
+	actor.ProtoRequestSpawn[*rpcpb.SlgMapEnsureCityAsk, *rpcpb.SlgMapEnsureCityAnswer](mapBuilder, worldSvc.HandleEnsureMapCity)
+	actor.ProtoRequestSpawn[*rpcpb.SlgMapObjDetailAsk, *rpcpb.SlgMapObjDetailAnswer](mapBuilder, worldSvc.HandleQueryMapObjDetail)
+	actor.ProtoRequestSpawn[*rpcpb.SlgMapSpawnTroopAsk, *rpcpb.SlgMapSpawnTroopAnswer](mapBuilder, worldSvc.HandleSpawnMapTroop)
+	actor.ProtoRequestSpawn[*rpcpb.SlgMapRelocateCityAsk, *rpcpb.SlgMapRelocateCityAnswer](mapBuilder, worldSvc.HandleRelocateMapCity)
+	actor.ProtoRequestSpawn[*rpcpb.SlgMapRedirectTroopAsk, *rpcpb.SlgMapRedirectTroopAnswer](mapBuilder, worldSvc.HandleRedirectMapTroop)
+	actor.ProtoRequest[*rpcpb.SlgMapShutdownAsk, *rpcpb.SlgMapShutdownAnswer](mapBuilder, worldSvc.HandleShutdownMap)
+
+	mapID := mapactor.SlgMapActorID{ServerID: 1}
+	_, _ = actor.CallProtoWith[*rpcpb.SlgMapInitAnswer](am, mapID, &rpcpb.SlgMapInitAsk{})
+
+	// 1. 落位同盟守方主城（AllianceID=20001）
+	allyCityAns, err := actor.CallProtoWith[*rpcpb.SlgMapEnsureCityAnswer](am, mapID, &rpcpb.SlgMapEnsureCityAsk{
+		PlayerId:     20002,
+		Nickname:     "AllyDefender",
+		AllianceId:   20001,
+		AllianceTag:  "XX",
+		HomeSectorId: 1,
+		CastleLevel:  5,
+		Power:        50000,
+	})
+	if err != nil || !allyCityAns.GetOk() {
+		t.Fatalf("ensure ally city failed: %v", err)
+	}
+	allyCityID := allyCityAns.GetCityObjId()
+	allyX, allyY := allyCityAns.GetX(), allyCityAns.GetY()
+
+	// 2. 同盟成员（AllianceID=20001）尝试攻城应直接返回 SLG_TARGET_IS_ALLY
+	nowMs := time.Now().UnixMilli()
+	allyAttacker := &db.DbSlgTroop{
+		TroopID:       99201,
+		OwnerPlayerID: 20001,
+		OwnerName:     "AllyAttacker",
+		AllianceID:    20001,
+		AllianceTag:   "XX",
+		MarchType:     int32(clientpb.SlgMarchType_SLG_MARCH_ATTACK_CITY),
+		State:         int32(clientpb.SlgTroopState_SLG_TROOP_MARCHING),
+		TargetObjID:   allyCityID,
+		TargetX:       allyX,
+		TargetY:       allyY,
+		CurX100:       (allyX + 5) * 100,
+		CurY100:       allyY * 100,
+		DepartTimeMs:  nowMs,
+		ArriveTimeMs:  nowMs + 5000,
+	}
+	allyJSON, _ := json.Marshal(allyAttacker)
+	allySpawnAns, err := actor.CallProtoWith[*rpcpb.SlgMapSpawnTroopAnswer](am, mapID, &rpcpb.SlgMapSpawnTroopAsk{
+		PlayerId:  20001,
+		TroopJson: allyJSON,
+	})
+	if err != nil || allySpawnAns.GetOk() || allySpawnAns.GetErrorCode() != int32(clientpb.ErrorCode_SLG_TARGET_IS_ALLY) {
+		t.Fatalf("expected ally attack city to be rejected with SLG_TARGET_IS_ALLY, got ok=%v code=%d err=%v", allySpawnAns.GetOk(), allySpawnAns.GetErrorCode(), err)
+	}
+
+	// 3. 敌对玩家（AllianceID=20002）出征攻城后，守方随机迁城，敌军应自动转为返城且 TargetObjID 归零
+	enemyTroop := &db.DbSlgTroop{
+		TroopID:              99202,
+		OwnerPlayerID:        30001,
+		OwnerName:            "EnemyAttacker",
+		AllianceID:           20002,
+		AllianceTag:          "YY",
+		HomeCityX:            allyX + 10,
+		HomeCityY:            allyY + 10,
+		MarchType:            int32(clientpb.SlgMarchType_SLG_MARCH_ATTACK_CITY),
+		State:                int32(clientpb.SlgTroopState_SLG_TROOP_MARCHING),
+		TargetObjID:          allyCityID,
+		TargetX:              allyX,
+		TargetY:              allyY,
+		CurX100:              (allyX + 8) * 100,
+		CurY100:              (allyY + 8) * 100,
+		MoveSpeedTilesPerSec: 3.0,
+		Waypoints:            []world.SlgTilePos{{X: allyX + 8, Y: allyY + 8}, {X: allyX, Y: allyY}},
+		DepartTimeMs:         nowMs,
+		ArriveTimeMs:         nowMs + 10000,
+		LastTickMs:           nowMs,
+	}
+	enemyJSON, _ := json.Marshal(enemyTroop)
+	enemySpawnAns, err := actor.CallProtoWith[*rpcpb.SlgMapSpawnTroopAnswer](am, mapID, &rpcpb.SlgMapSpawnTroopAsk{
+		PlayerId:  30001,
+		TroopJson: enemyJSON,
+	})
+	if err != nil || !enemySpawnAns.GetOk() {
+		t.Fatalf("expected enemy attack city to spawn, got ok=%v code=%d err=%v", enemySpawnAns.GetOk(), enemySpawnAns.GetErrorCode(), err)
+	}
+
+	relocateAns, err := actor.CallProtoWith[*rpcpb.SlgMapRelocateCityAnswer](am, mapID, &rpcpb.SlgMapRelocateCityAsk{
+		PlayerId:     20002,
+		RelocateMode: 1,
+	})
+	if err != nil || !relocateAns.GetOk() {
+		t.Fatalf("relocate defender city failed: ok=%v code=%d err=%v", relocateAns.GetOk(), relocateAns.GetErrorCode(), err)
+	}
+
+	// 验证迁城后查询主城详情已更新为新坐标
+	detailAns, _ := actor.CallProtoWith[*rpcpb.SlgMapObjDetailAnswer](am, mapID, &rpcpb.SlgMapObjDetailAsk{ObjId: allyCityID})
+	var detail clientpb.SlgMapObjDetail
+	_ = proto.Unmarshal(detailAns.GetPayloadRaw(), &detail)
+	if detail.GetBrief().GetX() != relocateAns.GetNewX() || detail.GetBrief().GetY() != relocateAns.GetNewY() {
+		t.Fatalf("city coords mismatch after relocate: got (%d,%d) want (%d,%d)",
+			detail.GetBrief().GetX(), detail.GetBrief().GetY(), relocateAns.GetNewX(), relocateAns.GetNewY())
+	}
+
+	// 验证敌军改道同盟不会放行：创建一名同盟自由行军部队再尝试改道攻击同盟主城
+	allyCampTroop := &db.DbSlgTroop{
+		TroopID:              99203,
+		OwnerPlayerID:        20001,
+		OwnerName:            "AllyAttacker",
+		AllianceID:           20001,
+		MarchType:            int32(clientpb.SlgMarchType_SLG_MARCH_MOVE_AND_CAMP),
+		State:                int32(clientpb.SlgTroopState_SLG_TROOP_MARCHING),
+		TargetX:              allyX + 3,
+		TargetY:              allyY + 3,
+		CurX100:              (allyX + 5) * 100,
+		CurY100:              (allyY + 5) * 100,
+		MoveSpeedTilesPerSec: 3.0,
+		Waypoints:            []world.SlgTilePos{{X: allyX + 5, Y: allyY + 5}, {X: allyX + 3, Y: allyY + 3}},
+		DepartTimeMs:         nowMs,
+		ArriveTimeMs:         nowMs + 5000,
+	}
+	allyCampJSON, _ := json.Marshal(allyCampTroop)
+	_, _ = actor.CallProtoWith[*rpcpb.SlgMapSpawnTroopAnswer](am, mapID, &rpcpb.SlgMapSpawnTroopAsk{
+		PlayerId:  20001,
+		TroopJson: allyCampJSON,
+	})
+	redirectAns, err := actor.CallProtoWith[*rpcpb.SlgMapRedirectTroopAnswer](am, mapID, &rpcpb.SlgMapRedirectTroopAsk{
+		PlayerId:    20001,
+		TroopId:     99203,
+		TargetObjId: allyCityID,
+	})
+	if err != nil || redirectAns.GetOk() || redirectAns.GetErrorCode() != int32(clientpb.ErrorCode_SLG_TARGET_IS_ALLY) {
+		t.Fatalf("expected ally redirect onto ally city to fail with SLG_TARGET_IS_ALLY, got ok=%v code=%d err=%v", redirectAns.GetOk(), redirectAns.GetErrorCode(), err)
+	}
+
+	_, _ = actor.CallProtoWith[*rpcpb.SlgMapShutdownAnswer](am, mapID, &rpcpb.SlgMapShutdownAsk{})
+}

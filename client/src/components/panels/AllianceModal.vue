@@ -63,8 +63,8 @@ async function doCreate() {
           <div class="create-box">
             <h4>创建新联盟（归属本服 S{{ game.brief?.homeSectorId || 1 }}）</h4>
             <div class="create-row">
-              <input v-model="createName" placeholder="联盟名称（2~16字）" />
-              <input v-model="createTag" placeholder="简称（2~4字，如 GOD）" style="max-width: 150px" />
+              <input v-model="createName" maxlength="16" placeholder="联盟名称（2~16字）" />
+              <input v-model="createTag" maxlength="4" placeholder="简称（2~4字，如 GOD）" style="max-width: 150px" />
               <input v-model="createNotice" placeholder="联盟公告" />
               <button class="slg-btn" @click="doCreate">创建联盟</button>
             </div>

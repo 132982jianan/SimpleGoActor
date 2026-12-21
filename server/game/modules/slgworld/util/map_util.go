@@ -23,10 +23,43 @@ func TileKey(x, y int32) int64 {
 功能: IsSameSide 判断两支部队是否属于同一玩家或同一联盟友方阵营
 */
 func IsSameSide(troopA, troopB *db.DbSlgTroop) bool {
+	if troopA == nil || troopB == nil {
+		return false
+	}
 	if troopA.OwnerPlayerID == troopB.OwnerPlayerID {
 		return true
 	}
 	return troopA.AllianceID > 0 && troopA.AllianceID == troopB.AllianceID
+}
+
+/*
+功能: IsSameSideObj 判断部队与目标大地图实体是否属于同一玩家或同一联盟友方阵营
+*/
+func IsSameSideObj(troop *db.DbSlgTroop, obj *db.DbSlgMapObj) bool {
+	if troop == nil || obj == nil {
+		return false
+	}
+	if obj.OwnerPlayerID > 0 && obj.OwnerPlayerID == troop.OwnerPlayerID {
+		return true
+	}
+	return troop.AllianceID > 0 && obj.AllianceID > 0 && troop.AllianceID == obj.AllianceID
+}
+
+/*
+功能: IsHostileMarchType 判断指定行军类型是否属于敌对攻击或侦查行为
+*/
+func IsHostileMarchType(marchType int32) bool {
+	switch clientpb.SlgMarchType(marchType) {
+	case clientpb.SlgMarchType_SLG_MARCH_ATTACK_CITY,
+		clientpb.SlgMarchType_SLG_MARCH_ATTACK_BUILDING,
+		clientpb.SlgMarchType_SLG_MARCH_ATTACK_TROOP,
+		clientpb.SlgMarchType_SLG_MARCH_SCOUT,
+		clientpb.SlgMarchType_SLG_MARCH_RALLY_START,
+		clientpb.SlgMarchType_SLG_MARCH_RALLY_INTERCEPT:
+		return true
+	default:
+		return false
+	}
 }
 
 /*

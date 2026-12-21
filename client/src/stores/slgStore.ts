@@ -592,7 +592,6 @@ export const useSlgStore = defineStore('slg', () => {
       return false;
     }
     await fetchCityInfo();
-    requestFocus(resp.new_x, resp.new_y, 1.1);
     game.showToast(`主城已迁至 (${resp.new_x}, ${resp.new_y})！`);
     return true;
   }
