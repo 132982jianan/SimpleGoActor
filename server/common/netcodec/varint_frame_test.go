@@ -6,7 +6,7 @@ import (
 )
 
 func TestEncodeAndDecodeVarint32Frame(t *testing.T) {
-	payload := []byte("hello simple go actor gomoku")
+	payload := []byte("hello simple go actor slg")
 	encoded := EncodeVarint32Frame(payload)
 
 	decodedList, err := DecodeVarint32Frame(encoded)

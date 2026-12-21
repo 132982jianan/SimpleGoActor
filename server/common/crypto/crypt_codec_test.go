@@ -45,7 +45,7 @@ func TestRSAHandshakeAndAESECBCodec(t *testing.T) {
 		{},
 		[]byte("a"),
 		[]byte("1234567890123456"),
-		[]byte("SimpleGoActor 五子棋 AES-128-ECB-PKCS5Padding 联调测试数据包"),
+		[]byte("SimpleGoActor SLG AES-128-ECB-PKCS5Padding 联调测试数据包"),
 	}
 
 	for _, sample := range samples {

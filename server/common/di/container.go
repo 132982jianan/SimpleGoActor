@@ -62,7 +62,7 @@ type GRPCServerProvider interface {
 }
 
 /*
-可选接口：对外 gRPC 服务实现（如 GameRpcImpl / CenterRpcImpl / GomokuRoomRpcImpl）
+可选接口：对外 gRPC 服务实现（如 GameRpcImpl / CenterRpcImpl / AllianceRpcImpl）
 */
 type GRPCRegistrar interface {
 	RegisterGRPC(grpcServer *grpc.Server)
