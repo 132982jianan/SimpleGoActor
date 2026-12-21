@@ -8,9 +8,9 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"simplegoactor/server/common/db"
-	accountsub "simplegoactor/server/common/db/subdoc/account"
-	playersub "simplegoactor/server/common/db/subdoc/player"
-	worldsub "simplegoactor/server/common/db/subdoc/world"
+	accountsub "simplegoactor/server/common/db/account"
+	playersub "simplegoactor/server/common/db/player"
+	worldsub "simplegoactor/server/common/db/world"
 )
 
 /*

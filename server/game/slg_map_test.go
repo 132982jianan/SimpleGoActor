@@ -12,7 +12,7 @@ import (
 	"simplegoactor/server/common/actor"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
-	worldsub "simplegoactor/server/common/db/subdoc/world"
+	worldsub "simplegoactor/server/common/db/world"
 	"simplegoactor/server/common/di"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"

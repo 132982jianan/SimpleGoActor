@@ -7,7 +7,7 @@ import (
 
 	"simplegoactor/server/common/actor"
 	"simplegoactor/server/common/clock"
-	worldsub "simplegoactor/server/common/db/subdoc/world"
+	worldsub "simplegoactor/server/common/db/world"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 	playeractor "simplegoactor/server/game/modules/player/actor"

@@ -2,7 +2,7 @@ package model
 
 import (
 	"simplegoactor/server/common/datastructure/skiplist"
-	ranksub "simplegoactor/server/common/db/subdoc/rank"
+	ranksub "simplegoactor/server/common/db/rank"
 )
 
 /*

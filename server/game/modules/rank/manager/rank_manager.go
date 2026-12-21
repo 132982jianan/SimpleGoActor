@@ -6,7 +6,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/datastructure/skiplist"
 	"simplegoactor/server/common/db"
-	ranksub "simplegoactor/server/common/db/subdoc/rank"
+	ranksub "simplegoactor/server/common/db/rank"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"

@@ -1,6 +1,6 @@
 package manager
 
-import worldsub "simplegoactor/server/common/db/subdoc/world"
+import worldsub "simplegoactor/server/common/db/world"
 
 /*
 集结到期发车合成的大军载荷

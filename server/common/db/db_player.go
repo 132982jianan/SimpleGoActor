@@ -1,6 +1,6 @@
 package db
 
-import playersub "simplegoactor/server/common/db/subdoc/player"
+import playersub "simplegoactor/server/common/db/player"
 
 /*
 玩家主档持久化文档（位于 simplegoactor_s<serverId>.db_player，一服一库独占）

@@ -3,7 +3,7 @@ package model_test
 import (
 	"testing"
 
-	worldsub "simplegoactor/server/common/db/subdoc/world"
+	worldsub "simplegoactor/server/common/db/world"
 	"simplegoactor/server/game/modules/slgworld/model"
 )
 

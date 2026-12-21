@@ -7,7 +7,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
-	playersub "simplegoactor/server/common/db/subdoc/player"
+	playersub "simplegoactor/server/common/db/player"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/xls"
 )

@@ -4,7 +4,7 @@ import (
 	"container/heap"
 	"math"
 
-	worldsub "simplegoactor/server/common/db/subdoc/world"
+	worldsub "simplegoactor/server/common/db/world"
 )
 
 /*

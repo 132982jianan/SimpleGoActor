@@ -1,6 +1,6 @@
 package model
 
-import worldsub "simplegoactor/server/common/db/subdoc/world"
+import worldsub "simplegoactor/server/common/db/world"
 
 /*
 实时战场中的单个参战单位（玩家部队 / 野怪 / 城防守军）

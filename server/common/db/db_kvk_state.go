@@ -1,6 +1,6 @@
 package db
 
-import kvksub "simplegoactor/server/common/db/subdoc/kvk"
+import kvksub "simplegoactor/server/common/db/kvk"
 
 /*
 KvK 赛季阶段与跨服三榜存档文档（位于 simplegoactor_global.db_kvk_state）

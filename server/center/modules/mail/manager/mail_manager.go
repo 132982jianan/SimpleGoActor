@@ -9,7 +9,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
-	mailsub "simplegoactor/server/common/db/subdoc/mail"
+	mailsub "simplegoactor/server/common/db/mail"
 	"simplegoactor/server/common/id"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"

@@ -8,7 +8,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
-	accountsub "simplegoactor/server/common/db/subdoc/account"
+	accountsub "simplegoactor/server/common/db/account"
 	"simplegoactor/server/common/etcd"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/rpcpb"

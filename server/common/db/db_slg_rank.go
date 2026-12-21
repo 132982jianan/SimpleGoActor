@@ -1,6 +1,6 @@
 package db
 
-import ranksub "simplegoactor/server/common/db/subdoc/rank"
+import ranksub "simplegoactor/server/common/db/rank"
 
 /*
 本服排行榜持久化快照（位于 simplegoactor_s<serverId>.db_slg_rank）

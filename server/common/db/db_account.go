@@ -1,6 +1,6 @@
 package db
 
-import accountsub "simplegoactor/server/common/db/subdoc/account"
+import accountsub "simplegoactor/server/common/db/account"
 
 /*
 账号全局主档与跨服在线占位文档（位于 simplegoactor_global.db_account）

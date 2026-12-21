@@ -1,7 +1,7 @@
 package manager
 
 import (
-	playersub "simplegoactor/server/common/db/subdoc/player"
+	playersub "simplegoactor/server/common/db/player"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/game/modules/player/model"
 )

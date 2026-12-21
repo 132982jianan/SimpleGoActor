@@ -1,6 +1,6 @@
 package model
 
-import worldsub "simplegoactor/server/common/db/subdoc/world"
+import worldsub "simplegoactor/server/common/db/world"
 
 /*
 集结单个参与成员

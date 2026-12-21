@@ -1,6 +1,6 @@
 package db
 
-import mailsub "simplegoactor/server/common/db/subdoc/mail"
+import mailsub "simplegoactor/server/common/db/mail"
 
 /*
 全局跨服战报与系统邮件文档（位于 simplegoactor_global.db_mail）

@@ -3,7 +3,7 @@ package model
 import (
 	"sort"
 
-	worldsub "simplegoactor/server/common/db/subdoc/world"
+	worldsub "simplegoactor/server/common/db/world"
 	"simplegoactor/server/common/proto/clientpb"
 )
 

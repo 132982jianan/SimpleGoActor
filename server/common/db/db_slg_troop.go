@@ -1,6 +1,6 @@
 package db
 
-import worldsub "simplegoactor/server/common/db/subdoc/world"
+import worldsub "simplegoactor/server/common/db/world"
 
 /*
 本服大地图活跃部队持久化文档（位于 simplegoactor_s<serverId>.db_slg_troop）
