@@ -2,7 +2,6 @@ package db
 
 import (
 	"reflect"
-	"strings"
 	"testing"
 
 	accountsub "simplegoactor/server/common/db/subdoc/account"
@@ -26,11 +25,8 @@ func assertCleanDbStructTags[Doc any](t *testing.T) {
 		if jsonTag := structField.Tag.Get("json"); jsonTag != "" {
 			t.Errorf("%s.%s should not declare redundant json tag %q", docType.Name(), structField.Name, jsonTag)
 		}
-		if bsonTag := structField.Tag.Get("bson"); bsonTag != "" {
-			firstPart := strings.Split(bsonTag, ",")[0]
-			if firstPart != "" && firstPart != "_id" {
-				t.Errorf("%s.%s should use exact Go field name instead of custom bson rename %q", docType.Name(), structField.Name, bsonTag)
-			}
+		if bsonTag := structField.Tag.Get("bson"); bsonTag != "" && bsonTag != "_id" {
+			t.Errorf("%s.%s should not declare extra bson tag %q (only _id is allowed)", docType.Name(), structField.Name, bsonTag)
 		}
 	}
 }

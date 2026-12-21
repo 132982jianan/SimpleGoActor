@@ -41,8 +41,8 @@ type DbSlgTroop struct {
 	CarriedAmount         int64                                  //部队当前已采集携带的资源数量
 	LoadCap               int64                                  //部队总资源负重上限
 	GatherRatePerMin      int32                                  //部队当前在矿点的实际每分钟采集速度
-	TradeResMap           map[int32]int64 `bson:",omitempty"`    //商队援助行军携带的资源道具数量映射
-	RewardItems           map[int32]int64 `bson:",omitempty"`    //奖励道具列表
+	TradeResMap           map[int32]int64                        //商队援助行军携带的资源道具数量映射
+	RewardItems           map[int32]int64                        //奖励道具列表
 	HeroExpGain           int32                                  //战毕胜方统帅可获得的英雄经验
 	KillsGain             int64                                  //单场战斗获得的击杀战功增量
 	AttrSnapshot          worldsub.SlgBattleAttrSnapshot         //出征时刻固化的部队战斗属性快照

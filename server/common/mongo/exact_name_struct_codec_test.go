@@ -121,13 +121,6 @@ func TestExactNameStructCodecRoundTrip(t *testing.T) {
 		AttrSnapshot:  worldsub.SlgBattleAttrSnapshot{Atk: 120, Def: 90, HP: 500},
 	}
 	rawTroop := marshalWithExactRegistry(t, sourceTroop)
-	var rawTroopMap bson.M
-	if err := bson.Unmarshal(rawTroop, &rawTroopMap); err != nil {
-		t.Fatalf("unmarshal raw troop bson.M failed: %v", err)
-	}
-	if _, exists := rawTroopMap["TradeResMap"]; exists {
-		t.Fatalf("expected empty omitempty field TradeResMap to be omitted")
-	}
 	var decodedTroop db.DbSlgTroop
 	unmarshalWithExactRegistry(t, rawTroop, &decodedTroop)
 	if !reflect.DeepEqual(sourceTroop, decodedTroop) {
