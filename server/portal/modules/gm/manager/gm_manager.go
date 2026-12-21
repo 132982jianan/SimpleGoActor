@@ -9,6 +9,7 @@ import (
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/rpcpb"
 	"simplegoactor/server/common/rpc"
+	"simplegoactor/server/portal/modules/gateway/httputil"
 	"simplegoactor/server/portal/modules/gm/model"
 )
 
@@ -33,7 +34,7 @@ func (gmManager *GmManager) HandleClockAdvance(request *model.GmClockAdvanceRequ
 		ResetZero: request.Reset,
 	})
 	if err != nil {
-		return nil, err
+		return nil, httputil.ServiceUnavailable(err.Error())
 	}
 
 	// 3. 同步刷新 Portal 本节点时钟偏移并返回结果
@@ -60,7 +61,7 @@ func (gmManager *GmManager) HandleKvkAdvance(request *model.GmKvkAdvanceRequest)
 		TargetPhase: targetPhase,
 	})
 	if err != nil {
-		return nil, err
+		return nil, httputil.ServiceUnavailable(err.Error())
 	}
 	return &model.GmKvkAdvanceResponse{
 		Ok:             answer.GetOk(),
@@ -114,7 +115,7 @@ func (gmManager *GmManager) HandlePlayerGrant(request *model.GmPlayerGrantReques
 		AddStamina: addStamina,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("调用 game-%d GM 发奖失败: %w", targetServerID, err)
+		return nil, httputil.ServiceUnavailable(fmt.Sprintf("调用 game-%d GM 发奖失败: %v", targetServerID, err))
 	}
 	return &model.GmPlayerGrantResponse{
 		Ok:       answer.GetOk(),

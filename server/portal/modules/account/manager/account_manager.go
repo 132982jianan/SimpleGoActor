@@ -1,7 +1,6 @@
 package manager
 
 import (
-	"errors"
 	"strings"
 
 	"simplegoactor/server/common/clock"
@@ -12,38 +11,24 @@ import (
 	"simplegoactor/server/common/proto/rpcpb"
 	"simplegoactor/server/common/rpc"
 	"simplegoactor/server/portal/modules/account/model"
+	"simplegoactor/server/portal/modules/gateway/httputil"
 )
 
 /*
-Portal 账号与健康探针领域管理器，负责集群健康判定、账号校验建档与逻辑时钟同步
+Portal 账号领域管理器，负责独立账号校验建档与中心服逻辑时钟同步
 */
 type AccountManager struct {
 	cluster *rpc.Cluster `inject:""` //检测集群 Game/Alliance/Center 核心节点健康在线状态
 }
 
 /*
-功能: HandleHealth 构建 Portal 节点健康状态与逻辑时间响应
-*/
-func (accountManager *AccountManager) HandleHealth() *model.HealthResponse {
-	// 1. 检查游戏服、独立联盟服与中心服三类核心节点是否均已健康在线
-	clusterReady := accountManager.cluster.HasHealthyNodes(etcd.NodeKindGame, etcd.NodeKindAlliance, etcd.NodeKindCenter)
-
-	// 2. 组装并返回节点健康状态与当前逻辑时间戳
-	return &model.HealthResponse{
-		Status:       "ok",
-		ClusterReady: clusterReady,
-		ServerTimeMs: clock.NowMillis(),
-	}
-}
-
-/*
 功能: HandleAccountLogin 校验并初始化全局账号档案，并从中心服同步权威逻辑时钟
 */
-func (accountManager *AccountManager) HandleAccountLogin(rawAccount string) (*model.AccountLoginResponse, error) {
+func (accountManager *AccountManager) HandleAccountLogin(request *model.AccountLoginRequest) (*model.AccountLoginResponse, error) {
 	// 1. 清洗并校验账号名长度合法性（1~32 字符）
-	accountName := strings.TrimSpace(rawAccount)
+	accountName := strings.TrimSpace(request.Account)
 	if accountName == "" || len(accountName) > 32 {
-		return nil, errors.New("请输入 1~32 字符的有效账号名")
+		return nil, httputil.BadRequest("请输入 1~32 字符的有效账号名")
 	}
 
 	// 2. 查询全局账号库，若为新账号则初始化并落库空角色列表文档
