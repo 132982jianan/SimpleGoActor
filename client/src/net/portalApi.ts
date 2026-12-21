@@ -15,6 +15,13 @@ export interface SectorRouteItem {
   connectWsUrl: string;
 }
 
+export interface AccountLoginResponse {
+  ok: boolean;
+  account: string;
+  serverTimeMs: number;
+  clusterReady: boolean;
+}
+
 export interface SectorsResponse {
   account: string;
   serverTimeMs: number;
@@ -51,7 +58,23 @@ export interface ClusterStatusResponse {
 }
 
 /**
- * 请求 Portal GET /api/sectors?account=xxx 获取区服列表、角色摘要与直连 WS 地址
+ * 独立账号登录协议：POST /api/account/login 确认登录账号，成功后再由单独的 /api/sectors 协议请求服务器列表与角色信息
+ */
+export async function portalAccountLogin(account: string): Promise<AccountLoginResponse> {
+  const resp = await fetch('/api/account/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ account: account.trim() }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data.message || `账号登录失败（HTTP ${resp.status}）`);
+  }
+  return data as AccountLoginResponse;
+}
+
+/**
+ * 独立服务器列表协议：GET /api/sectors?account=xxx 获取区服列表、当前账号在各服角色摘要与直连 WS 地址
  */
 export async function fetchSectors(account: string): Promise<SectorsResponse> {
   const q = encodeURIComponent(account.trim());

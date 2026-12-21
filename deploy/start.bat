@@ -33,6 +33,7 @@ echo [1/3] Docker 容器内运行 Go 单元测试与静态交叉编译...
 echo ==================================================
 docker run --rm ^
     -e GOPROXY=https://goproxy.cn,direct ^
+    -e GOTOOLCHAIN=auto ^
     -e GOMODCACHE=/go-cache/pkg/mod ^
     -e GOCACHE=/go-cache/go-build ^
     -v "%ROOT_DIR%:/workspace" ^

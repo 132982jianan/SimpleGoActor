@@ -100,6 +100,7 @@ func (accountManager *AccountManager) HandleAccountLogin(
 				}
 				dbAcc = &db.DbAccount{
 					Account:   accountName,
+					Players:   []subdoc.AccountRole{},
 					CreatedAt: nowMs,
 					UpdatedAt: nowMs,
 				}
@@ -146,13 +147,21 @@ func (accountManager *AccountManager) HandleAccountLogin(
 					CastleLevel:     1,
 					Power:           5000,
 				}
-				_, _ = mongo.Db.DbAccount.UpdateOne(
+				updatedPlayers := make([]subdoc.AccountRole, 0, len(dbAcc.Players)+1)
+				updatedPlayers = append(updatedPlayers, dbAcc.Players...)
+				updatedPlayers = append(updatedPlayers, newRole)
+				dbAcc.Players = updatedPlayers
+				if _, updateErr := mongo.Db.DbAccount.UpdateOne(
 					bson.M{"_id": accountName},
 					bson.M{
-						"$push": bson.M{"players": newRole},
-						"$set":  bson.M{"updated_at": nowMs},
+						"$set": bson.M{
+							"players":    updatedPlayers,
+							"updated_at": nowMs,
+						},
 					},
-				)
+				); updateErr != nil {
+					slog.Error("persist new account role failed", "account", accountName, "playerId", playerID, "error", updateErr)
+				}
 				if mongo.Db.DbSector != nil {
 					_, _ = mongo.Db.DbSector.UpdateOne(
 						bson.M{"_id": homeSectorID},

@@ -20,32 +20,6 @@ import (
 )
 
 /*
-功能: buildNodeContainer 按节点类型注册基础公共组件与对应业务领域模块至 DI 容器
-*/
-func buildNodeContainer(appConfig *config.AppConfig) (*di.Container, etcd.NodeKind, error) {
-	container := di.NewContainer()
-	nodeKind, err := common.Init(container, appConfig)
-	if err != nil {
-		return nil, "", err
-	}
-
-	switch nodeKind {
-	case etcd.NodeKindPortal:
-		portal.Init(container)
-	case etcd.NodeKindGame:
-		game.Init(container)
-	case etcd.NodeKindAlliance:
-		alliance.Init(container)
-	case etcd.NodeKindCenter:
-		center.Init(container)
-	default:
-		return nil, "", fmt.Errorf("unsupported node kind: %s", nodeKind)
-	}
-
-	return container, nodeKind, nil
-}
-
-/*
 功能: main 服务端进程主入口，解析启动参数并按节点类型装配启动 DI 容器与生命周期
 */
 func main() {
@@ -98,4 +72,30 @@ func main() {
 
 	container.Stop()
 	slog.Info("gameserver node stopped cleanly")
+}
+
+/*
+功能: buildNodeContainer 按节点类型注册基础公共组件与对应业务领域模块至 DI 容器
+*/
+func buildNodeContainer(appConfig *config.AppConfig) (*di.Container, etcd.NodeKind, error) {
+	container := di.NewContainer()
+	nodeKind, err := common.Init(container, appConfig)
+	if err != nil {
+		return nil, "", err
+	}
+
+	switch nodeKind {
+	case etcd.NodeKindPortal:
+		portal.Init(container)
+	case etcd.NodeKindGame:
+		game.Init(container)
+	case etcd.NodeKindAlliance:
+		alliance.Init(container)
+	case etcd.NodeKindCenter:
+		center.Init(container)
+	default:
+		return nil, "", fmt.Errorf("unsupported node kind: %s", nodeKind)
+	}
+
+	return container, nodeKind, nil
 }

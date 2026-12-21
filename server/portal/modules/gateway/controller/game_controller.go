@@ -11,6 +11,7 @@ import (
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/db"
+	"simplegoactor/server/common/db/subdoc"
 	"simplegoactor/server/common/etcd"
 	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/rpcpb"
@@ -48,6 +49,16 @@ type sectorsResp struct {
 }
 
 /*
+Portal 账号登录校验接口响应载荷
+*/
+type accountLoginResp struct {
+	Ok           bool   `json:"ok"`           //账号登录校验是否成功
+	Account      string `json:"account"`      //已确认登录的账号名
+	ServerTimeMs int64  `json:"serverTimeMs"` //服务器当前权威逻辑时钟时间戳（毫秒）
+	ClusterReady bool   `json:"clusterReady"` //集群核心节点是否均已健康在线
+}
+
+/*
 Portal HTTP 接口通用错误响应载荷
 */
 type errorResp struct {
@@ -67,6 +78,7 @@ type GameController struct {
 */
 func (gameController *GameController) RegisterRoutes(serveMux *http.ServeMux) {
 	serveMux.HandleFunc("/health", gameController.withCORS(gameController.handleHealth))
+	serveMux.HandleFunc("/api/account/login", gameController.withCORS(gameController.handleAccountLogin))
 	serveMux.HandleFunc("/api/sectors", gameController.withCORS(gameController.handleGetSectors))
 	serveMux.HandleFunc("/api/gm/clock/advance", gameController.withCORS(gameController.handleGmClockAdvance))
 	serveMux.HandleFunc("/api/gm/kvk/advance", gameController.withCORS(gameController.handleGmKvkAdvance))
@@ -145,6 +157,54 @@ func (gameController *GameController) ensureDefaultSectors() []*db.DbSector {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].SectorID < out[j].SectorID })
 	return out
+}
+
+/*
+功能: handleAccountLogin POST /api/account/login 独立账号登录校验协议（确认账号并初始化全局账号档，随后由前端单独请求 /api/sectors 拉取区服与角色列表）
+*/
+func (gameController *GameController) handleAccountLogin(writer http.ResponseWriter, request *http.Request) {
+	if request.Method != http.MethodPost {
+		writeJSON(writer, http.StatusMethodNotAllowed, errorResp{Code: http.StatusMethodNotAllowed, Message: "仅支持 POST 请求"})
+		return
+	}
+	var reqBody struct {
+		Account string `json:"account"`
+	}
+	if err := json.NewDecoder(request.Body).Decode(&reqBody); err != nil {
+		writeJSON(writer, http.StatusBadRequest, errorResp{Code: http.StatusBadRequest, Message: "JSON 参数解析失败"})
+		return
+	}
+	accountName := strings.TrimSpace(reqBody.Account)
+	if accountName == "" || len(accountName) > 32 {
+		writeJSON(writer, http.StatusBadRequest, errorResp{Code: http.StatusBadRequest, Message: "请输入 1~32 字符的有效账号名"})
+		return
+	}
+
+	nowMs := clock.NowMillis()
+	if mongo.Db.DbAccount != nil {
+		existing, err := mongo.Db.DbAccount.FindOne(accountName)
+		if err == nil && existing == nil {
+			_, _ = mongo.Db.DbAccount.Insert(&db.DbAccount{
+				Account:   accountName,
+				Players:   []subdoc.AccountRole{},
+				CreatedAt: nowMs,
+				UpdatedAt: nowMs,
+			})
+		}
+	}
+
+	serverTimeMs := nowMs
+	if clockAns, err := rpc.CallCenter(rpcpb.CenterRpcServiceClient.GetClockOffset, &rpcpb.CenterGetClockOffsetAsk{}); err == nil && clockAns != nil {
+		clock.SetOffsetMillis(clockAns.GetOffsetMs())
+		serverTimeMs = clockAns.GetServerTimeMs()
+	}
+
+	writeJSON(writer, http.StatusOK, accountLoginResp{
+		Ok:           true,
+		Account:      accountName,
+		ServerTimeMs: serverTimeMs,
+		ClusterReady: gameController.cluster.HasHealthyNodes(etcd.NodeKindGame, etcd.NodeKindAlliance, etcd.NodeKindCenter),
+	})
 }
 
 /*

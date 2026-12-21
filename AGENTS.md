@@ -2,7 +2,7 @@
 
 本文档记录 `SimpleGoActor` 的完整架构规范、一服一进程 SLG 拓扑、组合式 Go Actor 并发模型、三层严格逻辑分库、通信协议、目录规范与纯 Docker 编译部署方案。**所有后续编码与迭代必须严格遵循本规范。**
 
-> **项目定位**：融合上线 SLG 项目 `LF_20250513` 的**一服一进程（内城+大地图合一）、独立联盟服、同构跨服切换与内存跳表排行**设计，以及 `SimpleKtActor` 的完整 SLG 核心玩法与 2.5D 无极缩放前端，采用 **Go 1.24 原生协程 + 无锁 MPSC 无界邮箱组合式 Actor 模型** 落地的分布式 SLG 游戏全栈闭环。
+> **项目定位**：融合上线 SLG 项目 `LF_20250513` 的**一服一进程（内城+大地图合一）、独立联盟服、同构跨服切换与内存跳表排行**设计，以及 `SimpleKtActor` 的完整 SLG 核心玩法与 2.5D 无极缩放前端，采用 **Go 1.27.5 原生协程 + 无锁 MPSC 无界邮箱组合式 Actor 模型** 落地的分布式 SLG 游戏全栈闭环。
 
 ---
 
@@ -10,7 +10,7 @@
 
 | 维度 | 选型与约定 |
 | --- | --- |
-| 服务端语言与运行时 | **Go 1.24**（静态编译 `CGO_ENABLED=0 GOOS=linux GOARCH=amd64`，内嵌 `_ "time/tzdata"`） |
+| 服务端语言与运行时 | **Go 1.27.5**（静态编译 `CGO_ENABLED=0 GOOS=linux GOARCH=amd64`，内嵌 `_ "time/tzdata"`） |
 | 服务端模块组织 | `server/go.mod` 单模块多包聚合，编译为单一可执行文件 `gameserver`，按 `--kind / --id / --server-id / --server-mode` 启动 4 类节点 |
 | 并发与 Actor 模型 | **组合式 Go Actor 框架**：`Actor[ID, State]` + `ActorGroup` + `ActorManager`，单 goroutine 串行消费 **无锁 MPSC 无界队列 + 1 缓冲 `chan struct{}` 唤醒信号**，业务层**严禁使用分布式锁** |
 | 依赖注入与生命周期 | 轻量级结构体字段自动注入容器 `common/di`（小写私有字段 `` `inject:""` `` + 接口自动匹配 + 零 `init()` 注册）+ 各子模块 `*_start.go` 集中注册 + `Lifecycle` 顺序启动/逆序优雅停服 |
@@ -21,7 +21,7 @@
 | 数据库（零 Redis） | **MongoDB 5.0.14** + `go.mongodb.org/mongo-driver/v2/mongo`，严格三层逻辑分库：`simplegoactor_global`、`simplegoactor_alliance`、`simplegoactor_s<serverId>`（按节点权限强制隔离集合句柄） |
 | 策划数值与逻辑时钟 | 部署配置使用 YAML（`server/config/default.yaml`）+ 环境变量覆盖；游戏内 11 张 SLG 数值表由 **Luban 4.11.0** 统一导出 Go 代码（`server/common/xls`）、JSON 与前端 TS（`client/src/config/gen`）；全局分布式逻辑时钟 `common/clock` 支持 GM 集群级快进 |
 | 前端客户端 | **Vue 3 + Vite + TypeScript + Pinia + protobufjs + node-forge**，2.5D 等距 7 层 Canvas 无极缩放渲染器（`slgWorldRenderer.ts`）+ 38 张美术精灵，独立运行于 `http://127.0.0.1:5190` |
-| 编译、测试与部署 | **纯 Docker 编译与运行**（宿主机无需安装 Go）：华为云 SWR 镜像，`golang:1.24-alpine` 容器执行 `go vet` / `go test` / 交叉编译，产物挂载至 `alpine:3.20` 容器，`deploy/start.bat` / `stop.bat` 一键管理 **14 容器集群** |
+| 编译、测试与部署 | **纯 Docker 编译与运行**（宿主机无需安装 Go）：华为云 SWR 镜像 + `GOTOOLCHAIN=auto` 自动启用 **Go 1.27.5** 容器执行 `go vet` / `go test` / 交叉编译，产物挂载至 `alpine:3.20` 容器，`deploy/start.bat` / `stop.bat` 一键管理 **14 容器集群** |
 
 ---
 

@@ -4,6 +4,7 @@ import { simplegoactor } from '../proto/clientProto';
 import { GameSocket } from '../net/gameSocket';
 import { getErrorText } from '../net/errorText';
 import {
+  portalAccountLogin,
   fetchSectors,
   gmClockAdvance,
   gmKvkAdvance,
@@ -215,9 +216,11 @@ export const useGameStore = defineStore('game', () => {
   const socket = new GameSocket();
 
   const phase = ref<'login' | 'world'>('login');
-  const account = ref(localStorage.getItem('sga_account') || 'alice');
+  const loginStage = ref<'account' | 'sector'>('account');
+  const account = ref(localStorage.getItem('sga_account') || '');
   const nickname = ref('');
   const sectors = ref<SectorRouteItem[]>([]);
+  const sectorsLoaded = ref(false);
   const clusterReady = ref(false);
   const loading = ref(false);
 
@@ -387,6 +390,41 @@ export const useGameStore = defineStore('game', () => {
 
   // ==================== Portal 选服 & 登录 & 同构切服无缝重连 ====================
 
+  async function loginAccount(acc?: string): Promise<boolean> {
+    const targetAcc = (acc ?? account.value).trim();
+    if (!targetAcc) {
+      showToast('请输入登录账号');
+      return false;
+    }
+    account.value = targetAcc;
+    localStorage.setItem('sga_account', targetAcc);
+    loading.value = true;
+    try {
+      const loginResp = await portalAccountLogin(targetAcc);
+      account.value = loginResp.account || targetAcc;
+      clusterReady.value = Boolean(loginResp.clusterReady);
+      syncServerTime(loginResp.serverTimeMs);
+      loginStage.value = 'sector';
+      sectors.value = [];
+      sectorsLoaded.value = false;
+      // 登录成功后，单独调用服务器列表协议 GET /api/sectors?account=xxx 查询各服是否有角色
+      await loadSectors(account.value);
+      return true;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err));
+      return false;
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  function switchAccount(): void {
+    loginStage.value = 'account';
+    sectors.value = [];
+    sectorsLoaded.value = false;
+    nickname.value = '';
+  }
+
   async function loadSectors(acc?: string): Promise<void> {
     const targetAcc = (acc ?? account.value).trim();
     if (!targetAcc) return;
@@ -396,6 +434,7 @@ export const useGameStore = defineStore('game', () => {
     try {
       const resp = await fetchSectors(targetAcc);
       sectors.value = resp.sectors || [];
+      sectorsLoaded.value = true;
       clusterReady.value = Boolean(resp.clusterReady);
       syncServerTime(resp.serverTimeMs);
     } catch (err) {
@@ -407,7 +446,7 @@ export const useGameStore = defineStore('game', () => {
 
   async function enterSector(sector: SectorRouteItem): Promise<void> {
     if (!sector.healthy || !sector.connectWsUrl) {
-      showToast(`${sector.name} 当前不可用，请先确认 8 容器集群已就绪`);
+      showToast(`${sector.name} 当前不可用，请先确认 14 容器集群已就绪`);
       return;
     }
     const acc = account.value.trim();
@@ -518,6 +557,7 @@ export const useGameStore = defineStore('game', () => {
     brief.value = null;
     allianceDetail.value = null;
     phase.value = 'login';
+    loginStage.value = 'sector';
     void loadSectors();
   }
 
@@ -849,9 +889,11 @@ export const useGameStore = defineStore('game', () => {
   return {
     socket,
     phase,
+    loginStage,
     account,
     nickname,
     sectors,
+    sectorsLoaded,
     clusterReady,
     loading,
     brief,
@@ -877,6 +919,8 @@ export const useGameStore = defineStore('game', () => {
     showToast,
     syncServerTime,
     logicalNowMs,
+    loginAccount,
+    switchAccount,
     loadSectors,
     enterSector,
     logoutToLogin,

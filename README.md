@@ -1,11 +1,11 @@
 # SimpleGoActor
 
 <p align="center">
-  <strong>基于 Go 1.24 原生协程与无锁 MPSC 邮箱构建的一服一进程 SLG 分布式游戏服务端 & 2.5D Vue 3 完整全栈闭环</strong>
+  <strong>基于 Go 1.27.5 原生协程与无锁 MPSC 邮箱构建的一服一进程 SLG 分布式游戏服务端 & 2.5D Vue 3 完整全栈闭环</strong>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Go-1.24-00ADD8?logo=go&logoColor=white" alt="Go 1.24" />
+  <img src="https://img.shields.io/badge/Go-1.27.5-00ADD8?logo=go&logoColor=white" alt="Go 1.27.5" />
   <img src="https://img.shields.io/badge/Vue-3%20%2B%20Vite%20%2B%20TS-4FC08D?logo=vuedotjs&logoColor=white" alt="Vue 3" />
   <img src="https://img.shields.io/badge/RPC-gRPC%20%2B%20Protobuf-244C5A?logo=grpc&logoColor=white" alt="gRPC" />
   <img src="https://img.shields.io/badge/Discovery-etcd%20v3.5-419EDA?logo=etcd&logoColor=white" alt="etcd" />
