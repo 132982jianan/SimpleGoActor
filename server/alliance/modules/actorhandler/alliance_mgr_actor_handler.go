@@ -11,7 +11,6 @@ import (
 分服联盟管理 AllianceMgrActor 消息注册器（实现 di.ActorHandler）
 */
 type AllianceMgrActorHandler struct {
-	actorManager       *actor.ActorManager             `inject:""` //向 Actor 系统注册 AllianceMgrActor 邮箱处理器
 	allianceMgrService *alliancemgr.AllianceMgrService `inject:""` //提供分服联盟索引与停服回调方法
 }
 
@@ -19,7 +18,7 @@ type AllianceMgrActorHandler struct {
 功能: RegisterActorHandlers 注册 AllianceMgrActor 全部邮箱消息处理器
 */
 func (allianceMgrActorHandler *AllianceMgrActorHandler) RegisterActorHandlers() {
-	allianceMgrBuilder := actor.ServeWith[mgractor.AllianceMgrActorID, *mgractor.AllianceMgrActorState](allianceMgrActorHandler.actorManager)
+	allianceMgrBuilder := actor.Serve[mgractor.AllianceMgrActorID, *mgractor.AllianceMgrActorState]()
 
 	/***************玩家请求***************/
 

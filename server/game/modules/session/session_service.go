@@ -18,7 +18,6 @@ import (
 会话领域对外唯一服务入口（同时实现 network.WSConnectionHandler）
 */
 type SessionService struct {
-	actorManager   *actor.ActorManager     `inject:""` //用于按 ActorID 调度、投递或注册各类业务 Actor 消息
 	sessionManager *manager.SessionManager `inject:""` //执行客户端会话生命周期维护、解密收包与加密发包逻辑
 }
 
@@ -46,8 +45,7 @@ func (sessionService *SessionService) Start() error { return nil }
 功能: Stop 优雅停止当前服务并释放网络连接、定时任务与 Actor 资源
 */
 func (sessionService *SessionService) Stop() error {
-	return actor.FinalizeProtoWith[sessionactor.SessionActorID](
-		sessionService.actorManager,
+	return actor.FinalizeProto[sessionactor.SessionActorID](
 		&rpcpb.SessionShutdownAsk{},
 	)
 }
@@ -61,7 +59,7 @@ func (sessionService *SessionService) NotifySessionConnected(wsConn *network.WSC
 		RemoteAddr: wsConn.RemoteAddr(),
 		ConnWriter: wsConn,
 	}
-	err := sessionService.actorManager.PostProto(
+	err := actor.PostProto(
 		sessionactor.SessionActorID{SessionID: wsConn.SessionID()},
 		&rpcpb.SessionConnectedAsk{
 			SessionId:  wsConn.SessionID(),
@@ -79,7 +77,7 @@ func (sessionService *SessionService) NotifySessionConnected(wsConn *network.WSC
 功能: NotifyClientMsg 将解密后的客户端上行 ClientMsg 投递至对应 SessionActor 邮箱
 */
 func (sessionService *SessionService) NotifyClientMsg(sessionID int64, clientMsg *clientpb.ClientMsg) {
-	_ = sessionService.actorManager.PostProto(
+	_ = actor.PostProto(
 		sessionactor.SessionActorID{SessionID: sessionID},
 		&rpcpb.SessionRecvClientMsgAsk{
 			MsgId: clientMsg.GetMsgId(),
@@ -87,6 +85,13 @@ func (sessionService *SessionService) NotifyClientMsg(sessionID int64, clientMsg
 			Body:  clientMsg.GetBody(),
 		},
 	)
+}
+
+/*
+功能: SendProtoDirect 在当前 SessionActor 协程内直接编码并向客户端发送 Protobuf 消息
+*/
+func (sessionService *SessionService) SendProtoDirect(sessionActor *sessionactor.SessionActor, msgID clientpb.MsgId, protoMessage proto.Message) {
+	sessionService.sessionManager.SendProtoDirect(sessionActor, msgID, protoMessage)
 }
 
 /*
@@ -111,7 +116,7 @@ func (sessionService *SessionService) NotifySendRaw(sessionID int64, msgID int32
 	if sessionID <= 0 {
 		return
 	}
-	_ = sessionService.actorManager.PostProto(
+	_ = actor.PostProto(
 		sessionactor.SessionActorID{SessionID: sessionID},
 		&rpcpb.SessionSendMsgAsk{
 			MsgId: msgID,
@@ -124,7 +129,7 @@ func (sessionService *SessionService) NotifySendRaw(sessionID int64, msgID int32
 功能: NotifySessionDisconnected 通知 SessionActor 底层连接已断开
 */
 func (sessionService *SessionService) NotifySessionDisconnected(sessionID int64, reason string) {
-	_ = sessionService.actorManager.PostProto(
+	_ = actor.PostProto(
 		sessionactor.SessionActorID{SessionID: sessionID},
 		&rpcpb.SessionDisconnectedAsk{Reason: reason},
 	)
@@ -156,13 +161,6 @@ func (sessionService *SessionService) HandleHeartBeat(sessionActor *sessionactor
 */
 func (sessionService *SessionService) HandleSessionSendMsg(sessionActor *sessionactor.SessionActor, ask *rpcpb.SessionSendMsgAsk) (*rpcpb.SessionSendMsgAnswer, error) {
 	return sessionService.sessionManager.HandleSessionSendMsg(sessionActor, ask)
-}
-
-/*
-功能: HandleSessionBindAuth 将认证通过的账号与玩家 ID 绑定至当前 SessionActor
-*/
-func (sessionService *SessionService) HandleSessionBindAuth(sessionActor *sessionactor.SessionActor, ask *rpcpb.SessionBindAuthAsk) (*rpcpb.SessionBindAuthAnswer, error) {
-	return sessionService.sessionManager.HandleSessionBindAuth(sessionActor, ask)
 }
 
 /*

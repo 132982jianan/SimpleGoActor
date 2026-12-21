@@ -20,7 +20,6 @@ import (
 玩家领域对外唯一服务入口（负责在线玩家路由、5分钟定时刷盘、1秒队列到期检查与广播）
 */
 type PlayerService struct {
-	actorManager   *actor.ActorManager     `inject:""` //用于按 ActorID 调度、投递或注册各类业务 Actor 消息
 	playerManager  *manager.PlayerManager  `inject:""` //执行玩家上线初始化、离线队列结算、存盘与属性重算逻辑
 	sessionService *session.SessionService `inject:""` //向在线客户端 Session 下发加密协议帧或执行强制断线
 
@@ -63,9 +62,9 @@ func (playerService *PlayerService) Start() error {
 			case <-playerService.stopCh:
 				return
 			case <-saveTicker.C:
-				actor.BroadcastProtoWith[playeractor.PlayerActorID](playerService.actorManager, &rpcpb.PlayerSaveTickAsk{})
+				actor.BroadcastProto[playeractor.PlayerActorID](&rpcpb.PlayerSaveTickAsk{})
 			case <-queueTicker.C:
-				actor.BroadcastProtoWith[playeractor.PlayerActorID](playerService.actorManager, &rpcpb.PlayerQueueTickAsk{
+				actor.BroadcastProto[playeractor.PlayerActorID](&rpcpb.PlayerQueueTickAsk{
 					NowMs: clock.NowMillis(),
 				})
 			}
@@ -85,7 +84,7 @@ func (playerService *PlayerService) Stop() error {
 			close(playerService.stopCh)
 		}
 	}
-	return actor.FinalizeProtoWith[playeractor.PlayerActorID](playerService.actorManager, &rpcpb.PlayerShutdownAsk{})
+	return actor.FinalizeProto[playeractor.PlayerActorID](&rpcpb.PlayerShutdownAsk{})
 }
 
 /*

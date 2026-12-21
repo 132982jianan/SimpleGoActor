@@ -12,8 +12,7 @@ import (
 Center 全局跨服邮件与战报领域对外唯一服务入口
 */
 type MailService struct {
-	actorManager *actor.ActorManager  `inject:""` //用于按 ActorID 调度、投递或注册各类业务 Actor 消息
-	mailManager  *manager.MailManager `inject:""` //在 MailActor 内串行管理玩家跨服邮件与幂等领奖核销
+	mailManager *manager.MailManager `inject:""` //在 MailActor 内串行管理玩家跨服邮件与幂等领奖核销
 }
 
 /*
@@ -35,7 +34,7 @@ func (mailService *MailService) Start() error { return nil }
 功能: Stop 优雅关闭全局邮件 Actor
 */
 func (mailService *MailService) Stop() error {
-	return actor.FinalizeProtoWith[mailactor.MailActorID](mailService.actorManager, &rpcpb.CenterMailShutdownAsk{})
+	return actor.FinalizeProto[mailactor.MailActorID](&rpcpb.CenterMailShutdownAsk{})
 }
 
 /*
@@ -91,8 +90,7 @@ func (mailService *MailService) HandleSendMail(req *rpcpb.CenterSendMailAsk) (*r
 			Count:  att.GetCount(),
 		})
 	}
-	ans, err := actor.CallProtoWith[*rpcpb.MailActorSendAnswer](
-		mailService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.MailActorSendAnswer](
 		mailactor.MailActorID{PlayerID: req.GetReceiverId()},
 		&rpcpb.MailActorSendAsk{
 			ReceiverServer: req.GetReceiverServer(),
@@ -113,8 +111,7 @@ func (mailService *MailService) HandleSendMail(req *rpcpb.CenterSendMailAsk) (*r
 功能: HandleListMail 查询玩家邮箱列表
 */
 func (mailService *MailService) HandleListMail(req *rpcpb.CenterListMailAsk) (*rpcpb.CenterListMailAnswer, error) {
-	ans, err := actor.CallProtoWith[*rpcpb.MailActorListAnswer](
-		mailService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.MailActorListAnswer](
 		mailactor.MailActorID{PlayerID: req.GetPlayerId()},
 		&rpcpb.MailActorListAsk{Category: req.GetCategory()},
 	)
@@ -128,8 +125,7 @@ func (mailService *MailService) HandleListMail(req *rpcpb.CenterListMailAsk) (*r
 功能: HandleReadMail 标记已读
 */
 func (mailService *MailService) HandleReadMail(req *rpcpb.CenterReadMailAsk) (*rpcpb.CenterReadMailAnswer, error) {
-	ans, err := actor.CallProtoWith[*rpcpb.MailActorReadAnswer](
-		mailService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.MailActorReadAnswer](
 		mailactor.MailActorID{PlayerID: req.GetPlayerId()},
 		&rpcpb.MailActorReadAsk{MailId: req.GetMailId()},
 	)
@@ -143,8 +139,7 @@ func (mailService *MailService) HandleReadMail(req *rpcpb.CenterReadMailAsk) (*r
 功能: HandleClaimMail 幂等核销邮件附件
 */
 func (mailService *MailService) HandleClaimMail(req *rpcpb.CenterClaimMailAsk) (*rpcpb.CenterClaimMailAnswer, error) {
-	ans, err := actor.CallProtoWith[*rpcpb.MailActorClaimAnswer](
-		mailService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.MailActorClaimAnswer](
 		mailactor.MailActorID{PlayerID: req.GetPlayerId()},
 		&rpcpb.MailActorClaimAsk{MailId: req.GetMailId()},
 	)
@@ -165,8 +160,7 @@ func (mailService *MailService) HandleClaimMail(req *rpcpb.CenterClaimMailAsk) (
 功能: HandleDeleteMail 删除邮件
 */
 func (mailService *MailService) HandleDeleteMail(req *rpcpb.CenterDeleteMailAsk) (*rpcpb.CenterDeleteMailAnswer, error) {
-	ans, err := actor.CallProtoWith[*rpcpb.MailActorDeleteAnswer](
-		mailService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.MailActorDeleteAnswer](
 		mailactor.MailActorID{PlayerID: req.GetPlayerId()},
 		&rpcpb.MailActorDeleteAsk{MailId: req.GetMailId()},
 	)

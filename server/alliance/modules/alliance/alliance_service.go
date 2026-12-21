@@ -15,7 +15,6 @@ import (
 单联盟业务领域对外唯一服务入口（管理 AllianceActor{AllianceID}）
 */
 type AllianceService struct {
-	actorManager       *actor.ActorManager             `inject:""` //向单联盟 AllianceActor 投递与调用邮箱消息
 	allianceMgrService *alliancemgr.AllianceMgrService `inject:""` //调用区服管理服务校验建盟重名与反查玩家所属联盟ID
 	allianceManager    *manager.AllianceManager        `inject:""` //执行单联盟成员、审批、帮助、科技与领地串行业务
 }
@@ -39,7 +38,7 @@ func (allianceService *AllianceService) Start() error { return nil }
 功能: Stop 停服优雅关闭所有活跃单联盟 AllianceActor
 */
 func (allianceService *AllianceService) Stop() error {
-	return actor.FinalizeProtoWith[allianceactor.AllianceActorID](allianceService.actorManager, &rpcpb.AllianceActorShutdownAsk{})
+	return actor.FinalizeProto[allianceactor.AllianceActorID](&rpcpb.AllianceActorShutdownAsk{})
 }
 
 /*
@@ -161,8 +160,7 @@ func (allianceService *AllianceService) HandleGetAllianceDetail(req *rpcpb.Allia
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcDetailAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorGetDetailAnswer](
-		allianceService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.AllianceActorGetDetailAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorGetDetailAsk{},
 	)
@@ -181,8 +179,7 @@ func (allianceService *AllianceService) HandleCreateAlliance(req *rpcpb.Alliance
 		return &rpcpb.AllianceRpcCreateAnswer{ErrorCode: errCode}, nil
 	}
 
-	actAns, err := actor.CallProtoWith[*rpcpb.AllianceActorInitNewAnswer](
-		allianceService.actorManager,
+	actAns, err := actor.CallProto[*rpcpb.AllianceActorInitNewAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorInitNewAsk{
 			AllianceId:      allianceID,
@@ -215,8 +212,7 @@ func (allianceService *AllianceService) HandleApplyAlliance(req *rpcpb.AllianceR
 	if allianceService.allianceMgrService.LookupPlayerAllianceID(req.GetSectorId(), req.GetPlayerId()) > 0 {
 		return &rpcpb.AllianceRpcApplyAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_ALREADY_IN)}, nil
 	}
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorApplyAnswer](
-		allianceService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.AllianceActorApplyAnswer](
 		allianceactor.AllianceActorID{AllianceID: req.GetAllianceId()},
 		&rpcpb.AllianceActorApplyAsk{
 			SectorId:        req.GetSectorId(),
@@ -241,8 +237,7 @@ func (allianceService *AllianceService) HandleApproveApply(req *rpcpb.AllianceRp
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcApproveAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorApproveAnswer](
-		allianceService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.AllianceActorApproveAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorApproveAsk{
 			OperatorId:  req.GetOperatorPlayerId(),
@@ -264,8 +259,7 @@ func (allianceService *AllianceService) HandleLeaveOrKick(req *rpcpb.AllianceRpc
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcLeaveKickAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorLeaveOrKickAnswer](
-		allianceService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.AllianceActorLeaveOrKickAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorLeaveOrKickAsk{
 			OperatorId: req.GetOperatorPlayerId(),
@@ -286,8 +280,7 @@ func (allianceService *AllianceService) HandleSetMemberRank(req *rpcpb.AllianceR
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcSetRankAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorSetRankAnswer](
-		allianceService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.AllianceActorSetRankAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorSetRankAsk{
 			OperatorId:   req.GetOperatorPlayerId(),
@@ -310,8 +303,7 @@ func (allianceService *AllianceService) HandleListHelp(req *rpcpb.AllianceRpcHel
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcHelpListAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorListHelpAnswer](
-		allianceService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.AllianceActorListHelpAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorListHelpAsk{PlayerId: req.GetPlayerId()},
 	)
@@ -329,8 +321,7 @@ func (allianceService *AllianceService) HandleRequestHelp(req *rpcpb.AllianceRpc
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcHelpRequestAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorRequestHelpAnswer](
-		allianceService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.AllianceActorRequestHelpAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorRequestHelpAsk{
 			PlayerId:        req.GetPlayerId(),
@@ -355,8 +346,7 @@ func (allianceService *AllianceService) HandleClickHelpAll(req *rpcpb.AllianceRp
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcHelpClickAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorClickHelpAllAnswer](
-		allianceService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.AllianceActorClickHelpAllAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorClickHelpAllAsk{
 			HelperId:   req.GetHelperId(),
@@ -377,8 +367,7 @@ func (allianceService *AllianceService) HandleDonateTech(req *rpcpb.AllianceRpcT
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcTechDonateAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorDonateTechAnswer](
-		allianceService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.AllianceActorDonateTechAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorDonateTechAsk{
 			PlayerId: req.GetPlayerId(),
@@ -405,8 +394,7 @@ func (allianceService *AllianceService) HandleReserveTerritory(req *rpcpb.Allian
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcReserveTerritoryAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorReserveTerritoryAnswer](
-		allianceService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.AllianceActorReserveTerritoryAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorReserveTerritoryAsk{
 			PlayerId: req.GetPlayerId(),
@@ -431,8 +419,7 @@ func (allianceService *AllianceService) HandleUpdateMemberServer(req *rpcpb.Alli
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcUpdateMemberServerAnswer{Ok: false}, nil
 	}
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorUpdateMemberAnswer](
-		allianceService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.AllianceActorUpdateMemberAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorUpdateMemberAsk{
 			PlayerId:        req.GetPlayerId(),
@@ -456,8 +443,7 @@ func (allianceService *AllianceService) HandleGetPlayerAlliance(req *rpcpb.Allia
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcGetPlayerAllianceAnswer{}, nil
 	}
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceActorGetPlayerInfoAnswer](
-		allianceService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.AllianceActorGetPlayerInfoAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorGetPlayerInfoAsk{PlayerId: req.GetPlayerId()},
 	)

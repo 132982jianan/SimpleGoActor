@@ -11,15 +11,14 @@ import (
 Center 节点排行榜 RankActor 消息注册器（实现 di.ActorHandler）
 */
 type RankActorHandler struct {
-	actorManager *actor.ActorManager `inject:""` //向 Actor 引擎挂载 RankActor 邮箱消息处理器
-	rankService  *rank.RankService   `inject:""` //维护 KvK 跨服个人、联盟与区服内存跳表三榜更新与查询
+	rankService *rank.RankService `inject:""` //维护 KvK 跨服个人、联盟与区服内存跳表三榜更新与查询
 }
 
 /*
 功能: RegisterActorHandlers 注册 RankActor 全部邮箱消息处理器
 */
 func (rankActorHandler *RankActorHandler) RegisterActorHandlers() {
-	rankBuilder := actor.ServeWith[rankactor.RankActorID, *rankactor.RankActorState](rankActorHandler.actorManager)
+	rankBuilder := actor.Serve[rankactor.RankActorID, *rankactor.RankActorState]()
 
 	/***************玩家请求***************/
 

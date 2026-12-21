@@ -12,7 +12,6 @@ import (
 独立联盟服分服索引管理领域对外唯一服务入口（管理 AllianceMgrActor{SectorID}）
 */
 type AllianceMgrService struct {
-	actorManager       *actor.ActorManager         `inject:""` //向 AllianceMgrActor 投递或同步调用邮箱消息
 	allianceMgrManager *manager.AllianceMgrManager `inject:""` //执行单区服联盟列表、重名校验与成员归属索引逻辑
 }
 
@@ -35,7 +34,7 @@ func (allianceMgrService *AllianceMgrService) Start() error { return nil }
 功能: Stop 停服优雅关闭全部区服 AllianceMgrActor
 */
 func (allianceMgrService *AllianceMgrService) Stop() error {
-	return actor.FinalizeProtoWith[mgractor.AllianceMgrActorID](allianceMgrService.actorManager, &rpcpb.AllianceMgrShutdownAsk{})
+	return actor.FinalizeProto[mgractor.AllianceMgrActorID](&rpcpb.AllianceMgrShutdownAsk{})
 }
 
 /*
@@ -109,8 +108,7 @@ func normalizeSectorID(sectorID int32) int32 {
 */
 func (allianceMgrService *AllianceMgrService) HandleListAlliances(req *rpcpb.AllianceRpcListAsk) (*rpcpb.AllianceRpcListAnswer, error) {
 	sectorID := normalizeSectorID(req.GetSectorId())
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceMgrListAnswer](
-		allianceMgrService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.AllianceMgrListAnswer](
 		mgractor.AllianceMgrActorID{SectorID: sectorID},
 		&rpcpb.AllianceMgrListAsk{Keyword: req.GetKeyword()},
 	)
@@ -125,8 +123,7 @@ func (allianceMgrService *AllianceMgrService) HandleListAlliances(req *rpcpb.All
 */
 func (allianceMgrService *AllianceMgrService) ReserveCreateAlliance(req *rpcpb.AllianceRpcCreateAsk) (int64, string, string, int32) {
 	sectorID := normalizeSectorID(req.GetSectorId())
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceMgrCreateAnswer](
-		allianceMgrService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.AllianceMgrCreateAnswer](
 		mgractor.AllianceMgrActorID{SectorID: sectorID},
 		&rpcpb.AllianceMgrCreateAsk{
 			SectorId: sectorID,
@@ -152,8 +149,7 @@ func (allianceMgrService *AllianceMgrService) ReserveCreateAlliance(req *rpcpb.A
 */
 func (allianceMgrService *AllianceMgrService) LookupPlayerAllianceID(sectorID int32, playerID int64) int64 {
 	sectorID = normalizeSectorID(sectorID)
-	ans, err := actor.CallProtoWith[*rpcpb.AllianceMgrLookupPlayerAnswer](
-		allianceMgrService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.AllianceMgrLookupPlayerAnswer](
 		mgractor.AllianceMgrActorID{SectorID: sectorID},
 		&rpcpb.AllianceMgrLookupPlayerAsk{PlayerId: playerID},
 	)

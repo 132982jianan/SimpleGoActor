@@ -11,7 +11,6 @@ import (
 单联盟 AllianceActor 消息注册器（实现 di.ActorHandler）
 */
 type AllianceActorHandler struct {
-	actorManager    *actor.ActorManager       `inject:""` //向 Actor 系统注册单联盟 AllianceActor 邮箱处理器
 	allianceService *alliance.AllianceService `inject:""` //提供单联盟串行业务与停服回调方法
 }
 
@@ -19,7 +18,7 @@ type AllianceActorHandler struct {
 功能: RegisterActorHandlers 注册单联盟 AllianceActor 全部邮箱消息处理器
 */
 func (allianceActorHandler *AllianceActorHandler) RegisterActorHandlers() {
-	allianceBuilder := actor.ServeWith[allianceactor.AllianceActorID, *allianceactor.AllianceActorState](allianceActorHandler.actorManager)
+	allianceBuilder := actor.Serve[allianceactor.AllianceActorID, *allianceactor.AllianceActorState]()
 
 	/***************玩家请求***************/
 

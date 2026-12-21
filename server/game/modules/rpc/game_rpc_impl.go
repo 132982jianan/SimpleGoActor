@@ -31,7 +31,6 @@ Game 逻辑服对外跨进程 gRPC 服务实现（常规服 game1/game2 与 KvK 
 type GameRpcImpl struct {
 	rpcpb.UnimplementedGameRpcServiceServer                                 //gRPC 生成的默认未实现游戏服接口内嵌基类
 	appConfig                               *config.AppConfig               `inject:""` //读取当前节点配置、业务服号、监听端口与运行模式
-	actorManager                            *actor.ActorManager             `inject:""` //直接向 PlayerActor 发起显式邮箱同步/异步投递
 	accountService                          *account.AccountService         `inject:""` //在 AccountActor 邮箱内串行处理账号登录认证与跨服顶号
 	playerService                           *player.PlayerService           `inject:""` //调度 PlayerActor 回发客户端消息、更新数据与持久化主档
 	slgWorldService                         *slgworld.SlgWorldService       `inject:""` //协调大地图落城、摘城、迁城、视口订阅、出征与部队召回
@@ -105,7 +104,7 @@ func (gameRpcImpl *GameRpcImpl) AllianceNotify(_ context.Context, ask *rpcpb.Gam
 	if ask.GetPlayerId() <= 0 {
 		return &rpcpb.GameAllianceNotifyAnswer{Ok: false}, nil
 	}
-	_ = gameRpcImpl.actorManager.PostProto(
+	_ = actor.PostProto(
 		playeractor.PlayerActorID{PlayerID: ask.GetPlayerId()},
 		&rpcpb.PlayerAllianceNotifyInternalAsk{
 			EventType:       ask.GetEventType(),
@@ -183,8 +182,7 @@ func (gameRpcImpl *GameRpcImpl) GmGrantPlayer(_ context.Context, ask *rpcpb.Game
 	}
 
 	// 1. 尝试显式调用在线 PlayerActor 邮箱实时发奖
-	ans, err := actor.CallProtoWith[*rpcpb.PlayerGmGrantInternalAnswer](
-		gameRpcImpl.actorManager,
+	ans, err := actor.CallProto[*rpcpb.PlayerGmGrantInternalAnswer](
 		playeractor.PlayerActorID{PlayerID: playerID},
 		&rpcpb.PlayerGmGrantInternalAsk{
 			Items:      ask.GetItems(),

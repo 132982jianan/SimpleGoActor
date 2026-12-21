@@ -35,15 +35,6 @@ message SessionSendMsgAnswer {
   bool ok = 1;  // 是否发送成功
 }
 
-// 登录成功后为会话绑定已认证账号与角色 ID
-message SessionBindAuthAsk {
-  string account   = 1;  // 已认证账号
-  int64  player_id = 2;  // 已绑定角色ID
-}
-message SessionBindAuthAnswer {
-  bool ok = 1;  // 是否成功
-}
-
 // 客户端 WebSocket 断连清理会话并通知账号下线
 message SessionDisconnectedAsk {
   string reason = 1;  // 断开原因
@@ -83,6 +74,8 @@ message AccountLoginInternalAnswer {
   bool   ok        = 1;  // 是否成功
   int32  code      = 2;  // ErrorCode
   int64  player_id = 3;  // 角色ID
+  string account   = 4;  // 已认证账号
+  bytes  brief_raw = 5;  // 序列化后的 clientpb.PlayerBrief
 }
 
 // 跨服同账号互踢驱逐旧会话并触发角色下线落盘

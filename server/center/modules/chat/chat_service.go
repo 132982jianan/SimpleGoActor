@@ -12,8 +12,7 @@ import (
 Center 节点聊天领域对外唯一服务入口（处理跨服战区与跨服联盟聊天）
 */
 type ChatService struct {
-	actorManager *actor.ActorManager  `inject:""` //用于按 ActorID 调度、投递或注册 ChatActor 邮箱消息
-	chatManager  *manager.ChatManager `inject:""` //在 ChatActor 内维护跨服聊天历史与全服广播转发
+	chatManager *manager.ChatManager `inject:""` //在 ChatActor 内维护跨服聊天历史与全服广播转发
 }
 
 /*
@@ -35,7 +34,7 @@ func (chatService *ChatService) Start() error { return nil }
 功能: Stop 优雅关闭聊天 ChatActor
 */
 func (chatService *ChatService) Stop() error {
-	return actor.FinalizeProtoWith[chatactor.ChatActorID](chatService.actorManager, &rpcpb.CenterCrossChatShutdownAsk{})
+	return actor.FinalizeProto[chatactor.ChatActorID](&rpcpb.CenterCrossChatShutdownAsk{})
 }
 
 /*
@@ -63,8 +62,7 @@ func (chatService *ChatService) HandleShutdownCrossChat(chatActor *chatactor.Cha
 功能: HandleSend 发送跨服战区或跨服联盟聊天消息
 */
 func (chatService *ChatService) HandleSend(req *rpcpb.CenterCrossChatSendAsk) (*rpcpb.CenterCrossChatSendAnswer, error) {
-	ans, err := actor.CallProtoWith[*rpcpb.ChatActorSendAnswer](
-		chatService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.ChatActorSendAnswer](
 		chatactor.ChatActorID{},
 		&rpcpb.ChatActorSendAsk{
 			Channel:         req.GetChannel(),
@@ -87,8 +85,7 @@ func (chatService *ChatService) HandleSend(req *rpcpb.CenterCrossChatSendAsk) (*
 功能: HandleHistory 查询跨服战区或联盟聊天历史记录
 */
 func (chatService *ChatService) HandleHistory(req *rpcpb.CenterCrossChatHistoryAsk) (*rpcpb.CenterCrossChatHistoryAnswer, error) {
-	ans, err := actor.CallProtoWith[*rpcpb.ChatActorHistoryAnswer](
-		chatService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.ChatActorHistoryAnswer](
 		chatactor.ChatActorID{},
 		&rpcpb.ChatActorHistoryAsk{
 			Channel:    req.GetChannel(),

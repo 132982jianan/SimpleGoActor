@@ -15,6 +15,13 @@ type SlgTransferService struct {
 }
 
 /*
+功能: PeekTransferToken 只读查询跨服切服登录 Token 对应的账号信息（不核销票据）
+*/
+func (slgTransferService *SlgTransferService) PeekTransferToken(token string) (*manager.TransferTokenEntry, bool) {
+	return slgTransferService.slgTransferManager.PeekTransferToken(token)
+}
+
+/*
 功能: ConsumeTransferToken 核验并一次性消费跨服切服登录 Token 防止重放
 */
 func (slgTransferService *SlgTransferService) ConsumeTransferToken(token string) (*manager.TransferTokenEntry, bool) {

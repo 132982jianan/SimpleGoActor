@@ -11,7 +11,6 @@ import (
 Center 节点 KvK 赛季总控 SlgKvkSupervisorActor 消息注册器（实现 di.ActorHandler）
 */
 type SlgKvkSupervisorActorHandler struct {
-	actorManager  *actor.ActorManager   `inject:""` //向 Actor 引擎挂载 SlgKvkSupervisorActor 邮箱消息处理器
 	slgKvkService *slgkvk.SlgKvkService `inject:""` //处理 KvK 赛季五阶段赛程状态机、积分统计与返乡调度
 }
 
@@ -19,7 +18,7 @@ type SlgKvkSupervisorActorHandler struct {
 功能: RegisterActorHandlers 注册 SlgKvkSupervisorActor 全部邮箱消息处理器
 */
 func (slgKvkSupervisorActorHandler *SlgKvkSupervisorActorHandler) RegisterActorHandlers() {
-	kvkBuilder := actor.ServeWith[kvkactor.SlgKvkSupervisorActorID, *kvkactor.SlgKvkSupervisorActorState](slgKvkSupervisorActorHandler.actorManager)
+	kvkBuilder := actor.Serve[kvkactor.SlgKvkSupervisorActorID, *kvkactor.SlgKvkSupervisorActorState]()
 
 	/***************玩家请求***************/
 

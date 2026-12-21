@@ -26,7 +26,6 @@ SLG 大地图领域对外唯一服务入口（管理单一 SlgMapActor，并实�
 */
 type SlgWorldService struct {
 	appConfig             *config.AppConfig              `inject:""` //读取当前节点配置、业务服号与运行模式
-	actorManager          *actor.ActorManager            `inject:""` //向唯一 SlgMapActor 发起显式同步/异步邮箱调用
 	idService             *id.IDService                  `inject:""` //为联盟集结发车大军分配全局唯一部队 ID
 	slgMapProtoManager    *manager.SlgMapProtoManager    `inject:""` //大地图客户端视图组装器（保留供依赖树可见）
 	slgMapPersistManager  *manager.SlgMapPersistManager  `inject:""` //管理大地图实体与部队 LF 风格纯内存错峰分页 BulkWrite 异步落盘
@@ -73,8 +72,7 @@ func (slgWorldService *SlgWorldService) Start() error {
 	}
 
 	// 2. 同步初始化唯一 SlgMapActor（恢复本服库持久化实体与部队 + 补刷 36 生态区野外配额）
-	if _, err := actor.CallProtoWith[*rpcpb.SlgMapInitAnswer](
-		slgWorldService.actorManager,
+	if _, err := actor.CallProto[*rpcpb.SlgMapInitAnswer](
 		slgWorldService.actorID(),
 		&rpcpb.SlgMapInitAsk{},
 	); err != nil {
@@ -99,12 +97,12 @@ func (slgWorldService *SlgWorldService) Start() error {
 			case <-marchTicker.C:
 				tickCount++
 				flushDb := tickCount%60 == 0
-				_ = slgWorldService.actorManager.PostProto(slgWorldService.actorID(), &rpcpb.SlgMapTickAsk{
+				_ = actor.PostProto(slgWorldService.actorID(), &rpcpb.SlgMapTickAsk{
 					NowMs:   clock.NowMillis(),
 					FlushDb: flushDb,
 				})
 			case <-macroTicker.C:
-				_ = slgWorldService.actorManager.PostProto(slgWorldService.actorID(), &rpcpb.SlgMapMacroTickAsk{
+				_ = actor.PostProto(slgWorldService.actorID(), &rpcpb.SlgMapMacroTickAsk{
 					NowMs: clock.NowMillis(),
 				})
 			}
@@ -124,7 +122,7 @@ func (slgWorldService *SlgWorldService) Stop() error {
 			close(slgWorldService.stopCh)
 		}
 	}
-	return actor.FinalizeProtoWith[mapactor.SlgMapActorID](slgWorldService.actorManager, &rpcpb.SlgMapShutdownAsk{})
+	return actor.FinalizeProto[mapactor.SlgMapActorID](&rpcpb.SlgMapShutdownAsk{})
 }
 
 ////////// 实现 playermgr.WorldCityHooks 与跨服主城协调接口 //////////
@@ -136,7 +134,7 @@ func (slgWorldService *SlgWorldService) EnsurePlayerCity(
 	playerID int64, nickname string, allianceID int64, allianceTag string,
 	homeSectorID int32, castleLevel int32, power int64, existingCityObjID int64,
 ) (int64, int32, int32, bool) {
-	ans, err := actor.CallProtoWith[*rpcpb.SlgMapEnsureCityAnswer](slgWorldService.actorManager, slgWorldService.actorID(), &rpcpb.SlgMapEnsureCityAsk{
+	ans, err := actor.CallProto[*rpcpb.SlgMapEnsureCityAnswer](slgWorldService.actorID(), &rpcpb.SlgMapEnsureCityAsk{
 		PlayerId:     playerID,
 		Nickname:     nickname,
 		AllianceId:   allianceID,
@@ -159,7 +157,7 @@ func (slgWorldService *SlgWorldService) SyncPlayerCityMeta(
 	playerID int64, nickname string, allianceID int64, allianceTag string,
 	castleLevel int32, power int64, shieldEndMs int64, wallHP int32, maxWallHP int32, burnEndMs int64,
 ) {
-	_ = slgWorldService.actorManager.PostProto(slgWorldService.actorID(), &rpcpb.SlgMapSyncCityMetaAsk{
+	_ = actor.PostProto(slgWorldService.actorID(), &rpcpb.SlgMapSyncCityMetaAsk{
 		PlayerId:    playerID,
 		Nickname:    nickname,
 		AllianceId:  allianceID,
@@ -177,7 +175,7 @@ func (slgWorldService *SlgWorldService) SyncPlayerCityMeta(
 功能: RemoveCityForTransfer 迁服迁出时从原服大地图彻底摘除玩家主城对象与索引
 */
 func (slgWorldService *SlgWorldService) RemoveCityForTransfer(playerID int64, cityObjID int64, checkMarch bool) (bool, clientpb.ErrorCode) {
-	ans, err := actor.CallProtoWith[*rpcpb.SlgMapRemoveCityAnswer](slgWorldService.actorManager, slgWorldService.actorID(), &rpcpb.SlgMapRemoveCityAsk{
+	ans, err := actor.CallProto[*rpcpb.SlgMapRemoveCityAnswer](slgWorldService.actorID(), &rpcpb.SlgMapRemoveCityAsk{
 		PlayerId:   playerID,
 		CityObjId:  cityObjID,
 		CheckMarch: checkMarch,
@@ -192,7 +190,7 @@ func (slgWorldService *SlgWorldService) RemoveCityForTransfer(playerID int64, ci
 功能: SetCityCrossShadow 玩家进出 KvK 时在原服主城设置或解除跨服虚影保护标记
 */
 func (slgWorldService *SlgWorldService) SetCityCrossShadow(playerID int64, shadow bool) bool {
-	ans, err := actor.CallProtoWith[*rpcpb.SlgMapSetShadowAnswer](slgWorldService.actorManager, slgWorldService.actorID(), &rpcpb.SlgMapSetShadowAsk{
+	ans, err := actor.CallProto[*rpcpb.SlgMapSetShadowAnswer](slgWorldService.actorID(), &rpcpb.SlgMapSetShadowAsk{
 		PlayerId:    playerID,
 		CrossShadow: shadow,
 	})
@@ -203,8 +201,7 @@ func (slgWorldService *SlgWorldService) SetCityCrossShadow(playerID int64, shado
 功能: CountActiveTroops 统计指定玩家当前在大地图行军或驻守的在外部队总数
 */
 func (slgWorldService *SlgWorldService) CountActiveTroops(playerID int64) int32 {
-	ans, err := actor.CallProtoWith[*rpcpb.SlgMapCountPlayerTroopsAnswer](
-		slgWorldService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.SlgMapCountPlayerTroopsAnswer](
 		slgWorldService.actorID(),
 		&rpcpb.SlgMapCountPlayerTroopsAsk{PlayerId: playerID},
 	)
@@ -218,8 +215,7 @@ func (slgWorldService *SlgWorldService) CountActiveTroops(playerID int64) int32 
 功能: ForceRecallAllTroops 跨服返乡或迁服前强制召回指定玩家全图所有在外部队并瞬时归城
 */
 func (slgWorldService *SlgWorldService) ForceRecallAllTroops(playerID int64) {
-	_, _ = actor.CallProtoWith[*rpcpb.SlgMapRecallAllOfPlayerAnswer](
-		slgWorldService.actorManager,
+	_, _ = actor.CallProto[*rpcpb.SlgMapRecallAllOfPlayerAnswer](
 		slgWorldService.actorID(),
 		&rpcpb.SlgMapRecallAllOfPlayerAsk{PlayerId: playerID},
 	)
@@ -231,8 +227,7 @@ func (slgWorldService *SlgWorldService) ForceRecallAllTroops(playerID int64) {
 func (slgWorldService *SlgWorldService) PlaceAllianceFlag(
 	playerID int64, nickname string, allianceID int64, allianceTag string, homeSectorID int32, objType clientpb.SlgMapObjType, x, y int32,
 ) (int64, clientpb.ErrorCode) {
-	ans, err := actor.CallProtoWith[*rpcpb.SlgMapPlaceFlagAnswer](
-		slgWorldService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.SlgMapPlaceFlagAnswer](
 		slgWorldService.actorID(),
 		&rpcpb.SlgMapPlaceFlagAsk{
 			PlayerId:     playerID,
@@ -264,7 +259,7 @@ func (slgWorldService *SlgWorldService) PostBroadcastBattleFrame(frame *clientpb
 	if err != nil {
 		return
 	}
-	_ = slgWorldService.actorManager.PostProto(
+	_ = actor.PostProto(
 		slgWorldService.actorID(),
 		&rpcpb.SlgMapBroadcastBattleAsk{FrameRaw: raw},
 	)
@@ -275,7 +270,7 @@ func (slgWorldService *SlgWorldService) PostBroadcastBattleFrame(frame *clientpb
 */
 func (slgWorldService *SlgWorldService) PostBattleFinished(result battlemgr.BattleFinishResult) {
 	raw, _ := json.Marshal(result)
-	_ = slgWorldService.actorManager.PostProto(
+	_ = actor.PostProto(
 		slgWorldService.actorID(),
 		&rpcpb.SlgMapBattleFinishedAsk{ResultJson: raw},
 	)
@@ -291,7 +286,7 @@ func (slgWorldService *SlgWorldService) PostLaunchRallyArmy(payload rallymgr.Ral
 	}
 	troopDoc := manager.BuildTroopForRallyLaunch(payload, troopID)
 	raw, _ := json.Marshal(troopDoc)
-	_ = slgWorldService.actorManager.PostProto(
+	_ = actor.PostProto(
 		slgWorldService.actorID(),
 		&rpcpb.SlgMapSpawnTroopAsk{
 			PlayerId:  payload.LeaderPlayerID,

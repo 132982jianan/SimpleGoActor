@@ -13,8 +13,7 @@ import (
 Center 节点排行榜领域对外唯一服务入口（维护 KvK 内存跳表三榜）
 */
 type RankService struct {
-	actorManager *actor.ActorManager  `inject:""` //用于按 ActorID 调度、投递或注册 RankActor 邮箱消息
-	rankManager  *manager.RankManager `inject:""` //在 RankActor 内执行跨服跳表三榜增分、查询与导出
+	rankManager *manager.RankManager `inject:""` //在 RankActor 内执行跨服跳表三榜增分、查询与导出
 }
 
 /*
@@ -36,7 +35,7 @@ func (rankService *RankService) Start() error { return nil }
 功能: Stop 优雅关闭跳表排行 RankActor
 */
 func (rankService *RankService) Stop() error {
-	return actor.FinalizeProtoWith[rankactor.RankActorID](rankService.actorManager, &rpcpb.CenterCrossRankShutdownAsk{})
+	return actor.FinalizeProto[rankactor.RankActorID](&rpcpb.CenterCrossRankShutdownAsk{})
 }
 
 /*
@@ -78,8 +77,7 @@ func (rankService *RankService) HandleShutdownCrossRank(rankActor *rankactor.Ran
 功能: HandleReportScore 上报 KvK 个人/联盟/区服阵营积分
 */
 func (rankService *RankService) HandleReportScore(req *rpcpb.CenterKvkReportScoreAsk) (int64, error) {
-	ans, err := actor.CallProtoWith[*rpcpb.RankActorAddScoreAnswer](
-		rankService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.RankActorAddScoreAnswer](
 		rankactor.RankActorID{},
 		&rpcpb.RankActorAddScoreAsk{
 			PlayerId:     req.GetPlayerId(),
@@ -102,8 +100,7 @@ func (rankService *RankService) HandleReportScore(req *rpcpb.CenterKvkReportScor
 功能: HandleQueryRank 查询 KvK 跨服排行榜 Top-N 与自身名次
 */
 func (rankService *RankService) HandleQueryRank(req *rpcpb.CenterCrossRankQueryAsk) (*rpcpb.CenterCrossRankQueryAnswer, error) {
-	ans, err := actor.CallProtoWith[*rpcpb.RankActorQueryAnswer](
-		rankService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.RankActorQueryAnswer](
 		rankactor.RankActorID{},
 		&rpcpb.RankActorQueryAsk{
 			RankType: req.GetRankType(),
@@ -124,8 +121,7 @@ func (rankService *RankService) HandleQueryRank(req *rpcpb.CenterCrossRankQueryA
 功能: ExportSnapshot 导出当前全部 KvK 榜单快照（供 KvK 赛季结算与信息面板读取）
 */
 func (rankService *RankService) ExportSnapshot() ([]rankmodel.RankMeta, []rankmodel.RankMeta) {
-	ans, err := actor.CallProtoWith[*rpcpb.RankActorExportAnswer](
-		rankService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.RankActorExportAnswer](
 		rankactor.RankActorID{},
 		&rpcpb.RankActorExportAsk{},
 	)
@@ -163,8 +159,7 @@ func (rankService *RankService) ExportSnapshot() ([]rankmodel.RankMeta, []rankmo
 功能: ResetAll 重置新赛季 KvK 三榜
 */
 func (rankService *RankService) ResetAll() {
-	_, _ = actor.CallProtoWith[*rpcpb.RankActorResetAnswer](
-		rankService.actorManager,
+	_, _ = actor.CallProto[*rpcpb.RankActorResetAnswer](
 		rankactor.RankActorID{},
 		&rpcpb.RankActorResetAsk{},
 	)

@@ -19,9 +19,8 @@ import (
 本服内存跳表排行与 KvK 跨服排行查询代理对外唯一服务入口
 */
 type RankService struct {
-	appConfig    *config.AppConfig    `inject:""` //读取当前节点配置、业务服号、监听端口与运行模式
-	actorManager *actor.ActorManager  `inject:""` //用于按 ActorID 调度、投递或注册各类业务 Actor 消息
-	rankManager  *manager.RankManager `inject:""` //在 ServerRankActor 内执行本服跳表排行更新、查询与定时刷盘
+	appConfig   *config.AppConfig    `inject:""` //读取当前节点配置、业务服号、监听端口与运行模式
+	rankManager *manager.RankManager `inject:""` //在 ServerRankActor 内执行本服跳表排行更新、查询与定时刷盘
 
 	stopCh chan struct{} //通知后台常驻协程优雅退出的关闭信号通道
 }
@@ -63,7 +62,7 @@ func (rankService *RankService) Start() error {
 			case <-rankService.stopCh:
 				return
 			case <-ticker.C:
-				_ = rankService.actorManager.PostProto(rankService.actorID(), &rpcpb.ServerRankFlushAsk{})
+				_ = actor.PostProto(rankService.actorID(), &rpcpb.ServerRankFlushAsk{})
 			}
 		}
 	}()
@@ -81,7 +80,7 @@ func (rankService *RankService) Stop() error {
 			close(rankService.stopCh)
 		}
 	}
-	return actor.FinalizeProtoWith[rankactor.ServerRankActorID](rankService.actorManager, &rpcpb.ServerRankShutdownAsk{})
+	return actor.FinalizeProto[rankactor.ServerRankActorID](&rpcpb.ServerRankShutdownAsk{})
 }
 
 /*
@@ -123,7 +122,7 @@ func (rankService *RankService) HandleShutdownServerRank(rankActor *rankactor.Se
 功能: PostUpdateScore 异步更新本服跳表分值（战力/击杀/联盟战力）
 */
 func (rankService *RankService) PostUpdateScore(rankType clientpb.RankType, entityID int64, name string, tag string, sectorID int32, score int64) {
-	_ = rankService.actorManager.PostProto(rankService.actorID(), &rpcpb.ServerRankUpsertAsk{
+	_ = actor.PostProto(rankService.actorID(), &rpcpb.ServerRankUpsertAsk{
 		RankType: int32(rankType),
 		EntityId: entityID,
 		Name:     name,
@@ -137,7 +136,7 @@ func (rankService *RankService) PostUpdateScore(rankType clientpb.RankType, enti
 功能: PostRemovePlayer 迁服时从本服跳表摘除玩家条目
 */
 func (rankService *RankService) PostRemovePlayer(playerID int64) {
-	_ = rankService.actorManager.PostProto(rankService.actorID(), &rpcpb.ServerRankDeleteAsk{
+	_ = actor.PostProto(rankService.actorID(), &rpcpb.ServerRankDeleteAsk{
 		RankType: 0,
 		EntityId: playerID,
 	})
@@ -170,8 +169,7 @@ func (rankService *RankService) QueryRank(rankType clientpb.RankType, topN int32
 		return &resp
 	}
 
-	ans, err := actor.CallProtoWith[*rpcpb.ServerRankQueryAnswer](
-		rankService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.ServerRankQueryAnswer](
 		rankService.actorID(),
 		&rpcpb.ServerRankQueryAsk{
 			RankType: int32(rankType),

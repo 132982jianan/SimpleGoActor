@@ -26,7 +26,6 @@ type GameNotifier func(targetServerID int32, ask *rpcpb.GameAllianceNotifyAsk)
 负责在单联盟 AllianceActor 邮箱内串行处理成员/审批/帮助/科技/领地业务
 */
 type AllianceManager struct {
-	actorManager         *actor.ActorManager   `inject:""` //直接向 AllianceMgrActor 发送绑定、解绑、摘要与解散邮箱消息
 	allianceProtoManager *AllianceProtoManager `inject:""` //将联盟状态快照组装为客户端 AllianceDetail Protobuf
 
 	notifier GameNotifier //联盟服向游戏服回推事件的可替换通知回调（便于单测拦截）
@@ -176,7 +175,7 @@ func (allianceManager *AllianceManager) recalcPowerAndSyncSummary(state *allianc
 	state.Alliance.Power = totalPower
 	allianceManager.saveAllianceDoc(state.Alliance)
 
-	_ = allianceManager.actorManager.PostProto(
+	_ = actor.PostProto(
 		mgractor.AllianceMgrActorID{SectorID: state.Alliance.SectorID},
 		&rpcpb.AllianceMgrUpdateSummaryAsk{
 			AllianceId:  state.Alliance.AllianceID,
@@ -388,8 +387,7 @@ func (allianceManager *AllianceManager) HandleReviewAllianceApply(
 	if len(state.MemberMap) >= allianceManager.maxAllianceMembers() {
 		return &rpcpb.AllianceActorApproveAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_FULL)}, nil
 	}
-	bindAns, bindErr := actor.CallProtoWith[*rpcpb.AllianceMgrBindPlayerAnswer](
-		allianceManager.actorManager,
+	bindAns, bindErr := actor.CallProto[*rpcpb.AllianceMgrBindPlayerAnswer](
 		mgractor.AllianceMgrActorID{SectorID: allianceDoc.SectorID},
 		&rpcpb.AllianceMgrBindPlayerAsk{PlayerId: ask.GetApplicantId(), AllianceId: allianceDoc.AllianceID},
 	)
@@ -487,7 +485,7 @@ func (allianceManager *AllianceManager) HandleLeaveOrKickMember(
 	if mongo.Db.DbAllianceMember != nil {
 		_, _ = mongo.Db.DbAllianceMember.DeleteOne(targetID)
 	}
-	_ = allianceManager.actorManager.PostProto(
+	_ = actor.PostProto(
 		mgractor.AllianceMgrActorID{SectorID: allianceDoc.SectorID},
 		&rpcpb.AllianceMgrUnbindPlayerAsk{PlayerId: targetID},
 	)
@@ -517,7 +515,7 @@ func (allianceManager *AllianceManager) HandleLeaveOrKickMember(
 		if mongo.Db.DbAlliance != nil {
 			_, _ = mongo.Db.DbAlliance.DeleteOne(allianceDoc.AllianceID)
 		}
-		_ = allianceManager.actorManager.PostProto(
+		_ = actor.PostProto(
 			mgractor.AllianceMgrActorID{SectorID: allianceDoc.SectorID},
 			&rpcpb.AllianceMgrDeleteAllianceAsk{AllianceId: allianceDoc.AllianceID},
 		)

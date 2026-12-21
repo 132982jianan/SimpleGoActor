@@ -11,7 +11,6 @@ import (
 Game 节点联盟集结仲裁者 SlgRallyActor 消息注册器（实现 di.ActorHandler）
 */
 type SlgRallyActorHandler struct {
-	actorManager    *actor.ActorManager       `inject:""` //向 Actor 引擎挂载 SlgRallyActor 邮箱消息处理器
 	slgRallyService *slgrally.SlgRallyService `inject:""` //处理集结房间创建、加入、成员到达、踢人解散与倒计时发车
 }
 
@@ -19,7 +18,7 @@ type SlgRallyActorHandler struct {
 功能: RegisterActorHandlers 注册 SlgRallyActor 全部邮箱消息处理器
 */
 func (slgRallyActorHandler *SlgRallyActorHandler) RegisterActorHandlers() {
-	rallyBuilder := actor.ServeWith[rallyactor.SlgRallyActorID, *rallyactor.SlgRallyActorState](slgRallyActorHandler.actorManager)
+	rallyBuilder := actor.Serve[rallyactor.SlgRallyActorID, *rallyactor.SlgRallyActorState]()
 
 	/***************玩家请求***************/
 

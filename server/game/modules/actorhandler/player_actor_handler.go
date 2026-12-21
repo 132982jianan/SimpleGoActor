@@ -11,7 +11,6 @@ import (
 Game 节点 PlayerActor 消息注册器（实现 di.ActorHandler）
 */
 type PlayerActorHandler struct {
-	actorManager  *actor.ActorManager   `inject:""` //用于按 ActorID 调度、投递或注册各类业务 Actor 消息
 	playerService *player.PlayerService `inject:""` //调度 PlayerActor 回发客户端消息、更新数据与持久化主档
 }
 
@@ -19,7 +18,7 @@ type PlayerActorHandler struct {
 功能: RegisterActorHandlers 注册 PlayerActor 全部邮箱消息处理器
 */
 func (playerActorHandler *PlayerActorHandler) RegisterActorHandlers() {
-	playerBuilder := actor.ServeWith[playeractor.PlayerActorID, *playeractor.PlayerActorState](playerActorHandler.actorManager)
+	playerBuilder := actor.Serve[playeractor.PlayerActorID, *playeractor.PlayerActorState]()
 
 	/***************玩家请求***************/
 

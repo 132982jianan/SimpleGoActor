@@ -11,15 +11,14 @@ import (
 Center 节点玩家全局跨服邮箱 MailActor 消息注册器（实现 di.ActorHandler）
 */
 type MailActorHandler struct {
-	actorManager *actor.ActorManager `inject:""` //向 Actor 引擎挂载 MailActor 邮箱消息处理器
-	mailService  *mail.MailService   `inject:""` //处理玩家跨服全局邮件发件、查询、已读、领奖核销与删除
+	mailService *mail.MailService `inject:""` //处理玩家跨服全局邮件发件、查询、已读、领奖核销与删除
 }
 
 /*
 功能: RegisterActorHandlers 注册 MailActor 全部邮箱消息处理器
 */
 func (mailActorHandler *MailActorHandler) RegisterActorHandlers() {
-	mailBuilder := actor.ServeWith[mailactor.MailActorID, *mailactor.MailActorState](mailActorHandler.actorManager)
+	mailBuilder := actor.Serve[mailactor.MailActorID, *mailactor.MailActorState]()
 
 	/***************玩家请求***************/
 

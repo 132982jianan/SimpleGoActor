@@ -33,7 +33,6 @@ import (
 */
 type SlgMapMarchManager struct {
 	appConfig          *config.AppConfig           `inject:""` //读取当前游戏服业务服号与运行模式（normal/kvk）
-	actorManager       *actor.ActorManager         `inject:""` //向 SlgBattleActor 与 PlayerActor 发起显式单向邮箱投递
 	idService          *id.IDService               `inject:""` //生成全局唯一实时战局 ID 与集结大军部队 ID
 	playerService      *player.PlayerService       `inject:""` //向九宫格观察者推送实时战斗帧与敌袭告警
 	slgBattleService   *slgbattle.SlgBattleService `inject:""` //异步拉起或增援独立 1Hz 实时战斗 SlgBattleActor
@@ -123,7 +122,7 @@ func (slgMapMarchManager *SlgMapMarchManager) HandleRedirectMapTroop(
 
 	// 2. 若部队正在实时战斗中，直接将走位或切换锁定目标指令异步转发给 SlgBattleActor
 	if battleID := state.TroopBattleID[troop.TroopID]; battleID > 0 {
-		_ = slgMapMarchManager.actorManager.PostProto(
+		_ = actor.PostProto(
 			battleactor.SlgBattleActorID{BattleID: battleID},
 			&rpcpb.SlgBattleRedirectAsk{
 				UnitEntityId:  troop.TroopID,
@@ -229,7 +228,7 @@ func (slgMapMarchManager *SlgMapMarchManager) HandleRecallMapTroop(
 		return &rpcpb.SlgMapRecallTroopAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_SLG_TROOP_NOT_FOUND)}, nil
 	}
 	if battleID := state.TroopBattleID[troop.TroopID]; battleID > 0 {
-		_ = slgMapMarchManager.actorManager.PostProto(
+		_ = actor.PostProto(
 			battleactor.SlgBattleActorID{BattleID: battleID},
 			&rpcpb.SlgBattleRetreatAsk{UnitEntityId: troop.TroopID},
 		)
@@ -263,7 +262,7 @@ func (slgMapMarchManager *SlgMapMarchManager) HandleRecallAllMapPlayerTroops(
 			continue
 		}
 		if battleID := state.TroopBattleID[troopID]; battleID > 0 {
-			_ = slgMapMarchManager.actorManager.PostProto(
+			_ = actor.PostProto(
 				battleactor.SlgBattleActorID{BattleID: battleID},
 				&rpcpb.SlgBattleRetreatAsk{UnitEntityId: troopID},
 			)
@@ -633,7 +632,7 @@ func (slgMapMarchManager *SlgMapMarchManager) onTroopArrived(state *mapactor.Slg
 					delivered[itemID] = amt * maputil.AllianceTradeTaxRatePct / 100
 				}
 			}
-			_ = slgMapMarchManager.actorManager.PostProto(
+			_ = actor.PostProto(
 				playeractor.PlayerActorID{PlayerID: obj.OwnerPlayerID},
 				&rpcpb.PlayerMarchReturnAsk{RewardItems: delivered},
 			)
@@ -949,8 +948,7 @@ func (slgMapMarchManager *SlgMapMarchManager) settleBattleResult(state *mapactor
 						maputil.ResourceItemStone: maputil.SiegeLootStone,
 						maputil.ResourceItemGold:  maputil.SiegeLootGold,
 					}
-					if ans, err := actor.CallProtoWith[*rpcpb.PlayerCityAttackedAnswer](
-						slgMapMarchManager.actorManager,
+					if ans, err := actor.CallProto[*rpcpb.PlayerCityAttackedAnswer](
 						playeractor.PlayerActorID{PlayerID: obj.OwnerPlayerID},
 						&rpcpb.PlayerCityAttackedAsk{
 							WallDamage:  maputil.CitySiegeWallDamage,
@@ -1051,7 +1049,7 @@ func (slgMapMarchManager *SlgMapMarchManager) creditTroopBackHome(troop *db.DbSl
 	if slgMapMarchManager.appConfig != nil && slgMapMarchManager.appConfig.Node.IsKvkMode() && troop.KillsGain > 0 {
 		kvkScore = troop.KillsGain * 10
 	}
-	_ = slgMapMarchManager.actorManager.PostProto(
+	_ = actor.PostProto(
 		playeractor.PlayerActorID{PlayerID: troop.OwnerPlayerID},
 		&rpcpb.PlayerMarchReturnAsk{
 			TroopId:        troop.TroopID,

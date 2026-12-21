@@ -91,6 +91,35 @@ func (sessionManager *SessionManager) HandleSessionClientMsg(
 }
 
 /*
+功能: SendProtoDirect 在当前 SessionActor 协程内直接序列化并向客户端连接写出 Protobuf 消息
+*/
+func (sessionManager *SessionManager) SendProtoDirect(
+	sessionActor *sessionactor.SessionActor,
+	msgID clientpb.MsgId,
+	protoMessage proto.Message,
+) {
+	if sessionActor == nil || sessionActor.State.ConnWriter == nil || protoMessage == nil {
+		return
+	}
+	bodyBytes, err := proto.Marshal(protoMessage)
+	if err != nil {
+		slog.Error("marshal direct session proto failed",
+			"sessionId", sessionActor.State.SessionID,
+			"msgId", msgID.String(),
+			"error", err,
+		)
+		return
+	}
+	if sendErr := sessionActor.State.ConnWriter.SendClientMsg(int32(msgID), 0, bodyBytes); sendErr != nil {
+		slog.Debug("session direct send client msg failed",
+			"sessionId", sessionActor.State.SessionID,
+			"msgId", msgID.String(),
+			"error", sendErr,
+		)
+	}
+}
+
+/*
 功能: HandleHeartBeat 在 SessionActor 邮箱内直接处理客户端心跳并回复服务端分布式逻辑时间
 */
 func (sessionManager *SessionManager) HandleHeartBeat(sessionActor *sessionactor.SessionActor) {
@@ -126,22 +155,6 @@ func (sessionManager *SessionManager) HandleSessionSendMsg(
 		return &rpcpb.SessionSendMsgAnswer{Ok: false}, nil
 	}
 	return &rpcpb.SessionSendMsgAnswer{Ok: true}, nil
-}
-
-/*
-功能: HandleSessionBindAuth 在会话上绑定已登录账号与角色 ID
-*/
-func (sessionManager *SessionManager) HandleSessionBindAuth(
-	sessionActor *sessionactor.SessionActor,
-	ask *rpcpb.SessionBindAuthAsk,
-) (*rpcpb.SessionBindAuthAnswer, error) {
-	if ask.GetAccount() != "" {
-		sessionActor.State.Account = ask.GetAccount()
-	}
-	if ask.GetPlayerId() > 0 {
-		sessionActor.State.PlayerID = ask.GetPlayerId()
-	}
-	return &rpcpb.SessionBindAuthAnswer{Ok: true}, nil
 }
 
 /*

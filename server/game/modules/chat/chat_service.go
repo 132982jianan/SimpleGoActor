@@ -16,9 +16,8 @@ import (
 本服世界聊天与联盟/跨服聊天代理唯一服务入口
 */
 type ChatService struct {
-	appConfig    *config.AppConfig    `inject:""` //读取当前节点配置、业务服号、监听端口与运行模式
-	actorManager *actor.ActorManager  `inject:""` //用于按 ActorID 调度、投递或注册各类业务 Actor 消息
-	chatManager  *manager.ChatManager `inject:""` //在 ServerChatActor 内维护本服世界聊天历史与在线广播
+	appConfig   *config.AppConfig    `inject:""` //读取当前节点配置、业务服号、监听端口与运行模式
+	chatManager *manager.ChatManager `inject:""` //在 ServerChatActor 内维护本服世界聊天历史与在线广播
 }
 
 /*
@@ -40,7 +39,7 @@ func (chatService *ChatService) Start() error { return nil }
 功能: Stop 优雅停止当前服务并释放网络连接、定时任务与 Actor 资源
 */
 func (chatService *ChatService) Stop() error {
-	return actor.FinalizeProtoWith[chatactor.ServerChatActorID](chatService.actorManager, &rpcpb.ServerChatShutdownAsk{})
+	return actor.FinalizeProto[chatactor.ServerChatActorID](&rpcpb.ServerChatShutdownAsk{})
 }
 
 /*
@@ -102,8 +101,7 @@ func (chatService *ChatService) History(channel clientpb.ChatChannel, allianceID
 		return &resp
 	}
 
-	ans, err := actor.CallProtoWith[*rpcpb.ServerChatHistoryAnswer](
-		chatService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.ServerChatHistoryAnswer](
 		chatService.actorID(),
 		&rpcpb.ServerChatHistoryAsk{},
 	)
@@ -178,8 +176,7 @@ func (chatService *ChatService) Send(
 		return &clientpb.ChatSendResp{Code: clientpb.ErrorCode_ERROR_CODE_OK, Message: &msg}
 	}
 
-	ans, err := actor.CallProtoWith[*rpcpb.ServerChatSendAnswer](
-		chatService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.ServerChatSendAnswer](
 		chatService.actorID(),
 		&rpcpb.ServerChatSendAsk{
 			SenderId:     senderID,

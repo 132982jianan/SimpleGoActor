@@ -16,7 +16,6 @@ import (
 Center KvK 赛程协调领域对外唯一服务入口
 */
 type SlgKvkService struct {
-	actorManager  *actor.ActorManager    `inject:""` //用于按 ActorID 调度、投递或注册各类业务 Actor 消息
 	slgKvkManager *manager.SlgKvkManager `inject:""` //在 SlgKvkSupervisorActor 内推进 KvK 赛季状态机与发奖结算
 
 	stopCh chan struct{} //通知后台常驻协程优雅退出的关闭信号通道
@@ -47,7 +46,7 @@ func (slgKvkService *SlgKvkService) Start() error {
 			case <-slgKvkService.stopCh:
 				return
 			case <-ticker.C:
-				_ = slgKvkService.actorManager.PostProto(kvkactor.SlgKvkSupervisorActorID{}, &rpcpb.KvkActorTickAsk{})
+				_ = actor.PostProto(kvkactor.SlgKvkSupervisorActorID{}, &rpcpb.KvkActorTickAsk{})
 			}
 		}
 	}()
@@ -65,7 +64,7 @@ func (slgKvkService *SlgKvkService) Stop() error {
 			close(slgKvkService.stopCh)
 		}
 	}
-	return actor.FinalizeProtoWith[kvkactor.SlgKvkSupervisorActorID](slgKvkService.actorManager, &rpcpb.CenterKvkShutdownAsk{})
+	return actor.FinalizeProto[kvkactor.SlgKvkSupervisorActorID](&rpcpb.CenterKvkShutdownAsk{})
 }
 
 /*
@@ -100,8 +99,7 @@ func (slgKvkService *SlgKvkService) HandleShutdownKvkSupervisor(kvkActor *kvkact
 功能: HandleGetInfo 查询当前 KvK 赛季状态与阵营积分
 */
 func (slgKvkService *SlgKvkService) HandleGetInfo(playerID int64) (*rpcpb.CenterKvkGetInfoAnswer, error) {
-	ans, err := actor.CallProtoWith[*rpcpb.KvkActorGetInfoAnswer](
-		slgKvkService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.KvkActorGetInfoAnswer](
 		kvkactor.SlgKvkSupervisorActorID{},
 		&rpcpb.KvkActorGetInfoAsk{PlayerId: playerID},
 	)
@@ -125,8 +123,7 @@ func (slgKvkService *SlgKvkService) HandleGetInfo(playerID int64) (*rpcpb.Center
 功能: HandleAdminAdvancePhase GM 手动推进 KvK 阶段
 */
 func (slgKvkService *SlgKvkService) HandleAdminAdvancePhase(targetPhase int32) (*rpcpb.CenterKvkAdminAdvanceAnswer, error) {
-	ans, err := actor.CallProtoWith[*rpcpb.KvkActorAdvanceAnswer](
-		slgKvkService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.KvkActorAdvanceAnswer](
 		kvkactor.SlgKvkSupervisorActorID{},
 		&rpcpb.KvkActorAdvanceAsk{TargetPhase: targetPhase},
 	)

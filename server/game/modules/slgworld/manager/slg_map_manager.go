@@ -26,7 +26,6 @@ import (
 */
 type SlgMapManager struct {
 	appConfig            *config.AppConfig     `inject:""` //读取当前游戏服业务服号与运行模式（normal/kvk）
-	actorManager         *actor.ActorManager   `inject:""` //向 PlayerActor 投递城防归零强制打飞后的坐标同步通知
 	idService            *id.IDService         `inject:""` //生成全局唯一的大地图静态实体 ID
 	playerService        *player.PlayerService `inject:""` //向在线玩家实时推送视口快照、增量 Delta 与宏观沙盘
 	slgMapProtoManager   *SlgMapProtoManager   `inject:""` //将静态实体、部队与宏观沙盘状态组装为客户端 Protobuf 视图
@@ -618,7 +617,7 @@ func (slgMapManager *SlgMapManager) ForceFlyAwayBrokenCity(state *mapactor.SlgMa
 
 	// 3. 异步单向通知守方 PlayerActor 更新坐标、重置满城防并投递被打飞系统邮件（严禁反向同步 Call）
 	if cityObj.OwnerPlayerID > 0 {
-		_ = slgMapManager.actorManager.PostProto(
+		_ = actor.PostProto(
 			playeractor.PlayerActorID{PlayerID: cityObj.OwnerPlayerID},
 			&rpcpb.PlayerCityForcedRelocateAsk{
 				OldX: oldX,

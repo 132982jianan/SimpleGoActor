@@ -26,7 +26,6 @@ type RallyLaunchCallback interface {
 在 SlgRallyActor 邮箱内串行仲裁集结全生命周期（绝不吞兵）
 */
 type SlgRallyManager struct {
-	actorManager         *actor.ActorManager   `inject:""`         //直接向 PlayerActor 异步退兵归城（零吞兵）
 	rallyLaunchCallback  RallyLaunchCallback   `inject:"optional"` //回调 SlgWorldService 在大地图生成集结大军
 	slgRallyProtoManager *SlgRallyProtoManager `inject:""`         //统计集结兵力并组装客户端集结视图 Protobuf
 }
@@ -42,10 +41,10 @@ func (slgRallyManager *SlgRallyManager) SetLaunchCallback(cb RallyLaunchCallback
 功能: refundMember 集结解散或踢人时将指定成员投入的兵力与统帅安全退还回城
 */
 func (slgRallyManager *SlgRallyManager) refundMember(member *rallymodel.RallyMember) {
-	if slgRallyManager.actorManager == nil || member == nil {
+	if !actor.HasDefaultActorManager() || member == nil {
 		return
 	}
-	_ = slgRallyManager.actorManager.PostProto(
+	_ = actor.PostProto(
 		playeractor.PlayerActorID{PlayerID: member.PlayerID},
 		&rpcpb.PlayerMarchReturnAsk{
 			TroopId:        0,

@@ -21,6 +21,13 @@ func SetDefaultActorManager(actorManager *ActorManager) {
 }
 
 /*
+功能: HasDefaultActorManager 返回当前进程默认全局 ActorManager 是否已初始化
+*/
+func HasDefaultActorManager() bool {
+	return defaultActorManagerRef.Load() != nil
+}
+
+/*
 功能: defaultActorManager 获取全局默认 ActorManager 单例实例
 */
 func defaultActorManager() *ActorManager {

@@ -28,7 +28,6 @@ import (
 */
 type SlgWorldMarchManager struct {
 	appConfig     *config.AppConfig     `inject:""` //读取当前游戏服 ID 与运行模式（normal/kvk）
-	actorManager  *actor.ActorManager   `inject:""` //向唯一 SlgMapActor 调度大地图落队、改道、加速与召回指令
 	idService     *id.IDService         `inject:""` //生成全局唯一的大地图行军部队雪花 ID
 	playerService *player.PlayerService `inject:""` //向客户端下发协议响应、主城快照与敌袭红光告警
 }
@@ -47,8 +46,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) resolveTargetObjBrief(objID in
 	if objID <= 0 {
 		return nil, false
 	}
-	ans, err := actor.CallProtoWith[*rpcpb.SlgMapObjDetailAnswer](
-		slgWorldMarchManager.actorManager,
+	ans, err := actor.CallProto[*rpcpb.SlgMapObjDetailAnswer](
 		slgWorldMarchManager.mapActorID(),
 		&rpcpb.SlgMapObjDetailAsk{ObjId: objID},
 	)
@@ -265,8 +263,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchCreate(playerActor 
 	}
 
 	raw, _ := json.Marshal(troopDoc)
-	ans, err := actor.CallProtoWith[*rpcpb.SlgMapSpawnTroopAnswer](
-		slgWorldMarchManager.actorManager,
+	ans, err := actor.CallProto[*rpcpb.SlgMapSpawnTroopAnswer](
 		slgWorldMarchManager.mapActorID(),
 		&rpcpb.SlgMapSpawnTroopAsk{
 			PlayerId:  player.Doc.PlayerID,
@@ -315,8 +312,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchCreate(playerActor 
 功能: HandleMarchRedirect 处理大地图自由行军改道或战中拉扯换目标指令
 */
 func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchRedirect(playerActor *playeractor.PlayerActor, req *clientpb.SlgMarchRedirectReq) {
-	ans, err := actor.CallProtoWith[*rpcpb.SlgMapRedirectTroopAnswer](
-		slgWorldMarchManager.actorManager,
+	ans, err := actor.CallProto[*rpcpb.SlgMapRedirectTroopAnswer](
 		slgWorldMarchManager.mapActorID(),
 		&rpcpb.SlgMapRedirectTroopAsk{
 			PlayerId:      playerActor.ID.PlayerID,
@@ -360,8 +356,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchSpeedup(playerActor
 		})
 		return
 	}
-	ans, err := actor.CallProtoWith[*rpcpb.SlgMapSpeedupTroopAnswer](
-		slgWorldMarchManager.actorManager,
+	ans, err := actor.CallProto[*rpcpb.SlgMapSpeedupTroopAnswer](
 		slgWorldMarchManager.mapActorID(),
 		&rpcpb.SlgMapSpeedupTroopAsk{
 			PlayerId: playerActor.ID.PlayerID,
@@ -389,8 +384,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchSpeedup(playerActor
 功能: HandleMarchRecall 处理行军或采集部队中途召回返城指令
 */
 func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchRecall(playerActor *playeractor.PlayerActor, req *clientpb.SlgMarchRecallReq) {
-	ans, err := actor.CallProtoWith[*rpcpb.SlgMapRecallTroopAnswer](
-		slgWorldMarchManager.actorManager,
+	ans, err := actor.CallProto[*rpcpb.SlgMapRecallTroopAnswer](
 		slgWorldMarchManager.mapActorID(),
 		&rpcpb.SlgMapRecallTroopAsk{
 			PlayerId: playerActor.ID.PlayerID,
@@ -475,8 +469,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleScout(playerActor *playe
 
 	// 3. 在大地图对应起点 Region 落位斥候并向客户端返回行军摘要
 	raw, _ := json.Marshal(troopDoc)
-	ans, err := actor.CallProtoWith[*rpcpb.SlgMapSpawnTroopAnswer](
-		slgWorldMarchManager.actorManager,
+	ans, err := actor.CallProto[*rpcpb.SlgMapSpawnTroopAnswer](
 		slgWorldMarchManager.mapActorID(),
 		&rpcpb.SlgMapSpawnTroopAsk{
 			PlayerId:  player.Doc.PlayerID,
@@ -549,8 +542,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMonsterSiegeStart(player
 		AttrSnapshot:         world.SlgBattleAttrSnapshot{Atk: int64(100 + wave*20), Def: int64(90 + wave*15), HP: 120},
 	}
 	raw, _ := json.Marshal(troopDoc)
-	ans, err := actor.CallProtoWith[*rpcpb.SlgMapSpawnTroopAnswer](
-		slgWorldMarchManager.actorManager,
+	ans, err := actor.CallProto[*rpcpb.SlgMapSpawnTroopAnswer](
 		slgWorldMarchManager.mapActorID(),
 		&rpcpb.SlgMapSpawnTroopAsk{
 			PlayerId:  player.Doc.PlayerID,

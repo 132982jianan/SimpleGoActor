@@ -11,7 +11,6 @@ import (
 Game 节点 AccountActor 消息注册器（实现 di.ActorHandler）
 */
 type AccountActorHandler struct {
-	actorManager   *actor.ActorManager     `inject:""` //用于按 ActorID 调度、投递或注册各类业务 Actor 消息
 	accountService *account.AccountService `inject:""` //在 AccountActor 邮箱内串行处理账号登录认证与跨服顶号
 }
 
@@ -19,7 +18,7 @@ type AccountActorHandler struct {
 功能: RegisterActorHandlers 注册 AccountActor 全部邮箱消息处理器
 */
 func (accountActorHandler *AccountActorHandler) RegisterActorHandlers() {
-	accountBuilder := actor.ServeWith[accountactor.AccountActorID, *accountactor.AccountActorState](accountActorHandler.actorManager)
+	accountBuilder := actor.Serve[accountactor.AccountActorID, *accountactor.AccountActorState]()
 
 	/***************玩家请求***************/
 

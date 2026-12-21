@@ -11,15 +11,14 @@ import (
 Center 节点聊天 ChatActor 消息注册器（实现 di.ActorHandler）
 */
 type ChatActorHandler struct {
-	actorManager *actor.ActorManager `inject:""` //向 Actor 引擎挂载 ChatActor 邮箱消息处理器
-	chatService  *chat.ChatService   `inject:""` //处理跨服战区聊天历史拉取与跨服联盟成员消息广播转发
+	chatService *chat.ChatService `inject:""` //处理跨服战区聊天历史拉取与跨服联盟成员消息广播转发
 }
 
 /*
 功能: RegisterActorHandlers 注册 ChatActor 全部邮箱消息处理器
 */
 func (chatActorHandler *ChatActorHandler) RegisterActorHandlers() {
-	chatBuilder := actor.ServeWith[chatactor.ChatActorID, *chatactor.ChatActorState](chatActorHandler.actorManager)
+	chatBuilder := actor.Serve[chatactor.ChatActorID, *chatactor.ChatActorState]()
 
 	/***************玩家请求***************/
 

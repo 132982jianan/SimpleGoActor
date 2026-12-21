@@ -11,15 +11,14 @@ import (
 Game 节点本服内存跳表排行 ServerRankActor 消息注册器（实现 di.ActorHandler）
 */
 type RankActorHandler struct {
-	actorManager *actor.ActorManager `inject:""` //向 Actor 引擎挂载 ServerRankActor 邮箱消息处理器
-	rankService  *rank.RankService   `inject:""` //处理本服战力、击杀与联盟战力跳表榜更新、查询、摘除与刷盘
+	rankService *rank.RankService `inject:""` //处理本服战力、击杀与联盟战力跳表榜更新、查询、摘除与刷盘
 }
 
 /*
 功能: RegisterActorHandlers 注册 ServerRankActor 全部邮箱消息处理器
 */
 func (rankActorHandler *RankActorHandler) RegisterActorHandlers() {
-	rankBuilder := actor.ServeWith[rankactor.ServerRankActorID, *rankactor.ServerRankActorState](rankActorHandler.actorManager)
+	rankBuilder := actor.Serve[rankactor.ServerRankActorID, *rankactor.ServerRankActorState]()
 
 	/***************玩家请求***************/
 

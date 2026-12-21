@@ -18,7 +18,6 @@ import (
 联盟集结独立仲裁领域对外唯一服务入口
 */
 type SlgRallyService struct {
-	actorManager    *actor.ActorManager      `inject:""` //用于按 ActorID 调度、投递或注册各类业务 Actor 消息
 	idService       *id.IDService            `inject:""` //生成全局唯一的玩家、联盟、邮件、部队、战局等雪花 ID
 	slgRallyManager *manager.SlgRallyManager `inject:""` //在 SlgRallyActor 内串行仲裁集结全生命周期状态
 
@@ -53,7 +52,7 @@ func (slgRallyService *SlgRallyService) Start() error {
 			case <-slgRallyService.stopCh:
 				return
 			case <-ticker.C:
-				actor.BroadcastProtoWith[rallyactor.SlgRallyActorID](slgRallyService.actorManager, &rpcpb.SlgRallyTickAsk{})
+				actor.BroadcastProto[rallyactor.SlgRallyActorID](&rpcpb.SlgRallyTickAsk{})
 			}
 		}
 	}()
@@ -71,14 +70,14 @@ func (slgRallyService *SlgRallyService) Stop() error {
 			close(slgRallyService.stopCh)
 		}
 	}
-	return actor.FinalizeProtoWith[rallyactor.SlgRallyActorID](slgRallyService.actorManager, &rpcpb.SlgRallyShutdownAsk{})
+	return actor.FinalizeProto[rallyactor.SlgRallyActorID](&rpcpb.SlgRallyShutdownAsk{})
 }
 
 /*
 功能: ActiveRallyCount 查询当前全服进行中的联盟集结总数
 */
 func (slgRallyService *SlgRallyService) ActiveRallyCount() int32 {
-	return int32(actor.ActiveCountWith[rallyactor.SlgRallyActorID](slgRallyService.actorManager))
+	return int32(actor.ActiveCount[rallyactor.SlgRallyActorID]())
 }
 
 /*
@@ -90,8 +89,7 @@ func (slgRallyService *SlgRallyService) CreateRally(allianceID int64, ask *rpcpb
 		return nil, clientpb.ErrorCode_ERROR_CODE_UNKNOWN
 	}
 	ask.RallyId = rallyID
-	ans, err := actor.CallProtoWith[*rpcpb.SlgRallyCreateAnswer](
-		slgRallyService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.SlgRallyCreateAnswer](
 		rallyactor.SlgRallyActorID{RallyID: rallyID},
 		ask,
 	)
@@ -117,8 +115,7 @@ func (slgRallyService *SlgRallyService) CreateRally(allianceID int64, ask *rpcpb
 功能: JoinRally 加入指定集结
 */
 func (slgRallyService *SlgRallyService) JoinRally(rallyID int64, ask *rpcpb.SlgRallyJoinAsk) (*clientpb.SlgRallyInfo, clientpb.ErrorCode) {
-	ans, err := actor.CallProtoWith[*rpcpb.SlgRallyJoinAnswer](
-		slgRallyService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.SlgRallyJoinAnswer](
 		rallyactor.SlgRallyActorID{RallyID: rallyID},
 		ask,
 	)
@@ -137,8 +134,7 @@ func (slgRallyService *SlgRallyService) JoinRally(rallyID int64, ask *rpcpb.SlgR
 功能: KickOrCancel 集结踢人或解散
 */
 func (slgRallyService *SlgRallyService) KickOrCancel(rallyID int64, operatorID int64, cancelAll bool, targetID int64) (*clientpb.SlgRallyInfo, clientpb.ErrorCode) {
-	ans, err := actor.CallProtoWith[*rpcpb.SlgRallyKickCancelAnswer](
-		slgRallyService.actorManager,
+	ans, err := actor.CallProto[*rpcpb.SlgRallyKickCancelAnswer](
 		rallyactor.SlgRallyActorID{RallyID: rallyID},
 		&rpcpb.SlgRallyKickCancelAsk{
 			OperatorId: operatorID,
@@ -172,8 +168,7 @@ func (slgRallyService *SlgRallyService) ListAllianceRallies(allianceID int64) []
 	var result []*clientpb.SlgRallyInfo
 	var stale []int64
 	for _, rid := range ids {
-		ans, err := actor.CallProtoWith[*rpcpb.SlgRallyQueryAnswer](
-			slgRallyService.actorManager,
+		ans, err := actor.CallProto[*rpcpb.SlgRallyQueryAnswer](
 			rallyactor.SlgRallyActorID{RallyID: rid},
 			&rpcpb.SlgRallyQueryAsk{},
 		)

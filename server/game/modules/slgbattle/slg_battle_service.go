@@ -16,7 +16,6 @@ import (
 独立 1Hz 大地图实时战斗领域对外唯一服务入口
 */
 type SlgBattleService struct {
-	actorManager     *actor.ActorManager       `inject:""` //用于按 ActorID 调度、投递或注册各类业务 Actor 消息
 	slgBattleManager *manager.SlgBattleManager `inject:""` //在 SlgBattleActor 内执行 2Hz 追击射程与 1Hz 技能结算逻辑
 
 	stopCh chan struct{} //通知后台常驻协程优雅退出的关闭信号通道
@@ -52,7 +51,7 @@ func (slgBattleService *SlgBattleService) Start() error {
 			case <-slgBattleService.stopCh:
 				return
 			case <-ticker.C:
-				actor.BroadcastProtoWith[battleactor.SlgBattleActorID](slgBattleService.actorManager, &rpcpb.SlgBattleHalfTickAsk{})
+				actor.BroadcastProto[battleactor.SlgBattleActorID](&rpcpb.SlgBattleHalfTickAsk{})
 			}
 		}
 	}()
@@ -70,14 +69,14 @@ func (slgBattleService *SlgBattleService) Stop() error {
 			close(slgBattleService.stopCh)
 		}
 	}
-	return actor.FinalizeProtoWith[battleactor.SlgBattleActorID](slgBattleService.actorManager, &rpcpb.SlgBattleShutdownAsk{})
+	return actor.FinalizeProto[battleactor.SlgBattleActorID](&rpcpb.SlgBattleShutdownAsk{})
 }
 
 /*
 功能: ActiveBattleCount 返回当前活跃实时战斗场数
 */
 func (slgBattleService *SlgBattleService) ActiveBattleCount() int32 {
-	return int32(actor.ActiveCountWith[battleactor.SlgBattleActorID](slgBattleService.actorManager))
+	return int32(actor.ActiveCount[battleactor.SlgBattleActorID]())
 }
 
 /*
@@ -85,7 +84,7 @@ func (slgBattleService *SlgBattleService) ActiveBattleCount() int32 {
 */
 func (slgBattleService *SlgBattleService) PostStartBattle(payload manager.BattleCreatePayload) {
 	raw, _ := json.Marshal(payload)
-	_ = slgBattleService.actorManager.PostProto(
+	_ = actor.PostProto(
 		battleactor.SlgBattleActorID{BattleID: payload.BattleID},
 		&rpcpb.SlgBattleCreateAsk{PayloadJson: raw},
 	)
@@ -96,7 +95,7 @@ func (slgBattleService *SlgBattleService) PostStartBattle(payload manager.Battle
 */
 func (slgBattleService *SlgBattleService) PostReinforceBattle(battleID int64, participant *battlemodel.BattleParticipant) {
 	raw, _ := json.Marshal(participant)
-	_ = slgBattleService.actorManager.PostProto(
+	_ = actor.PostProto(
 		battleactor.SlgBattleActorID{BattleID: battleID},
 		&rpcpb.SlgBattleReinforceAsk{ParticipantJson: raw},
 	)

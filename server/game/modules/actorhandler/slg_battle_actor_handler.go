@@ -11,7 +11,6 @@ import (
 Game 节点实时团战引擎 SlgBattleActor 消息注册器（实现 di.ActorHandler）
 */
 type SlgBattleActorHandler struct {
-	actorManager     *actor.ActorManager         `inject:""` //向 Actor 引擎挂载 SlgBattleActor 邮箱消息处理器
 	slgBattleService *slgbattle.SlgBattleService `inject:""` //处理实时团战开战、增援入团、拉扯换目标、撤军与 2Hz/1Hz 战斗结算
 }
 
@@ -19,7 +18,7 @@ type SlgBattleActorHandler struct {
 功能: RegisterActorHandlers 注册 SlgBattleActor 全部邮箱消息处理器
 */
 func (slgBattleActorHandler *SlgBattleActorHandler) RegisterActorHandlers() {
-	battleBuilder := actor.ServeWith[battleactor.SlgBattleActorID, *battleactor.SlgBattleActorState](slgBattleActorHandler.actorManager)
+	battleBuilder := actor.Serve[battleactor.SlgBattleActorID, *battleactor.SlgBattleActorState]()
 
 	/***************玩家请求***************/
 

@@ -11,7 +11,6 @@ import (
 Game 节点单服大地图唯一权威 SlgMapActor 消息注册器（实现 di.ActorHandler）
 */
 type SlgMapActorHandler struct {
-	actorManager    *actor.ActorManager       `inject:""` //向 Actor 引擎挂载 SlgMapActor 邮箱消息处理器
 	slgWorldService *slgworld.SlgWorldService `inject:""` //调度单张 600×600 大地图实体、主城、2Hz 行军与 30×30 内存九宫格 AOI
 }
 
@@ -19,7 +18,7 @@ type SlgMapActorHandler struct {
 功能: RegisterActorHandlers 注册 SlgMapActor 全部邮箱消息处理器
 */
 func (slgMapActorHandler *SlgMapActorHandler) RegisterActorHandlers() {
-	mapBuilder := actor.ServeWith[mapactor.SlgMapActorID, *mapactor.SlgMapActorState](slgMapActorHandler.actorManager)
+	mapBuilder := actor.Serve[mapactor.SlgMapActorID, *mapactor.SlgMapActorState]()
 
 	/***************玩家请求***************/
 

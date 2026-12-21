@@ -11,7 +11,6 @@ import (
 Game 节点 SessionActor 消息注册器（实现 di.ActorHandler）
 */
 type SessionActorHandler struct {
-	actorManager   *actor.ActorManager     `inject:""` //用于按 ActorID 调度、投递或注册各类业务 Actor 消息
 	sessionService *session.SessionService `inject:""` //向在线客户端 Session 下发加密协议帧或执行强制断线
 }
 
@@ -19,7 +18,7 @@ type SessionActorHandler struct {
 功能: RegisterActorHandlers 注册 SessionActor 全部邮箱消息处理器
 */
 func (sessionActorHandler *SessionActorHandler) RegisterActorHandlers() {
-	sessionBuilder := actor.ServeWith[sessionactor.SessionActorID, *sessionactor.SessionActorState](sessionActorHandler.actorManager)
+	sessionBuilder := actor.Serve[sessionactor.SessionActorID, *sessionactor.SessionActorState]()
 
 	/***************玩家请求***************/
 
@@ -33,9 +32,6 @@ func (sessionActorHandler *SessionActorHandler) RegisterActorHandlers() {
 
 	//功能：（Game.AccountActor / Game.PlayerActor -> Game.SessionActor）向客户端下行发送加密响应或推送消息。
 	actor.ProtoRequest[*rpcpb.SessionSendMsgAsk, *rpcpb.SessionSendMsgAnswer](sessionBuilder, sessionActorHandler.sessionService.HandleSessionSendMsg)
-
-	//功能：（Game.AccountActor -> Game.SessionActor）在会话上绑定已认证账号与角色 ID。
-	actor.ProtoRequest[*rpcpb.SessionBindAuthAsk, *rpcpb.SessionBindAuthAnswer](sessionBuilder, sessionActorHandler.sessionService.HandleSessionBindAuth)
 
 	//功能：（Game.AccountActor / Game.SlgTransferManager -> Game.SessionActor）推送登出或顶号原因并主动关闭旧连接。
 	actor.ProtoRequest[*rpcpb.SessionForceCloseAsk, *rpcpb.SessionForceCloseAnswer](sessionBuilder, sessionActorHandler.sessionService.HandleSessionForceClose)

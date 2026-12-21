@@ -34,7 +34,6 @@ import (
 */
 type SlgTransferManager struct {
 	appConfig       *config.AppConfig         `inject:""` //读取当前节点配置、业务服号、监听端口与运行模式
-	actorManager    *actor.ActorManager       `inject:""` //直接向 PlayerActor 与 SessionActor 投递强关或返乡消息
 	playerService   *player.PlayerService     `inject:""` //调度 PlayerActor 回发客户端消息、更新数据与持久化主档
 	slgWorldService *slgworld.SlgWorldService `inject:""` //协调大地图落城、摘城、迁城、视口订阅、出征与部队召回
 	rankService     *rank.RankService         `inject:""` //维护本服内存跳表三榜并代理查询 KvK 跨服三榜
@@ -78,6 +77,30 @@ func (slgTransferManager *SlgTransferManager) IssueTransferToken(account string,
 	}
 	slgTransferManager.tokenMu.Unlock()
 	return token
+}
+
+/*
+功能: PeekTransferToken 只读查询跨服切服票据（用于解析真实账号路由，不核销票据）
+*/
+func (slgTransferManager *SlgTransferManager) PeekTransferToken(token string) (*TransferTokenEntry, bool) {
+	if token == "" {
+		return nil, false
+	}
+	slgTransferManager.tokenMu.Lock()
+	defer slgTransferManager.tokenMu.Unlock()
+	if slgTransferManager.tokenMap == nil {
+		return nil, false
+	}
+	entry, ok := slgTransferManager.tokenMap[token]
+	if !ok {
+		return nil, false
+	}
+	if entry.ExpireAtMs < clock.NowMillis() {
+		delete(slgTransferManager.tokenMap, token)
+		return nil, false
+	}
+	copied := *entry
+	return &copied, true
 }
 
 /*
@@ -511,7 +534,7 @@ func (slgTransferManager *SlgTransferManager) HandleMigrateServer(playerActor *p
 	playerActor.State.SessionID = 0
 	playerActor.Close()
 	if oldSessionID > 0 {
-		_ = slgTransferManager.actorManager.PostProto(
+		_ = actor.PostProto(
 			sessionactor.SessionActorID{SessionID: oldSessionID},
 			&rpcpb.SessionForceCloseAsk{
 				LogoutReason: int32(clientpb.LogoutReason_LOGOUT_SERVER_TRANSFER),
@@ -644,7 +667,7 @@ func (slgTransferManager *SlgTransferManager) HandleKvkEnter(playerActor *player
 	playerActor.State.SessionID = 0
 	playerActor.Close()
 	if oldSessionID > 0 {
-		_ = slgTransferManager.actorManager.PostProto(
+		_ = actor.PostProto(
 			sessionactor.SessionActorID{SessionID: oldSessionID},
 			&rpcpb.SessionForceCloseAsk{
 				LogoutReason: int32(clientpb.LogoutReason_LOGOUT_SERVER_TRANSFER),
@@ -744,7 +767,7 @@ func (slgTransferManager *SlgTransferManager) RunPlayerKvkExit(playerActor *play
 		oldSessionID := playerActor.State.SessionID
 		playerActor.State.SessionID = 0
 		playerActor.Close()
-		_ = slgTransferManager.actorManager.PostProto(
+		_ = actor.PostProto(
 			sessionactor.SessionActorID{SessionID: oldSessionID},
 			&rpcpb.SessionForceCloseAsk{
 				LogoutReason: int32(clientpb.LogoutReason_LOGOUT_SERVER_TRANSFER),
@@ -778,8 +801,7 @@ func (slgTransferManager *SlgTransferManager) HandleForceKvkReturnBatch(ask *rpc
 			break
 		}
 		// 优先尝试显式通知在线 PlayerActor 执行 KvK 返乡
-		forceAns, forceErr := actor.CallProtoWith[*rpcpb.PlayerForceReturnKvkAnswer](
-			slgTransferManager.actorManager,
+		forceAns, forceErr := actor.CallProto[*rpcpb.PlayerForceReturnKvkAnswer](
 			playeractor.PlayerActorID{PlayerID: doc.PlayerID},
 			&rpcpb.PlayerForceReturnKvkAsk{OnlineRedirect: true},
 		)
