@@ -844,8 +844,8 @@ func (slgMapManager *SlgMapManager) HandleSubscribeMapViewport(
 	mapState := slgMapManager.ensureMapInitialized(slgMapActor)
 	playerID := slgMapViewportSubscribeAsk.GetPlayerId()
 
-	// 1. 宏观缩放层（LOD3）：退订微观桶，加入宏观沙盘观察者集合并立刻推送宏观快照
-	if slgMapViewportSubscribeAsk.GetZoomLod() >= 3 {
+	// 1. 宏观缩放层（LOD2 远景战略沙盘）：退订微观桶，加入宏观沙盘观察者集合并立刻推送宏观快照
+	if slgMapViewportSubscribeAsk.GetZoomLod() >= maputil.ZoomLodMacro {
 		slgMapManager.unsubscribePlayerCells(mapState, playerID)
 		mapState.MacroWatchers[playerID] = true
 		slgMapManager.pushMacroSnapshotToPlayers(mapState, []int64{playerID})
@@ -1128,18 +1128,44 @@ func (slgMapManager *SlgMapManager) HandleTickMapMacro(
 }
 
 /*
-功能: pushMacroSnapshotToPlayers 构造宏观沙盘快照并推送至目标在线玩家列表
+功能: pushMacroSnapshotToPlayers 构造宏观沙盘快照并附带各自己方主城定位点推送至目标在线玩家列表
 */
 func (slgMapManager *SlgMapManager) pushMacroSnapshotToPlayers(mapState *mapactor.SlgMapActorState, playerIDs []int64) {
 	if len(playerIDs) == 0 || slgMapManager.playerService == nil {
 		return
 	}
-	snapshotBytes, err := proto.Marshal(slgMapManager.slgMapProtoManager.BuildMacroSnapshotProto(mapState))
+	baseSnapshot := slgMapManager.slgMapProtoManager.BuildMacroSnapshotProto(mapState)
+	baseBytes, err := proto.Marshal(baseSnapshot)
 	if err != nil {
 		return
 	}
 	for _, playerID := range playerIDs {
-		slgMapManager.playerService.PostPlayerActorPushRaw(playerID, int32(clientpb.MsgId_SLG_MACRO_MAP_PUSH), snapshotBytes)
+		cityObjID := mapState.Player2CityObjID[playerID]
+		cityObj := mapState.ObjMap[cityObjID]
+		if cityObj == nil {
+			slgMapManager.playerService.PostPlayerActorPushRaw(playerID, int32(clientpb.MsgId_SLG_MACRO_MAP_PUSH), baseBytes)
+			continue
+		}
+		// 附带玩家己方主城定位热点（hotspot_type=5）便于远景沙盘快速识别自己所在位置
+		personalHotspots := make([]*clientpb.SlgMacroHotspot, 0, len(baseSnapshot.Hotspots)+1)
+		personalHotspots = append(personalHotspots, baseSnapshot.Hotspots...)
+		personalHotspots = append(personalHotspots, &clientpb.SlgMacroHotspot{
+			HotspotType:     maputil.MacroHotspotMyCity,
+			X:               cityObj.X,
+			Y:               cityObj.Y,
+			Label:           "我的主城",
+			OwnerAllianceId: cityObj.AllianceID,
+		})
+		personalBytes, marshalErr := proto.Marshal(&clientpb.SlgMacroMapPush{
+			ServerId:     baseSnapshot.ServerId,
+			Territories:  baseSnapshot.Territories,
+			Hotspots:     personalHotspots,
+			ServerTimeMs: baseSnapshot.ServerTimeMs,
+		})
+		if marshalErr != nil {
+			continue
+		}
+		slgMapManager.playerService.PostPlayerActorPushRaw(playerID, int32(clientpb.MsgId_SLG_MACRO_MAP_PUSH), personalBytes)
 	}
 }
 

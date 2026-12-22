@@ -7,11 +7,17 @@ const (
 	AllianceFlagTerritoryRadius int32 = 8  //联盟领地旗帜疆域覆盖半径
 	AllianceFortTerritoryRadius int32 = 15 //联盟中心要塞疆域覆盖半径
 
+	// 大地图无极缩放 LOD 层级常量（与 protobuf/client/slg_map.proto SlgViewportSubscribeReq.zoom_lod 对齐）
+	ZoomLodTactical int32 = 0 //近景战术视图层级
+	ZoomLodCloud    int32 = 1 //中景穿云视图层级
+	ZoomLodMacro    int32 = 2 //远景战略沙盘层级
+
 	// 宏观沙盘热点脉冲类型（clientpb.SlgMacroHotspot.HotspotType）
 	MacroHotspotWonder   int32 = 1 //中心帝国王座奇观热点
 	MacroHotspotPassGate int32 = 2 //跨河咽喉关隘热点
 	MacroHotspotAltar    int32 = 3 //增益圣坛热点
 	MacroHotspotBattle   int32 = 4 //正在发生实时战斗的脉冲红点
+	MacroHotspotMyCity   int32 = 5 //玩家己方主城绿色定位点
 
 	// 行军光轨前端渲染样式（clientpb.SlgMarchLine.LineStyle）
 	MarchLineStyleDefault int32 = 1 //常规移动/采集/打怪行军光轨

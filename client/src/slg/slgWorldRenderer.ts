@@ -2222,9 +2222,11 @@ function renderMacroStrategicMap(input: SlgRenderInput) {
       ? '#fbbf24'
       : h.hotspotType === 2
         ? '#cbd5e1'
-        : h.hotspotType === 5
-          ? '#4ade80'
-          : '#c084fc'
+        : h.hotspotType === 4
+          ? '#ef4444'
+          : h.hotspotType === 5
+            ? '#4ade80'
+            : '#c084fc'
     ctx.fillStyle = color
     ctx.beginPath()
     ctx.arc(hx, hy, (h.hotspotType === 1 ? 8.5 : 5.5) * pulse, 0, Math.PI * 2)
