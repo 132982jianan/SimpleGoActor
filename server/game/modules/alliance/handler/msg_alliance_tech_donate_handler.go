@@ -16,6 +16,6 @@ type MsgAllianceTechDonateHandler struct {
 /*
 功能: Handle 消耗资源捐献联盟科技经验并同步全盟升级加成
 */
-func (msgAllianceTechDonateHandler *MsgAllianceTechDonateHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.AllianceTechDonateReq) {
-	msgAllianceTechDonateHandler.allianceService.HandleTechDonate(playerActor, request)
+func (msgAllianceTechDonateHandler *MsgAllianceTechDonateHandler) Handle(playerActor *playeractor.PlayerActor, allianceTechDonateReq *clientpb.AllianceTechDonateReq) {
+	msgAllianceTechDonateHandler.allianceService.HandleTechDonate(playerActor, allianceTechDonateReq)
 }

@@ -24,32 +24,32 @@ type AccountManager struct {
 /*
 功能: HandleAccountLogin 校验并初始化全局账号档案，并从中心服同步权威逻辑时钟
 */
-func (accountManager *AccountManager) HandleAccountLogin(request *model.AccountLoginRequest) (*model.AccountLoginResponse, error) {
+func (accountManager *AccountManager) HandleAccountLogin(accountLoginRequest *model.AccountLoginRequest) (*model.AccountLoginResponse, error) {
 	// 1. 清洗并校验账号名长度合法性（1~32 字符）
-	accountName := strings.TrimSpace(request.Account)
+	accountName := strings.TrimSpace(accountLoginRequest.Account)
 	if accountName == "" || len(accountName) > 32 {
 		return nil, httputil.BadRequest("请输入 1~32 字符的有效账号名")
 	}
 
 	// 2. 查询全局账号库，若为新账号则初始化并落库空角色列表文档
-	nowMs := clock.NowMillis()
+	nowMillis := clock.NowMillis()
 	if mongo.Db.DbAccount != nil {
 		existingAccount, err := mongo.Db.DbAccount.FindOne(accountName)
 		if err == nil && existingAccount == nil {
 			_, _ = mongo.Db.DbAccount.Insert(&db.DbAccount{
 				Account:   accountName,
 				Players:   []account.AccountRole{},
-				CreatedAt: nowMs,
-				UpdatedAt: nowMs,
+				CreatedAt: nowMillis,
+				UpdatedAt: nowMillis,
 			})
 		}
 	}
 
 	// 3. 向中心服拉取最新逻辑时钟偏移并刷新本节点逻辑时间
-	serverTimeMs := nowMs
-	if clockAnswer, err := rpc.CallCenter(rpcpb.CenterRpcServiceClient.GetClockOffset, &rpcpb.CenterGetClockOffsetAsk{}); err == nil && clockAnswer != nil {
-		clock.SetOffsetMillis(clockAnswer.GetOffsetMs())
-		serverTimeMs = clockAnswer.GetServerTimeMs()
+	serverTimeMs := nowMillis
+	if centerGetClockOffsetAnswer, err := rpc.CallCenter(rpcpb.CenterRpcServiceClient.GetClockOffset, &rpcpb.CenterGetClockOffsetAsk{}); err == nil && centerGetClockOffsetAnswer != nil {
+		clock.SetOffsetMillis(centerGetClockOffsetAnswer.GetOffsetMs())
+		serverTimeMs = centerGetClockOffsetAnswer.GetServerTimeMs()
 	}
 
 	// 4. 组装账号登录响应与当前集群就绪状态

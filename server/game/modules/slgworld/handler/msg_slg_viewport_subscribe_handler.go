@@ -16,6 +16,6 @@ type MsgSlgViewportSubscribeHandler struct {
 /*
 功能: Handle 更新玩家 AOI 视野范围与缩放 LOD 并推送首帧快照
 */
-func (msgSlgViewportSubscribeHandler *MsgSlgViewportSubscribeHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgViewportSubscribeReq) {
-	msgSlgViewportSubscribeHandler.slgWorldService.HandleViewportSubscribe(playerActor, request)
+func (msgSlgViewportSubscribeHandler *MsgSlgViewportSubscribeHandler) Handle(playerActor *playeractor.PlayerActor, slgViewportSubscribeReq *clientpb.SlgViewportSubscribeReq) {
+	msgSlgViewportSubscribeHandler.slgWorldService.HandleViewportSubscribe(playerActor, slgViewportSubscribeReq)
 }

@@ -36,52 +36,52 @@ func (slgCityManager *SlgCityManager) isKvk() bool {
 功能: HandleCityInfo 拉取内城完整快照
 */
 func (slgCityManager *SlgCityManager) HandleCityInfo(playerActor *playeractor.PlayerActor) {
-	player := playerActor.State.Player
+	playerEntity := playerActor.State.Player
 	slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_CITY_INFO_RESP, &clientpb.SlgCityInfoResp{
 		Code: clientpb.ErrorCode_ERROR_CODE_OK,
-		City: player.ToCitySnapshotProto(slgCityManager.isKvk()),
+		City: playerEntity.ToCitySnapshotProto(slgCityManager.isKvk()),
 	})
 }
 
 /*
 功能: HandleResourceCollect 一键收取内城资源建筑离线产出（上限 12 小时）
 */
-func (slgCityManager *SlgCityManager) HandleResourceCollect(playerActor *playeractor.PlayerActor, req *clientpb.SlgResourceCollectReq) {
+func (slgCityManager *SlgCityManager) HandleResourceCollect(playerActor *playeractor.PlayerActor, slgResourceCollectReq *clientpb.SlgResourceCollectReq) {
 	// 1. 确定本次收取的资源建筑范围（单项建筑或四类资源建筑全收）
-	player := playerActor.State.Player
-	nowMs := clock.NowMillis()
-	target := req.GetBuildingType()
+	playerEntity := playerActor.State.Player
+	nowMillis := clock.NowMillis()
+	targetBuildingType := slgResourceCollectReq.GetBuildingType()
 
 	var food, wood, stone, gold int64
-	types := []int32{
+	buildingTypes := []int32{
 		int32(xls.ESlgBuildingType_farm),
 		int32(xls.ESlgBuildingType_lumber_mill),
 		int32(xls.ESlgBuildingType_quarry),
 		int32(xls.ESlgBuildingType_gold_mine),
 	}
-	if target >= int32(xls.ESlgBuildingType_farm) && target <= int32(xls.ESlgBuildingType_gold_mine) {
-		types = []int32{target}
+	if targetBuildingType >= int32(xls.ESlgBuildingType_farm) && targetBuildingType <= int32(xls.ESlgBuildingType_gold_mine) {
+		buildingTypes = []int32{targetBuildingType}
 	}
 	// 2. 逐建筑结算待收取离线产出、重置上次收取时间戳并入包
-	for _, bType := range types {
-		amt := player.PendingResourceForBuilding(bType, nowMs)
-		if amt <= 0 {
+	for _, buildingType := range buildingTypes {
+		pendingAmount := playerEntity.PendingResourceForBuilding(buildingType, nowMillis)
+		if pendingAmount <= 0 {
 			continue
 		}
-		player.Doc.SlgData.BuildingCollectAt[bType] = nowMs
-		switch xls.ESlgBuildingType(bType) {
+		playerEntity.Doc.SlgData.BuildingCollectAt[buildingType] = nowMillis
+		switch xls.ESlgBuildingType(buildingType) {
 		case xls.ESlgBuildingType_farm:
-			food += amt
-			player.AddItem(model.ItemFood, amt)
+			food += pendingAmount
+			playerEntity.AddItem(model.ItemFood, pendingAmount)
 		case xls.ESlgBuildingType_lumber_mill:
-			wood += amt
-			player.AddItem(model.ItemWood, amt)
+			wood += pendingAmount
+			playerEntity.AddItem(model.ItemWood, pendingAmount)
 		case xls.ESlgBuildingType_quarry:
-			stone += amt
-			player.AddItem(model.ItemStone, amt)
+			stone += pendingAmount
+			playerEntity.AddItem(model.ItemStone, pendingAmount)
 		case xls.ESlgBuildingType_gold_mine:
-			gold += amt
-			player.AddItem(model.ItemGold, amt)
+			gold += pendingAmount
+			playerEntity.AddItem(model.ItemGold, pendingAmount)
 		}
 	}
 	// 3. 有产出时标记脏数据并回发收取汇总与最新内城快照
@@ -94,30 +94,30 @@ func (slgCityManager *SlgCityManager) HandleResourceCollect(playerActor *playera
 		GainedWood:  wood,
 		GainedStone: stone,
 		GainedGold:  gold,
-		City:        player.ToCitySnapshotProto(slgCityManager.isKvk()),
+		City:        playerEntity.ToCitySnapshotProto(slgCityManager.isKvk()),
 	})
 }
 
 /*
 功能: HandleBuildUpgrade 发起内城建筑升级（支持 1~14 类建筑与主城等级前置校验）
 */
-func (slgCityManager *SlgCityManager) HandleBuildUpgrade(playerActor *playeractor.PlayerActor, req *clientpb.SlgBuildUpgradeReq) {
+func (slgCityManager *SlgCityManager) HandleBuildUpgrade(playerActor *playeractor.PlayerActor, slgBuildUpgradeReq *clientpb.SlgBuildUpgradeReq) {
 	// 1. 校验建筑下一级配置与主城等级前置条件
-	player := playerActor.State.Player
-	bType := req.GetBuildingType()
-	curLv := player.Doc.SlgData.Buildings[bType]
-	if curLv <= 0 {
-		curLv = 1
+	playerEntity := playerActor.State.Player
+	buildingType := slgBuildUpgradeReq.GetBuildingType()
+	currentLevel := playerEntity.Doc.SlgData.Buildings[buildingType]
+	if currentLevel <= 0 {
+		currentLevel = 1
 	}
-	nextLv := curLv + 1
-	nextCfg := model.BuildingCfg(bType, nextLv)
-	if nextCfg == nil {
+	nextLevel := currentLevel + 1
+	nextBuildingConfig := model.BuildingCfg(buildingType, nextLevel)
+	if nextBuildingConfig == nil {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_BUILD_UPGRADE_RESP, &clientpb.SlgBuildUpgradeResp{
 			Code: clientpb.ErrorCode_SLG_BUILDING_MAX_LEVEL,
 		})
 		return
 	}
-	if nextCfg.ReqCastleLevel > 0 && player.CastleLevel() < nextCfg.ReqCastleLevel {
+	if nextBuildingConfig.ReqCastleLevel > 0 && playerEntity.CastleLevel() < nextBuildingConfig.ReqCastleLevel {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_BUILD_UPGRADE_RESP, &clientpb.SlgBuildUpgradeResp{
 			Code: clientpb.ErrorCode_SLG_BUILDING_PREREQ_NOT_MET,
 		})
@@ -126,10 +126,10 @@ func (slgCityManager *SlgCityManager) HandleBuildUpgrade(playerActor *playeracto
 
 	// 2. 检查建造队列上限与同类建筑互斥，并扣除升级所需四类资源
 	activeBuildQueues := 0
-	for _, q := range player.Doc.SlgData.Queues {
-		if q.QueueType == 1 {
+	for _, queue := range playerEntity.Doc.SlgData.Queues {
+		if queue.QueueType == 1 {
 			activeBuildQueues++
-			if q.TargetID == bType {
+			if queue.TargetID == buildingType {
 				slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_BUILD_UPGRADE_RESP, &clientpb.SlgBuildUpgradeResp{
 					Code: clientpb.ErrorCode_SLG_QUEUE_BUSY,
 				})
@@ -144,7 +144,7 @@ func (slgCityManager *SlgCityManager) HandleBuildUpgrade(playerActor *playeracto
 		return
 	}
 
-	if !player.ConsumeResources(nextCfg.CostFood, nextCfg.CostWood, nextCfg.CostStone, nextCfg.CostGold) {
+	if !playerEntity.ConsumeResources(nextBuildingConfig.CostFood, nextBuildingConfig.CostWood, nextBuildingConfig.CostStone, nextBuildingConfig.CostGold) {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_BUILD_UPGRADE_RESP, &clientpb.SlgBuildUpgradeResp{
 			Code: clientpb.ErrorCode_SLG_RES_NOT_ENOUGH,
 		})
@@ -152,123 +152,123 @@ func (slgCityManager *SlgCityManager) HandleBuildUpgrade(playerActor *playeracto
 	}
 
 	// 3. 创建建造队列写入档案、标记脏数据并回发客户端
-	nowMs := clock.NowMillis()
-	durSec := int64(nextCfg.UpgradeSec)
-	if durSec <= 0 {
-		durSec = 10
+	nowMillis := clock.NowMillis()
+	durationSeconds := int64(nextBuildingConfig.UpgradeSec)
+	if durationSeconds <= 0 {
+		durationSeconds = 10
 	}
-	q := dbplayer.SlgQueue{
-		QueueID:      playermgr.FormatQueueID(1, bType, nowMs),
+	buildQueue := dbplayer.SlgQueue{
+		QueueID:      playermgr.FormatQueueID(1, buildingType, nowMillis),
 		QueueType:    define.SlgQueueTypeBuild,
-		TargetID:     bType,
-		TargetLevel:  nextLv,
-		StartTimeMs:  nowMs,
-		FinishTimeMs: nowMs + durSec*1000,
+		TargetID:     buildingType,
+		TargetLevel:  nextLevel,
+		StartTimeMs:  nowMillis,
+		FinishTimeMs: nowMillis + durationSeconds*1000,
 		MaxHelpCount: 10,
 	}
-	player.Doc.SlgData.Queues = append(player.Doc.SlgData.Queues, q)
+	playerEntity.Doc.SlgData.Queues = append(playerEntity.Doc.SlgData.Queues, buildQueue)
 	playerActor.State.Dirty = true
 
 	slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_BUILD_UPGRADE_RESP, &clientpb.SlgBuildUpgradeResp{
 		Code:  clientpb.ErrorCode_ERROR_CODE_OK,
-		Queue: slgCityManager.slgCityProtoManager.ToQueueProto(q),
-		City:  player.ToCitySnapshotProto(slgCityManager.isKvk()),
+		Queue: slgCityManager.slgCityProtoManager.ToQueueProto(buildQueue),
+		City:  playerEntity.ToCitySnapshotProto(slgCityManager.isKvk()),
 	})
 }
 
 /*
 功能: HandleQueueSpeedup 使用通用加速卡缩短任意内城队列剩余时间（减至 <= nowMs 立即结算完工）
 */
-func (slgCityManager *SlgCityManager) HandleQueueSpeedup(playerActor *playeractor.PlayerActor, req *clientpb.SlgQueueSpeedupReq) {
+func (slgCityManager *SlgCityManager) HandleQueueSpeedup(playerActor *playeractor.PlayerActor, slgQueueSpeedupReq *clientpb.SlgQueueSpeedupReq) {
 	// 1. 校验加速卡道具配置（排除行军加速卡）并定位目标进行中队列
-	player := playerActor.State.Player
-	itemID := req.GetItemId()
-	count := int64(req.GetCount())
+	playerEntity := playerActor.State.Player
+	itemID := slgQueueSpeedupReq.GetItemId()
+	count := int64(slgQueueSpeedupReq.GetCount())
 	if count <= 0 {
 		count = 1
 	}
-	itemCfg := config.Tables().TbItemConfig.Get(itemID)
-	if itemCfg == nil || itemCfg.ItemType != 7 || itemCfg.EffectParam2 == 1 {
+	itemConfig := config.Tables().TbItemConfig.Get(itemID)
+	if itemConfig == nil || itemConfig.ItemType != 7 || itemConfig.EffectParam2 == 1 {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_QUEUE_SPEEDUP_RESP, &clientpb.SlgQueueSpeedupResp{
 			Code: clientpb.ErrorCode_BAG_ITEM_NOT_USABLE,
 		})
 		return
 	}
 
-	idx := -1
-	for i := range player.Doc.SlgData.Queues {
-		if player.Doc.SlgData.Queues[i].QueueID == req.GetQueueId() {
-			idx = i
+	queueIndex := -1
+	for i := range playerEntity.Doc.SlgData.Queues {
+		if playerEntity.Doc.SlgData.Queues[i].QueueID == slgQueueSpeedupReq.GetQueueId() {
+			queueIndex = i
 			break
 		}
 	}
-	if idx < 0 {
+	if queueIndex < 0 {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_QUEUE_SPEEDUP_RESP, &clientpb.SlgQueueSpeedupResp{
 			Code: clientpb.ErrorCode_SLG_QUEUE_NOT_FOUND,
 		})
 		return
 	}
 	// 2. 扣除加速卡并扣减队列完工时间，若已到期则立即触发队列结算
-	if !player.ConsumeItem(itemID, count) {
+	if !playerEntity.ConsumeItem(itemID, count) {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_QUEUE_SPEEDUP_RESP, &clientpb.SlgQueueSpeedupResp{
 			Code: clientpb.ErrorCode_BAG_ITEM_NOT_ENOUGH,
 		})
 		return
 	}
 
-	nowMs := clock.NowMillis()
-	reduceMs := itemCfg.EffectParam1 * 1000 * count
-	player.Doc.SlgData.Queues[idx].FinishTimeMs -= reduceMs
-	finished := player.Doc.SlgData.Queues[idx].FinishTimeMs <= nowMs
+	nowMillis := clock.NowMillis()
+	reduceMillis := itemConfig.EffectParam1 * 1000 * count
+	playerEntity.Doc.SlgData.Queues[queueIndex].FinishTimeMs -= reduceMillis
+	finished := playerEntity.Doc.SlgData.Queues[queueIndex].FinishTimeMs <= nowMillis
 	playerActor.State.Dirty = true
 	if finished {
-		slgCityManager.playerService.SettleFinishedQueues(playerActor, nowMs, true)
+		slgCityManager.playerService.SettleFinishedQueues(playerActor, nowMillis, true)
 	}
 
 	// 3. 回发加速结果与最新内城快照
 	slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_QUEUE_SPEEDUP_RESP, &clientpb.SlgQueueSpeedupResp{
 		Code:     clientpb.ErrorCode_ERROR_CODE_OK,
 		Finished: finished,
-		City:     player.ToCitySnapshotProto(slgCityManager.isKvk()),
+		City:     playerEntity.ToCitySnapshotProto(slgCityManager.isKvk()),
 	})
 }
 
 /*
 功能: HandleTechResearch 开始研究学院科技（经济线/军事线）
 */
-func (slgCityManager *SlgCityManager) HandleTechResearch(playerActor *playeractor.PlayerActor, req *clientpb.SlgTechResearchReq) {
+func (slgCityManager *SlgCityManager) HandleTechResearch(playerActor *playeractor.PlayerActor, slgTechResearchReq *clientpb.SlgTechResearchReq) {
 	// 1. 校验科技配置、等级上限、学院与前置科技条件及研究队列空闲状态
-	player := playerActor.State.Player
-	techID := req.GetTechId()
-	cfg := config.Tables().TbSlgTechConfig.Get(techID)
-	if cfg == nil || cfg.Category == 3 {
+	playerEntity := playerActor.State.Player
+	techID := slgTechResearchReq.GetTechId()
+	techConfig := config.Tables().TbSlgTechConfig.Get(techID)
+	if techConfig == nil || techConfig.Category == 3 {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_TECH_RESEARCH_RESP, &clientpb.SlgTechResearchResp{
 			Code: clientpb.ErrorCode_ERROR_CODE_CONFIG_NOT_FOUND,
 		})
 		return
 	}
-	curLv := player.Doc.SlgData.TechLevels[techID]
-	if curLv >= cfg.MaxLevel {
+	currentLevel := playerEntity.Doc.SlgData.TechLevels[techID]
+	if currentLevel >= techConfig.MaxLevel {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_TECH_RESEARCH_RESP, &clientpb.SlgTechResearchResp{
 			Code: clientpb.ErrorCode_SLG_TECH_MAX_LEVEL,
 		})
 		return
 	}
-	academyLv := player.Doc.SlgData.Buildings[10]
-	if academyLv < cfg.ReqAcademyLevel {
+	academyLevel := playerEntity.Doc.SlgData.Buildings[10]
+	if academyLevel < techConfig.ReqAcademyLevel {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_TECH_RESEARCH_RESP, &clientpb.SlgTechResearchResp{
 			Code: clientpb.ErrorCode_SLG_TECH_PREREQ_NOT_MET,
 		})
 		return
 	}
-	if cfg.PreTechId > 0 && player.Doc.SlgData.TechLevels[cfg.PreTechId] <= 0 {
+	if techConfig.PreTechId > 0 && playerEntity.Doc.SlgData.TechLevels[techConfig.PreTechId] <= 0 {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_TECH_RESEARCH_RESP, &clientpb.SlgTechResearchResp{
 			Code: clientpb.ErrorCode_SLG_TECH_PREREQ_NOT_MET,
 		})
 		return
 	}
-	for _, q := range player.Doc.SlgData.Queues {
-		if q.QueueType == 2 {
+	for _, queue := range playerEntity.Doc.SlgData.Queues {
+		if queue.QueueType == 2 {
 			slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_TECH_RESEARCH_RESP, &clientpb.SlgTechResearchResp{
 				Code: clientpb.ErrorCode_SLG_QUEUE_BUSY,
 			})
@@ -277,9 +277,9 @@ func (slgCityManager *SlgCityManager) HandleTechResearch(playerActor *playeracto
 	}
 
 	// 2. 按目标等级倍率扣除研究资源
-	nextLv := curLv + 1
-	mult := int64(nextLv)
-	if !player.ConsumeResources(cfg.BaseFood*mult, cfg.BaseWood*mult, cfg.BaseStone*mult, cfg.BaseGold*mult) {
+	nextLevel := currentLevel + 1
+	levelMultiplier := int64(nextLevel)
+	if !playerEntity.ConsumeResources(techConfig.BaseFood*levelMultiplier, techConfig.BaseWood*levelMultiplier, techConfig.BaseStone*levelMultiplier, techConfig.BaseGold*levelMultiplier) {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_TECH_RESEARCH_RESP, &clientpb.SlgTechResearchResp{
 			Code: clientpb.ErrorCode_SLG_RES_NOT_ENOUGH,
 		})
@@ -287,59 +287,59 @@ func (slgCityManager *SlgCityManager) HandleTechResearch(playerActor *playeracto
 	}
 
 	// 3. 创建科技研究队列写入档案并回发客户端
-	nowMs := clock.NowMillis()
-	durSec := int64(cfg.BaseResearchSec) * mult
-	if durSec <= 0 {
-		durSec = 15
+	nowMillis := clock.NowMillis()
+	durationSeconds := int64(techConfig.BaseResearchSec) * levelMultiplier
+	if durationSeconds <= 0 {
+		durationSeconds = 15
 	}
-	q := dbplayer.SlgQueue{
-		QueueID:      playermgr.FormatQueueID(2, techID, nowMs),
+	researchQueue := dbplayer.SlgQueue{
+		QueueID:      playermgr.FormatQueueID(2, techID, nowMillis),
 		QueueType:    define.SlgQueueTypeTech,
 		TargetID:     techID,
-		TargetLevel:  nextLv,
-		StartTimeMs:  nowMs,
-		FinishTimeMs: nowMs + durSec*1000,
+		TargetLevel:  nextLevel,
+		StartTimeMs:  nowMillis,
+		FinishTimeMs: nowMillis + durationSeconds*1000,
 		MaxHelpCount: 10,
 	}
-	player.Doc.SlgData.Queues = append(player.Doc.SlgData.Queues, q)
+	playerEntity.Doc.SlgData.Queues = append(playerEntity.Doc.SlgData.Queues, researchQueue)
 	playerActor.State.Dirty = true
 
 	slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_TECH_RESEARCH_RESP, &clientpb.SlgTechResearchResp{
 		Code:  clientpb.ErrorCode_ERROR_CODE_OK,
-		Queue: slgCityManager.slgCityProtoManager.ToQueueProto(q),
-		City:  player.ToCitySnapshotProto(slgCityManager.isKvk()),
+		Queue: slgCityManager.slgCityProtoManager.ToQueueProto(researchQueue),
+		City:  playerEntity.ToCitySnapshotProto(slgCityManager.isKvk()),
 	})
 }
 
 /*
 功能: HandleTrainTroop 四大兵营训练 T1~T4 士兵（步/骑/弓/法各兵营独立队列）
 */
-func (slgCityManager *SlgCityManager) HandleTrainTroop(playerActor *playeractor.PlayerActor, req *clientpb.SlgTrainTroopReq) {
+func (slgCityManager *SlgCityManager) HandleTrainTroop(playerActor *playeractor.PlayerActor, slgTrainTroopReq *clientpb.SlgTrainTroopReq) {
 	// 1. 校验造兵数量范围、兵种配置、解锁科技前置及同兵营队列互斥
-	player := playerActor.State.Player
-	unitID := req.GetUnitId()
-	count := req.GetCount()
+	playerEntity := playerActor.State.Player
+	unitID := slgTrainTroopReq.GetUnitId()
+	count := slgTrainTroopReq.GetCount()
 	if count <= 0 || count > 50000 {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_TRAIN_TROOP_RESP, &clientpb.SlgTrainTroopResp{
 			Code: clientpb.ErrorCode_ERROR_CODE_INVALID_PARAM,
 		})
 		return
 	}
-	uCfg := config.Tables().TbSlgUnitConfig.Get(unitID)
-	if uCfg == nil {
+	unitConfig := config.Tables().TbSlgUnitConfig.Get(unitID)
+	if unitConfig == nil {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_TRAIN_TROOP_RESP, &clientpb.SlgTrainTroopResp{
 			Code: clientpb.ErrorCode_ERROR_CODE_CONFIG_NOT_FOUND,
 		})
 		return
 	}
-	if uCfg.ReqTechId > 0 && player.Doc.SlgData.TechLevels[uCfg.ReqTechId] <= 0 {
+	if unitConfig.ReqTechId > 0 && playerEntity.Doc.SlgData.TechLevels[unitConfig.ReqTechId] <= 0 {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_TRAIN_TROOP_RESP, &clientpb.SlgTrainTroopResp{
 			Code: clientpb.ErrorCode_SLG_UNIT_LOCKED,
 		})
 		return
 	}
-	for _, q := range player.Doc.SlgData.Queues {
-		if q.QueueType == 3 && q.TargetID/10 == unitID/10 {
+	for _, queue := range playerEntity.Doc.SlgData.Queues {
+		if queue.QueueType == 3 && queue.TargetID/10 == unitID/10 {
 			slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_TRAIN_TROOP_RESP, &clientpb.SlgTrainTroopResp{
 				Code: clientpb.ErrorCode_SLG_QUEUE_BUSY,
 			})
@@ -348,8 +348,8 @@ func (slgCityManager *SlgCityManager) HandleTrainTroop(playerActor *playeractor.
 	}
 
 	// 2. 扣除训练所需资源并计算训练耗时
-	c64 := int64(count)
-	if !player.ConsumeResources(int64(uCfg.CostFood)*c64, int64(uCfg.CostWood)*c64, int64(uCfg.CostStone)*c64, int64(uCfg.CostGold)*c64) {
+	trainCount64 := int64(count)
+	if !playerEntity.ConsumeResources(int64(unitConfig.CostFood)*trainCount64, int64(unitConfig.CostWood)*trainCount64, int64(unitConfig.CostStone)*trainCount64, int64(unitConfig.CostGold)*trainCount64) {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_TRAIN_TROOP_RESP, &clientpb.SlgTrainTroopResp{
 			Code: clientpb.ErrorCode_SLG_RES_NOT_ENOUGH,
 		})
@@ -357,38 +357,38 @@ func (slgCityManager *SlgCityManager) HandleTrainTroop(playerActor *playeractor.
 	}
 
 	// 3. 创建造兵队列写入档案并回发客户端
-	nowMs := clock.NowMillis()
-	durSec := int64(math.Ceil(float64(count)/10.0)) * int64(uCfg.TrainSecPerTen)
-	if durSec < 5 {
-		durSec = 5
+	nowMillis := clock.NowMillis()
+	durationSeconds := int64(math.Ceil(float64(count)/10.0)) * int64(unitConfig.TrainSecPerTen)
+	if durationSeconds < 5 {
+		durationSeconds = 5
 	}
-	q := dbplayer.SlgQueue{
-		QueueID:      playermgr.FormatQueueID(3, unitID, nowMs),
+	trainQueue := dbplayer.SlgQueue{
+		QueueID:      playermgr.FormatQueueID(3, unitID, nowMillis),
 		QueueType:    define.SlgQueueTypeTrain,
 		TargetID:     unitID,
 		TargetLevel:  count,
-		StartTimeMs:  nowMs,
-		FinishTimeMs: nowMs + durSec*1000,
+		StartTimeMs:  nowMillis,
+		FinishTimeMs: nowMillis + durationSeconds*1000,
 		MaxHelpCount: 10,
 	}
-	player.Doc.SlgData.Queues = append(player.Doc.SlgData.Queues, q)
+	playerEntity.Doc.SlgData.Queues = append(playerEntity.Doc.SlgData.Queues, trainQueue)
 	playerActor.State.Dirty = true
 
 	slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_TRAIN_TROOP_RESP, &clientpb.SlgTrainTroopResp{
 		Code:  clientpb.ErrorCode_ERROR_CODE_OK,
-		Queue: slgCityManager.slgCityProtoManager.ToQueueProto(q),
-		City:  player.ToCitySnapshotProto(slgCityManager.isKvk()),
+		Queue: slgCityManager.slgCityProtoManager.ToQueueProto(trainQueue),
+		City:  playerEntity.ToCitySnapshotProto(slgCityManager.isKvk()),
 	})
 }
 
 /*
 功能: HandleHealWounded 医院治疗重伤兵（支持指定兵种或一键全治，消耗造价 30% 资源）
 */
-func (slgCityManager *SlgCityManager) HandleHealWounded(playerActor *playeractor.PlayerActor, req *clientpb.SlgHealWoundedReq) {
+func (slgCityManager *SlgCityManager) HandleHealWounded(playerActor *playeractor.PlayerActor, slgHealWoundedReq *clientpb.SlgHealWoundedReq) {
 	// 1. 校验医院治疗队列空闲并汇总本次待治疗重伤兵清单
-	player := playerActor.State.Player
-	for _, q := range player.Doc.SlgData.Queues {
-		if q.QueueType == 4 {
+	playerEntity := playerActor.State.Player
+	for _, queue := range playerEntity.Doc.SlgData.Queues {
+		if queue.QueueType == 4 {
 			slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_HEAL_WOUNDED_RESP, &clientpb.SlgHealWoundedResp{
 				Code: clientpb.ErrorCode_SLG_QUEUE_BUSY,
 			})
@@ -396,25 +396,25 @@ func (slgCityManager *SlgCityManager) HandleHealWounded(playerActor *playeractor
 		}
 	}
 
-	toHeal := make(map[int32]int32)
-	if len(req.GetUnitId_2CountMap()) == 0 {
-		for uID, cnt := range player.Doc.SlgData.WoundedTroops {
-			if cnt > 0 {
-				toHeal[uID] = cnt
+	healUnits := make(map[int32]int32)
+	if len(slgHealWoundedReq.GetUnitId_2CountMap()) == 0 {
+		for unitID, count := range playerEntity.Doc.SlgData.WoundedTroops {
+			if count > 0 {
+				healUnits[unitID] = count
 			}
 		}
 	} else {
-		for uID, cnt := range req.GetUnitId_2CountMap() {
-			avail := player.Doc.SlgData.WoundedTroops[uID]
-			if cnt > 0 && avail > 0 {
-				if cnt > avail {
-					cnt = avail
+		for unitID, count := range slgHealWoundedReq.GetUnitId_2CountMap() {
+			availableCount := playerEntity.Doc.SlgData.WoundedTroops[unitID]
+			if count > 0 && availableCount > 0 {
+				if count > availableCount {
+					count = availableCount
 				}
-				toHeal[uID] = cnt
+				healUnits[unitID] = count
 			}
 		}
 	}
-	if len(toHeal) == 0 {
+	if len(healUnits) == 0 {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_HEAL_WOUNDED_RESP, &clientpb.SlgHealWoundedResp{
 			Code: clientpb.ErrorCode_SLG_NO_WOUNDED_TROOPS,
 		})
@@ -424,72 +424,72 @@ func (slgCityManager *SlgCityManager) HandleHealWounded(playerActor *playeractor
 	// 2. 按造价 30% 计算并扣除治疗资源，同时从医院伤兵池划出待治兵力
 	var food, wood, stone, gold int64
 	var totalHeal int32
-	for uID, cnt := range toHeal {
-		totalHeal += cnt
-		if uCfg := config.Tables().TbSlgUnitConfig.Get(uID); uCfg != nil {
-			c64 := int64(cnt)
-			food += int64(uCfg.CostFood) * c64 * 30 / 100
-			wood += int64(uCfg.CostWood) * c64 * 30 / 100
-			stone += int64(uCfg.CostStone) * c64 * 30 / 100
-			gold += int64(uCfg.CostGold) * c64 * 30 / 100
+	for unitID, count := range healUnits {
+		totalHeal += count
+		if unitConfig := config.Tables().TbSlgUnitConfig.Get(unitID); unitConfig != nil {
+			healCount64 := int64(count)
+			food += int64(unitConfig.CostFood) * healCount64 * 30 / 100
+			wood += int64(unitConfig.CostWood) * healCount64 * 30 / 100
+			stone += int64(unitConfig.CostStone) * healCount64 * 30 / 100
+			gold += int64(unitConfig.CostGold) * healCount64 * 30 / 100
 		}
 	}
-	if !player.ConsumeResources(food, wood, stone, gold) {
+	if !playerEntity.ConsumeResources(food, wood, stone, gold) {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_HEAL_WOUNDED_RESP, &clientpb.SlgHealWoundedResp{
 			Code: clientpb.ErrorCode_SLG_RES_NOT_ENOUGH,
 		})
 		return
 	}
-	for uID, cnt := range toHeal {
-		player.Doc.SlgData.WoundedTroops[uID] -= cnt
-		if player.Doc.SlgData.WoundedTroops[uID] <= 0 {
-			delete(player.Doc.SlgData.WoundedTroops, uID)
+	for unitID, count := range healUnits {
+		playerEntity.Doc.SlgData.WoundedTroops[unitID] -= count
+		if playerEntity.Doc.SlgData.WoundedTroops[unitID] <= 0 {
+			delete(playerEntity.Doc.SlgData.WoundedTroops, unitID)
 		}
 	}
 
 	// 3. 生成治疗队列写入档案并回发客户端
-	nowMs := clock.NowMillis()
-	durSec := int64(math.Max(5, float64(totalHeal)/20.0))
-	q := dbplayer.SlgQueue{
-		QueueID:      playermgr.FormatQueueID(4, 0, nowMs),
+	nowMillis := clock.NowMillis()
+	durationSeconds := int64(math.Max(5, float64(totalHeal)/20.0))
+	healQueue := dbplayer.SlgQueue{
+		QueueID:      playermgr.FormatQueueID(4, 0, nowMillis),
 		QueueType:    define.SlgQueueTypeHeal,
 		TargetID:     0,
 		TargetLevel:  totalHeal,
-		HealTroops:   toHeal,
-		StartTimeMs:  nowMs,
-		FinishTimeMs: nowMs + durSec*1000,
+		HealTroops:   healUnits,
+		StartTimeMs:  nowMillis,
+		FinishTimeMs: nowMillis + durationSeconds*1000,
 		MaxHelpCount: 10,
 	}
-	player.Doc.SlgData.Queues = append(player.Doc.SlgData.Queues, q)
+	playerEntity.Doc.SlgData.Queues = append(playerEntity.Doc.SlgData.Queues, healQueue)
 	playerActor.State.Dirty = true
 
 	slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_HEAL_WOUNDED_RESP, &clientpb.SlgHealWoundedResp{
 		Code:  clientpb.ErrorCode_ERROR_CODE_OK,
-		Queue: slgCityManager.slgCityProtoManager.ToQueueProto(q),
-		City:  player.ToCitySnapshotProto(slgCityManager.isKvk()),
+		Queue: slgCityManager.slgCityProtoManager.ToQueueProto(healQueue),
+		City:  playerEntity.ToCitySnapshotProto(slgCityManager.isKvk()),
 	})
 }
 
 /*
 功能: HandleHeroRecruit 消耗传说英雄信物招募新奇幻英雄（8 名英雄任选解锁）
 */
-func (slgCityManager *SlgCityManager) HandleHeroRecruit(playerActor *playeractor.PlayerActor, req *clientpb.SlgHeroRecruitReq) {
+func (slgCityManager *SlgCityManager) HandleHeroRecruit(playerActor *playeractor.PlayerActor, slgHeroRecruitReq *clientpb.SlgHeroRecruitReq) {
 	// 1. 校验英雄配置、未重复拥有状态并扣除传说英雄信物
-	player := playerActor.State.Player
-	heroID := req.GetHeroId()
+	playerEntity := playerActor.State.Player
+	heroID := slgHeroRecruitReq.GetHeroId()
 	if config.Tables().TbSlgHeroConfig.Get(heroID) == nil {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_HERO_RECRUIT_RESP, &clientpb.SlgHeroRecruitResp{
 			Code: clientpb.ErrorCode_ERROR_CODE_CONFIG_NOT_FOUND,
 		})
 		return
 	}
-	if _, owned := player.Doc.SlgData.Heroes[heroID]; owned {
+	if _, owned := playerEntity.Doc.SlgData.Heroes[heroID]; owned {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_HERO_RECRUIT_RESP, &clientpb.SlgHeroRecruitResp{
 			Code: clientpb.ErrorCode_SLG_HERO_ALREADY_OWNED,
 		})
 		return
 	}
-	if !player.ConsumeItem(50502, 1) {
+	if !playerEntity.ConsumeItem(50502, 1) {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_HERO_RECRUIT_RESP, &clientpb.SlgHeroRecruitResp{
 			Code: clientpb.ErrorCode_BAG_ITEM_NOT_ENOUGH,
 		})
@@ -498,35 +498,35 @@ func (slgCityManager *SlgCityManager) HandleHeroRecruit(playerActor *playeractor
 
 	// 2. 创建初始 1 级 1 星英雄写入档案、同步战力并回发英雄与属性面板
 	hero := &dbplayer.SlgHero{HeroID: heroID, Level: 1, Star: 1, ActiveSkillLv: 1, PassiveSkillLv: 1}
-	player.Doc.SlgData.Heroes[heroID] = hero
+	playerEntity.Doc.SlgData.Heroes[heroID] = hero
 	playerActor.State.Dirty = true
 	slgCityManager.playerService.SyncPowerAndCityMeta(playerActor)
 
 	slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_HERO_RECRUIT_RESP, &clientpb.SlgHeroRecruitResp{
 		Code:  clientpb.ErrorCode_ERROR_CODE_OK,
 		Hero:  slgCityManager.slgCityProtoManager.ToHeroProto(hero),
-		Attrs: player.AttrTable.ToAttrPanelProto(player.Doc.SlgData.Power, player.WarehouseProtectCap()),
+		Attrs: playerEntity.AttrTable.ToAttrPanelProto(playerEntity.Doc.SlgData.Power, playerEntity.WarehouseProtectCap()),
 	})
 }
 
 /*
 功能: HandleHeroUpgrade 使用史诗英雄经验书升级英雄
 */
-func (slgCityManager *SlgCityManager) HandleHeroUpgrade(playerActor *playeractor.PlayerActor, req *clientpb.SlgHeroUpgradeReq) {
+func (slgCityManager *SlgCityManager) HandleHeroUpgrade(playerActor *playeractor.PlayerActor, slgHeroUpgradeReq *clientpb.SlgHeroUpgradeReq) {
 	// 1. 校验目标英雄已拥有并扣除指定数量的英雄经验书
-	player := playerActor.State.Player
-	hero := player.Doc.SlgData.Heroes[req.GetHeroId()]
+	playerEntity := playerActor.State.Player
+	hero := playerEntity.Doc.SlgData.Heroes[slgHeroUpgradeReq.GetHeroId()]
 	if hero == nil {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_HERO_UPGRADE_RESP, &clientpb.SlgHeroUpgradeResp{
 			Code: clientpb.ErrorCode_SLG_HERO_NOT_OWNED,
 		})
 		return
 	}
-	bookCount := req.GetBookCount()
+	bookCount := slgHeroUpgradeReq.GetBookCount()
 	if bookCount <= 0 {
 		bookCount = 1
 	}
-	if !player.ConsumeItem(50501, int64(bookCount)) {
+	if !playerEntity.ConsumeItem(50501, int64(bookCount)) {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_HERO_UPGRADE_RESP, &clientpb.SlgHeroUpgradeResp{
 			Code: clientpb.ErrorCode_BAG_ITEM_NOT_ENOUGH,
 		})
@@ -535,11 +535,11 @@ func (slgCityManager *SlgCityManager) HandleHeroUpgrade(playerActor *playeractor
 	// 2. 累加经验并按阶梯升级至上限 60 级，同步战力后回发响应
 	hero.Exp += bookCount * 500
 	for hero.Level < 60 {
-		need := hero.Level * 300
-		if hero.Exp < need {
+		requiredExp := hero.Level * 300
+		if hero.Exp < requiredExp {
 			break
 		}
-		hero.Exp -= need
+		hero.Exp -= requiredExp
 		hero.Level++
 	}
 	playerActor.State.Dirty = true
@@ -548,17 +548,17 @@ func (slgCityManager *SlgCityManager) HandleHeroUpgrade(playerActor *playeractor
 	slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_HERO_UPGRADE_RESP, &clientpb.SlgHeroUpgradeResp{
 		Code:  clientpb.ErrorCode_ERROR_CODE_OK,
 		Hero:  slgCityManager.slgCityProtoManager.ToHeroProto(hero),
-		Attrs: player.AttrTable.ToAttrPanelProto(player.Doc.SlgData.Power, player.WarehouseProtectCap()),
+		Attrs: playerEntity.AttrTable.ToAttrPanelProto(playerEntity.Doc.SlgData.Power, playerEntity.WarehouseProtectCap()),
 	})
 }
 
 /*
 功能: HandleHeroStarUp 英雄消耗信物升星（未拥有时自动招募，已拥有则升星至最高 5 星）
 */
-func (slgCityManager *SlgCityManager) HandleHeroStarUp(playerActor *playeractor.PlayerActor, req *clientpb.SlgHeroStarUpReq) {
+func (slgCityManager *SlgCityManager) HandleHeroStarUp(playerActor *playeractor.PlayerActor, slgHeroStarUpReq *clientpb.SlgHeroStarUpReq) {
 	// 1. 校验英雄配置存在性
-	player := playerActor.State.Player
-	heroID := req.GetHeroId()
+	playerEntity := playerActor.State.Player
+	heroID := slgHeroStarUpReq.GetHeroId()
 	if config.Tables().TbSlgHeroConfig.Get(heroID) == nil {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_HERO_STAR_UP_RESP, &clientpb.SlgHeroStarUpResp{
 			Code: clientpb.ErrorCode_ERROR_CODE_CONFIG_NOT_FOUND,
@@ -566,16 +566,16 @@ func (slgCityManager *SlgCityManager) HandleHeroStarUp(playerActor *playeractor.
 		return
 	}
 	// 2. 未拥有时扣 1 信物直接解锁招募，已拥有时校验 5 星上限并按当前星级消耗信物升星
-	hero := player.Doc.SlgData.Heroes[heroID]
+	hero := playerEntity.Doc.SlgData.Heroes[heroID]
 	if hero == nil {
-		if !player.ConsumeItem(50502, 1) {
+		if !playerEntity.ConsumeItem(50502, 1) {
 			slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_HERO_STAR_UP_RESP, &clientpb.SlgHeroStarUpResp{
 				Code: clientpb.ErrorCode_BAG_ITEM_NOT_ENOUGH,
 			})
 			return
 		}
 		hero = &dbplayer.SlgHero{HeroID: heroID, Level: 1, Star: 1, ActiveSkillLv: 1, PassiveSkillLv: 1}
-		player.Doc.SlgData.Heroes[heroID] = hero
+		playerEntity.Doc.SlgData.Heroes[heroID] = hero
 	} else {
 		if hero.Star >= 5 {
 			slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_HERO_STAR_UP_RESP, &clientpb.SlgHeroStarUpResp{
@@ -584,7 +584,7 @@ func (slgCityManager *SlgCityManager) HandleHeroStarUp(playerActor *playeractor.
 			return
 		}
 		cost := int64(hero.Star)
-		if !player.ConsumeItem(50502, cost) {
+		if !playerEntity.ConsumeItem(50502, cost) {
 			slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_HERO_STAR_UP_RESP, &clientpb.SlgHeroStarUpResp{
 				Code: clientpb.ErrorCode_BAG_ITEM_NOT_ENOUGH,
 			})
@@ -599,45 +599,45 @@ func (slgCityManager *SlgCityManager) HandleHeroStarUp(playerActor *playeractor.
 	slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_HERO_STAR_UP_RESP, &clientpb.SlgHeroStarUpResp{
 		Code:  clientpb.ErrorCode_ERROR_CODE_OK,
 		Hero:  slgCityManager.slgCityProtoManager.ToHeroProto(hero),
-		Attrs: player.AttrTable.ToAttrPanelProto(player.Doc.SlgData.Power, player.WarehouseProtectCap()),
+		Attrs: playerEntity.AttrTable.ToAttrPanelProto(playerEntity.Doc.SlgData.Power, playerEntity.WarehouseProtectCap()),
 	})
 }
 
 /*
 功能: HandleHeroSkillUp 升级英雄主动/被动技能等级（上限 5 级）
 */
-func (slgCityManager *SlgCityManager) HandleHeroSkillUp(playerActor *playeractor.PlayerActor, req *clientpb.SlgHeroSkillUpReq) {
+func (slgCityManager *SlgCityManager) HandleHeroSkillUp(playerActor *playeractor.PlayerActor, slgHeroSkillUpReq *clientpb.SlgHeroSkillUpReq) {
 	// 1. 校验目标英雄已拥有及对应技能槽位（主动/被动）未达 5 级上限
-	player := playerActor.State.Player
-	hero := player.Doc.SlgData.Heroes[req.GetHeroId()]
+	playerEntity := playerActor.State.Player
+	hero := playerEntity.Doc.SlgData.Heroes[slgHeroSkillUpReq.GetHeroId()]
 	if hero == nil {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_HERO_SKILL_UP_RESP, &clientpb.SlgHeroSkillUpResp{
 			Code: clientpb.ErrorCode_SLG_HERO_NOT_OWNED,
 		})
 		return
 	}
-	slot := req.GetSkillSlot()
-	var curLv int32
-	if slot == 2 {
-		curLv = hero.PassiveSkillLv
+	skillSlot := slgHeroSkillUpReq.GetSkillSlot()
+	var currentLevel int32
+	if skillSlot == 2 {
+		currentLevel = hero.PassiveSkillLv
 	} else {
-		slot = 1
-		curLv = hero.ActiveSkillLv
+		skillSlot = 1
+		currentLevel = hero.ActiveSkillLv
 	}
-	if curLv >= 5 {
+	if currentLevel >= 5 {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_HERO_SKILL_UP_RESP, &clientpb.SlgHeroSkillUpResp{
 			Code: clientpb.ErrorCode_SLG_HERO_MAX_SKILL,
 		})
 		return
 	}
 	// 2. 扣除信物并提升对应技能等级，同步战力后回发响应
-	if !player.ConsumeItem(50502, 1) {
+	if !playerEntity.ConsumeItem(50502, 1) {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_HERO_SKILL_UP_RESP, &clientpb.SlgHeroSkillUpResp{
 			Code: clientpb.ErrorCode_BAG_ITEM_NOT_ENOUGH,
 		})
 		return
 	}
-	if slot == 2 {
+	if skillSlot == 2 {
 		hero.PassiveSkillLv++
 	} else {
 		hero.ActiveSkillLv++
@@ -648,62 +648,62 @@ func (slgCityManager *SlgCityManager) HandleHeroSkillUp(playerActor *playeractor
 	slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_HERO_SKILL_UP_RESP, &clientpb.SlgHeroSkillUpResp{
 		Code:  clientpb.ErrorCode_ERROR_CODE_OK,
 		Hero:  slgCityManager.slgCityProtoManager.ToHeroProto(hero),
-		Attrs: player.AttrTable.ToAttrPanelProto(player.Doc.SlgData.Power, player.WarehouseProtectCap()),
+		Attrs: playerEntity.AttrTable.ToAttrPanelProto(playerEntity.Doc.SlgData.Power, playerEntity.WarehouseProtectCap()),
 	})
 }
 
 /*
 功能: HandleFormationSave 保存英雄带兵预设编队（槽位 1~5）
 */
-func (slgCityManager *SlgCityManager) HandleFormationSave(playerActor *playeractor.PlayerActor, req *clientpb.SlgFormationSaveReq) {
+func (slgCityManager *SlgCityManager) HandleFormationSave(playerActor *playeractor.PlayerActor, slgFormationSaveReq *clientpb.SlgFormationSaveReq) {
 	// 1. 校验预设槽位范围（1~5）并规范编队名称与有效兵种配比
-	player := playerActor.State.Player
-	in := req.GetPreset()
-	if in == nil || in.GetSlotIndex() < 1 || in.GetSlotIndex() > 5 {
+	playerEntity := playerActor.State.Player
+	inputPreset := slgFormationSaveReq.GetPreset()
+	if inputPreset == nil || inputPreset.GetSlotIndex() < 1 || inputPreset.GetSlotIndex() > 5 {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_FORMATION_SAVE_RESP, &clientpb.SlgFormationSaveResp{
 			Code: clientpb.ErrorCode_ERROR_CODE_INVALID_PARAM,
 		})
 		return
 	}
-	name := in.GetName()
+	name := inputPreset.GetName()
 	if name == "" {
-		name = fmt.Sprintf("编队 %d", in.GetSlotIndex())
+		name = fmt.Sprintf("编队 %d", inputPreset.GetSlotIndex())
 	}
-	units := make(map[int32]int32, len(in.GetUnitId_2CountMap()))
-	for k, v := range in.GetUnitId_2CountMap() {
-		if v > 0 {
-			units[k] = v
+	units := make(map[int32]int32, len(inputPreset.GetUnitId_2CountMap()))
+	for unitID, unitCount := range inputPreset.GetUnitId_2CountMap() {
+		if unitCount > 0 {
+			units[unitID] = unitCount
 		}
 	}
-	saved := dbplayer.SlgFormationPreset{
-		SlotIndex: in.GetSlotIndex(),
+	savedPreset := dbplayer.SlgFormationPreset{
+		SlotIndex: inputPreset.GetSlotIndex(),
 		Name:      name,
-		HeroIDs:   append([]int32(nil), in.GetHeroIds()...),
+		HeroIDs:   append([]int32(nil), inputPreset.GetHeroIds()...),
 		Units:     units,
 	}
 
 	// 2. 按槽位覆盖或追加预设编队并标记脏数据
 	replaced := false
-	for i := range player.Doc.SlgData.Presets {
-		if player.Doc.SlgData.Presets[i].SlotIndex == saved.SlotIndex {
-			player.Doc.SlgData.Presets[i] = saved
+	for i := range playerEntity.Doc.SlgData.Presets {
+		if playerEntity.Doc.SlgData.Presets[i].SlotIndex == savedPreset.SlotIndex {
+			playerEntity.Doc.SlgData.Presets[i] = savedPreset
 			replaced = true
 			break
 		}
 	}
 	if !replaced {
-		player.Doc.SlgData.Presets = append(player.Doc.SlgData.Presets, saved)
+		playerEntity.Doc.SlgData.Presets = append(playerEntity.Doc.SlgData.Presets, savedPreset)
 	}
 	playerActor.State.Dirty = true
 
 	// 3. 组装全量预设编队视图并回发客户端
-	presetsProto := make([]*clientpb.SlgFormationPreset, 0, len(player.Doc.SlgData.Presets))
-	for _, p := range player.Doc.SlgData.Presets {
+	presetsProto := make([]*clientpb.SlgFormationPreset, 0, len(playerEntity.Doc.SlgData.Presets))
+	for _, preset := range playerEntity.Doc.SlgData.Presets {
 		presetsProto = append(presetsProto, &clientpb.SlgFormationPreset{
-			SlotIndex:        p.SlotIndex,
-			Name:             p.Name,
-			HeroIds:          append([]int32(nil), p.HeroIDs...),
-			UnitId_2CountMap: p.Units,
+			SlotIndex:        preset.SlotIndex,
+			Name:             preset.Name,
+			HeroIds:          append([]int32(nil), preset.HeroIDs...),
+			UnitId_2CountMap: preset.Units,
 		})
 	}
 	slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_FORMATION_SAVE_RESP, &clientpb.SlgFormationSaveResp{

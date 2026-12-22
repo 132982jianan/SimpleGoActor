@@ -67,11 +67,11 @@ func (sessionManager *SessionManager) HandleSessionConnected(
 */
 func (sessionManager *SessionManager) HandleSessionClientMsg(
 	sessionActor *sessionactor.SessionActor,
-	ask *rpcpb.SessionRecvClientMsgAsk,
+	sessionRecvClientMsgAsk *rpcpb.SessionRecvClientMsgAsk,
 ) (*rpcpb.SessionRecvClientMsgAnswer, error) {
 	// 1. 优先尝试在 Session 级分发器中直接处理心跳、登录等会话级协议
-	msgID := clientpb.MsgId(ask.GetMsgId())
-	if network.Dispatch(sessionManager.clientMsgDispatcher, sessionActor, msgID, ask.GetBody()) {
+	messageID := clientpb.MsgId(sessionRecvClientMsgAsk.GetMsgId())
+	if network.Dispatch(sessionManager.clientMsgDispatcher, sessionActor, messageID, sessionRecvClientMsgAsk.GetBody()) {
 		return &rpcpb.SessionRecvClientMsgAnswer{Ok: true}, nil
 	}
 
@@ -79,7 +79,7 @@ func (sessionManager *SessionManager) HandleSessionClientMsg(
 	if sessionActor.State.PlayerID <= 0 {
 		slog.Warn("reject client request before player login",
 			"sessionId", sessionActor.State.SessionID,
-			"msgId", msgID.String(),
+			"msgId", messageID.String(),
 		)
 		return &rpcpb.SessionRecvClientMsgAnswer{Ok: false}, nil
 	}
@@ -88,9 +88,9 @@ func (sessionManager *SessionManager) HandleSessionClientMsg(
 		sessionManager.sessionEventListener.NotifyPlayerClientMsg(
 			sessionActor.State.PlayerID,
 			sessionActor.State.SessionID,
-			ask.GetMsgId(),
-			ask.GetSeq(),
-			ask.GetBody(),
+			sessionRecvClientMsgAsk.GetMsgId(),
+			sessionRecvClientMsgAsk.GetSeq(),
+			sessionRecvClientMsgAsk.GetBody(),
 		)
 	}
 	return &rpcpb.SessionRecvClientMsgAnswer{Ok: true}, nil
@@ -101,7 +101,7 @@ func (sessionManager *SessionManager) HandleSessionClientMsg(
 */
 func (sessionManager *SessionManager) SendProtoDirect(
 	sessionActor *sessionactor.SessionActor,
-	msgID clientpb.MsgId,
+	messageID clientpb.MsgId,
 	protoMessage proto.Message,
 ) {
 	// 1. 校验会话写句柄与消息体非空并序列化 Protobuf 字节
@@ -112,17 +112,17 @@ func (sessionManager *SessionManager) SendProtoDirect(
 	if err != nil {
 		slog.Error("marshal direct session proto failed",
 			"sessionId", sessionActor.State.SessionID,
-			"msgId", msgID.String(),
+			"msgId", messageID.String(),
 			"error", err,
 		)
 		return
 	}
 	// 2. 通过底层连接加密写出客户端消息帧
-	if sendErr := sessionActor.State.ConnWriter.SendClientMsg(int32(msgID), 0, bodyBytes); sendErr != nil {
+	if err := sessionActor.State.ConnWriter.SendClientMsg(int32(messageID), 0, bodyBytes); err != nil {
 		slog.Debug("session direct send client msg failed",
 			"sessionId", sessionActor.State.SessionID,
-			"msgId", msgID.String(),
-			"error", sendErr,
+			"msgId", messageID.String(),
+			"error", err,
 		)
 	}
 }
@@ -172,9 +172,9 @@ func (sessionManager *SessionManager) HandleSessionSendMsg(
 */
 func (sessionManager *SessionManager) HandleSessionForceClose(
 	sessionActor *sessionactor.SessionActor,
-	ask *rpcpb.SessionForceCloseAsk,
+	sessionForceCloseAsk *rpcpb.SessionForceCloseAsk,
 ) (*rpcpb.SessionForceCloseAnswer, error) {
-	sessionManager.sendKickedPushAndClose(sessionActor, clientpb.LogoutReason(ask.GetLogoutReason()), ask.GetMessage())
+	sessionManager.sendKickedPushAndClose(sessionActor, clientpb.LogoutReason(sessionForceCloseAsk.GetLogoutReason()), sessionForceCloseAsk.GetMessage())
 	return &rpcpb.SessionForceCloseAnswer{Ok: true}, nil
 }
 

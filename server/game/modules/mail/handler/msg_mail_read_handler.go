@@ -16,6 +16,6 @@ type MsgMailReadHandler struct {
 /*
 功能: Handle 标记单封或全部邮件为已读状态
 */
-func (msgMailReadHandler *MsgMailReadHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.MailReadReq) {
-	msgMailReadHandler.mailService.HandleRead(playerActor, request)
+func (msgMailReadHandler *MsgMailReadHandler) Handle(playerActor *playeractor.PlayerActor, mailReadReq *clientpb.MailReadReq) {
+	msgMailReadHandler.mailService.HandleRead(playerActor, mailReadReq)
 }

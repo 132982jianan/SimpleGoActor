@@ -16,6 +16,6 @@ type MsgAllianceLeaveKickHandler struct {
 /*
 功能: Handle 处理玩家主动退盟或管理员踢出成员
 */
-func (msgAllianceLeaveKickHandler *MsgAllianceLeaveKickHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.AllianceLeaveOrKickReq) {
-	msgAllianceLeaveKickHandler.allianceService.HandleLeaveOrKick(playerActor, request)
+func (msgAllianceLeaveKickHandler *MsgAllianceLeaveKickHandler) Handle(playerActor *playeractor.PlayerActor, allianceLeaveOrKickReq *clientpb.AllianceLeaveOrKickReq) {
+	msgAllianceLeaveKickHandler.allianceService.HandleLeaveOrKick(playerActor, allianceLeaveOrKickReq)
 }

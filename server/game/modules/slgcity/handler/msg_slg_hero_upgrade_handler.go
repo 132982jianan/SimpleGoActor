@@ -16,6 +16,6 @@ type MsgSlgHeroUpgradeHandler struct {
 /*
 功能: Handle 消耗经验书提升英雄等级与带兵上限
 */
-func (msgSlgHeroUpgradeHandler *MsgSlgHeroUpgradeHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgHeroUpgradeReq) {
-	msgSlgHeroUpgradeHandler.slgCityService.HandleHeroUpgrade(playerActor, request)
+func (msgSlgHeroUpgradeHandler *MsgSlgHeroUpgradeHandler) Handle(playerActor *playeractor.PlayerActor, slgHeroUpgradeReq *clientpb.SlgHeroUpgradeReq) {
+	msgSlgHeroUpgradeHandler.slgCityService.HandleHeroUpgrade(playerActor, slgHeroUpgradeReq)
 }

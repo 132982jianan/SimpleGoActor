@@ -24,9 +24,9 @@ type BagManager struct {
 */
 func (bagManager *BagManager) HandleBagInfo(playerActor *playeractor.PlayerActor) {
 	// 1. 收集当前持有数量大于 0 的道具并按道具 ID 升序排列
-	player := playerActor.State.Player
-	items := make([]*clientpb.ItemStack, 0, len(player.Doc.Items))
-	for itemID, count := range player.Doc.Items {
+	playerModel := playerActor.State.Player
+	items := make([]*clientpb.ItemStack, 0, len(playerModel.Doc.Items))
+	for itemID, count := range playerModel.Doc.Items {
 		if count > 0 {
 			items = append(items, &clientpb.ItemStack{ItemId: itemID, Count: count})
 		}
@@ -42,29 +42,29 @@ func (bagManager *BagManager) HandleBagInfo(playerActor *playeractor.PlayerActor
 /*
 功能: HandleItemUse 使用背包道具（支持资源宝箱、体力药水、和平护盾等）
 */
-func (bagManager *BagManager) HandleItemUse(playerActor *playeractor.PlayerActor, req *clientpb.ItemUseReq) {
+func (bagManager *BagManager) HandleItemUse(playerActor *playeractor.PlayerActor, itemUseReq *clientpb.ItemUseReq) {
 	// 1. 解析使用数量并校验道具配置、可使用性及背包库存
-	player := playerActor.State.Player
-	itemID := req.GetItemId()
-	count := int64(req.GetCount())
+	playerModel := playerActor.State.Player
+	itemID := itemUseReq.GetItemId()
+	count := int64(itemUseReq.GetCount())
 	if count <= 0 {
 		count = 1
 	}
 
-	itemCfg := config.Tables().TbItemConfig.Get(itemID)
-	if itemCfg == nil {
+	itemConfig := config.Tables().TbItemConfig.Get(itemID)
+	if itemConfig == nil {
 		bagManager.playerService.SendToActor(playerActor, clientpb.MsgId_ITEM_USE_RESP, &clientpb.ItemUseResp{
 			Code: clientpb.ErrorCode_BAG_ITEM_NOT_FOUND,
 		})
 		return
 	}
-	if !itemCfg.Usable {
+	if !itemConfig.Usable {
 		bagManager.playerService.SendToActor(playerActor, clientpb.MsgId_ITEM_USE_RESP, &clientpb.ItemUseResp{
 			Code: clientpb.ErrorCode_BAG_ITEM_NOT_USABLE,
 		})
 		return
 	}
-	if player.ItemCount(itemID) < count {
+	if playerModel.ItemCount(itemID) < count {
 		bagManager.playerService.SendToActor(playerActor, clientpb.MsgId_ITEM_USE_RESP, &clientpb.ItemUseResp{
 			Code: clientpb.ErrorCode_BAG_ITEM_NOT_ENOUGH,
 		})
@@ -72,37 +72,37 @@ func (bagManager *BagManager) HandleItemUse(playerActor *playeractor.PlayerActor
 	}
 
 	// 2. 按道具类型扣除库存并结算资源箱、体力恢复或和平护盾效果
-	nowMs := clock.NowMillis()
-	changed := make([]*clientpb.ItemStack, 0, 2)
+	nowMillis := clock.NowMillis()
+	changedItems := make([]*clientpb.ItemStack, 0, 2)
 
-	switch itemCfg.ItemType {
+	switch itemConfig.ItemType {
 	case xls.EItemType_slg_resource_box:
-		player.ConsumeItem(itemID, count)
-		resItemID := int32(itemCfg.EffectParam1)
-		resGain := itemCfg.EffectParam2 * count
-		nextRes := player.AddItem(resItemID, resGain)
-		changed = append(changed,
-			&clientpb.ItemStack{ItemId: itemID, Count: player.ItemCount(itemID)},
-			&clientpb.ItemStack{ItemId: resItemID, Count: nextRes},
+		playerModel.ConsumeItem(itemID, count)
+		resourceItemID := int32(itemConfig.EffectParam1)
+		resourceGain := itemConfig.EffectParam2 * count
+		nextResourceCount := playerModel.AddItem(resourceItemID, resourceGain)
+		changedItems = append(changedItems,
+			&clientpb.ItemStack{ItemId: itemID, Count: playerModel.ItemCount(itemID)},
+			&clientpb.ItemStack{ItemId: resourceItemID, Count: nextResourceCount},
 		)
 	case xls.EItemType_slg_stamina:
-		player.ConsumeItem(itemID, count)
-		player.RefreshStamina(nowMs)
-		player.Doc.SlgData.Stamina += int32(itemCfg.EffectParam1 * count)
+		playerModel.ConsumeItem(itemID, count)
+		playerModel.RefreshStamina(nowMillis)
+		playerModel.Doc.SlgData.Stamina += int32(itemConfig.EffectParam1 * count)
 		maxStamina := config.Global().SlgStaminaMax
-		if player.Doc.SlgData.Stamina > maxStamina*2 {
-			player.Doc.SlgData.Stamina = maxStamina * 2
+		if playerModel.Doc.SlgData.Stamina > maxStamina*2 {
+			playerModel.Doc.SlgData.Stamina = maxStamina * 2
 		}
-		changed = append(changed, &clientpb.ItemStack{ItemId: itemID, Count: player.ItemCount(itemID)})
+		changedItems = append(changedItems, &clientpb.ItemStack{ItemId: itemID, Count: playerModel.ItemCount(itemID)})
 	case xls.EItemType_slg_shield:
-		player.ConsumeItem(itemID, count)
-		durMs := itemCfg.EffectParam1 * 1000 * count
-		baseMs := nowMs
-		if player.Doc.SlgData.ShieldEndMs > baseMs {
-			baseMs = player.Doc.SlgData.ShieldEndMs
+		playerModel.ConsumeItem(itemID, count)
+		durationMillis := itemConfig.EffectParam1 * 1000 * count
+		baseMillis := nowMillis
+		if playerModel.Doc.SlgData.ShieldEndMs > baseMillis {
+			baseMillis = playerModel.Doc.SlgData.ShieldEndMs
 		}
-		player.Doc.SlgData.ShieldEndMs = baseMs + durMs
-		changed = append(changed, &clientpb.ItemStack{ItemId: itemID, Count: player.ItemCount(itemID)})
+		playerModel.Doc.SlgData.ShieldEndMs = baseMillis + durationMillis
+		changedItems = append(changedItems, &clientpb.ItemStack{ItemId: itemID, Count: playerModel.ItemCount(itemID)})
 		bagManager.playerService.SyncPowerAndCityMeta(playerActor)
 	default:
 		bagManager.playerService.SendToActor(playerActor, clientpb.MsgId_ITEM_USE_RESP, &clientpb.ItemUseResp{
@@ -115,14 +115,14 @@ func (bagManager *BagManager) HandleItemUse(playerActor *playeractor.PlayerActor
 	playerActor.State.Dirty = true
 	bagManager.playerService.SendToActor(playerActor, clientpb.MsgId_ITEM_USE_RESP, &clientpb.ItemUseResp{
 		Code:         clientpb.ErrorCode_ERROR_CODE_OK,
-		ChangedItems: changed,
-		Stamina:      player.Doc.SlgData.Stamina,
-		ShieldEndMs:  player.Doc.SlgData.ShieldEndMs,
+		ChangedItems: changedItems,
+		Stamina:      playerModel.Doc.SlgData.Stamina,
+		ShieldEndMs:  playerModel.Doc.SlgData.ShieldEndMs,
 	})
 	bagManager.playerService.SendToActor(playerActor, clientpb.MsgId_BAG_UPDATE_PUSH, &clientpb.BagUpdatePush{
-		ChangedItems: changed,
+		ChangedItems: changedItems,
 	})
 	bagManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_CITY_UPDATE_PUSH, &clientpb.SlgCityUpdatePush{
-		City: player.ToCitySnapshotProto(bagManager.appConfig.Node.IsKvkMode()),
+		City: playerModel.ToCitySnapshotProto(bagManager.appConfig.Node.IsKvkMode()),
 	})
 }

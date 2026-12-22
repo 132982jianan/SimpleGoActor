@@ -16,6 +16,6 @@ type MsgSlgTrainTroopHandler struct {
 /*
 功能: Handle 校验兵种解锁与资源后开启士兵训练队列
 */
-func (msgSlgTrainTroopHandler *MsgSlgTrainTroopHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgTrainTroopReq) {
-	msgSlgTrainTroopHandler.slgCityService.HandleTrainTroop(playerActor, request)
+func (msgSlgTrainTroopHandler *MsgSlgTrainTroopHandler) Handle(playerActor *playeractor.PlayerActor, slgTrainTroopReq *clientpb.SlgTrainTroopReq) {
+	msgSlgTrainTroopHandler.slgCityService.HandleTrainTroop(playerActor, slgTrainTroopReq)
 }

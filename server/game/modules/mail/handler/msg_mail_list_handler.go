@@ -16,6 +16,6 @@ type MsgMailListHandler struct {
 /*
 功能: Handle 查询玩家跨服邮箱列表与未读计数
 */
-func (msgMailListHandler *MsgMailListHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.MailListReq) {
-	msgMailListHandler.mailService.HandleList(playerActor, request)
+func (msgMailListHandler *MsgMailListHandler) Handle(playerActor *playeractor.PlayerActor, mailListReq *clientpb.MailListReq) {
+	msgMailListHandler.mailService.HandleList(playerActor, mailListReq)
 }

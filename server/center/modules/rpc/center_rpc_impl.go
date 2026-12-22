@@ -43,9 +43,9 @@ func (centerRpcImpl *CenterRpcImpl) Name() string { return "CenterClockBootstrap
 */
 func (centerRpcImpl *CenterRpcImpl) Init() error {
 	if mongo.Db.DbGlobalClock != nil {
-		if doc, err := mongo.Db.DbGlobalClock.FindOne(globalClockDocID); err == nil && doc != nil {
-			clock.SetOffsetMillis(doc.OffsetMillis)
-			slog.Info("restored distributed logical clock offset", "offsetMs", doc.OffsetMillis)
+		if globalClockDoc, err := mongo.Db.DbGlobalClock.FindOne(globalClockDocID); err == nil && globalClockDoc != nil {
+			clock.SetOffsetMillis(globalClockDoc.OffsetMillis)
+			slog.Info("restored distributed logical clock offset", "offsetMs", globalClockDoc.OffsetMillis)
 		}
 	}
 	return nil
@@ -71,102 +71,102 @@ func (centerRpcImpl *CenterRpcImpl) RegisterGRPC(grpcServer *grpc.Server) {
 /*
 功能: KvkGetInfo 查询当前 KvK 赛季阶段与阵营积分
 */
-func (centerRpcImpl *CenterRpcImpl) KvkGetInfo(_ context.Context, req *rpcpb.CenterKvkGetInfoAsk) (*rpcpb.CenterKvkGetInfoAnswer, error) {
-	return centerRpcImpl.slgKvkService.HandleGetInfo(req.GetPlayerId())
+func (centerRpcImpl *CenterRpcImpl) KvkGetInfo(_ context.Context, centerKvkGetInfoAsk *rpcpb.CenterKvkGetInfoAsk) (*rpcpb.CenterKvkGetInfoAnswer, error) {
+	return centerRpcImpl.slgKvkService.HandleGetInfo(centerKvkGetInfoAsk.GetPlayerId())
 }
 
 /*
 功能: KvkReportScore 上报 KvK 个人、联盟与阵营积分
 */
-func (centerRpcImpl *CenterRpcImpl) KvkReportScore(_ context.Context, req *rpcpb.CenterKvkReportScoreAsk) (*rpcpb.CenterKvkReportScoreAnswer, error) {
-	total, err := centerRpcImpl.rankService.HandleReportScore(req)
+func (centerRpcImpl *CenterRpcImpl) KvkReportScore(_ context.Context, centerKvkReportScoreAsk *rpcpb.CenterKvkReportScoreAsk) (*rpcpb.CenterKvkReportScoreAnswer, error) {
+	totalScore, err := centerRpcImpl.rankService.HandleReportScore(centerKvkReportScoreAsk)
 	if err != nil {
 		return &rpcpb.CenterKvkReportScoreAnswer{Ok: false}, nil
 	}
-	return &rpcpb.CenterKvkReportScoreAnswer{Ok: true, TotalScore: total}, nil
+	return &rpcpb.CenterKvkReportScoreAnswer{Ok: true, TotalScore: totalScore}, nil
 }
 
 /*
 功能: KvkAdminAdvancePhase GM 推进或切换 KvK 赛程阶段
 */
-func (centerRpcImpl *CenterRpcImpl) KvkAdminAdvancePhase(_ context.Context, req *rpcpb.CenterKvkAdminAdvanceAsk) (*rpcpb.CenterKvkAdminAdvanceAnswer, error) {
-	return centerRpcImpl.slgKvkService.HandleAdminAdvancePhase(req.GetTargetPhase())
+func (centerRpcImpl *CenterRpcImpl) KvkAdminAdvancePhase(_ context.Context, centerKvkAdminAdvanceAsk *rpcpb.CenterKvkAdminAdvanceAsk) (*rpcpb.CenterKvkAdminAdvanceAnswer, error) {
+	return centerRpcImpl.slgKvkService.HandleAdminAdvancePhase(centerKvkAdminAdvanceAsk.GetTargetPhase())
 }
 
 /*
 功能: SendMail 发送跨服战报、侦查、采集或系统邮件
 */
-func (centerRpcImpl *CenterRpcImpl) SendMail(_ context.Context, req *rpcpb.CenterSendMailAsk) (*rpcpb.CenterSendMailAnswer, error) {
-	return centerRpcImpl.mailService.HandleSendMail(req)
+func (centerRpcImpl *CenterRpcImpl) SendMail(_ context.Context, centerSendMailAsk *rpcpb.CenterSendMailAsk) (*rpcpb.CenterSendMailAnswer, error) {
+	return centerRpcImpl.mailService.HandleSendMail(centerSendMailAsk)
 }
 
 /*
 功能: ListMail 查询玩家跨服邮箱列表
 */
-func (centerRpcImpl *CenterRpcImpl) ListMail(_ context.Context, req *rpcpb.CenterListMailAsk) (*rpcpb.CenterListMailAnswer, error) {
-	return centerRpcImpl.mailService.HandleListMail(req)
+func (centerRpcImpl *CenterRpcImpl) ListMail(_ context.Context, centerListMailAsk *rpcpb.CenterListMailAsk) (*rpcpb.CenterListMailAnswer, error) {
+	return centerRpcImpl.mailService.HandleListMail(centerListMailAsk)
 }
 
 /*
 功能: ReadMail 标记邮件已读
 */
-func (centerRpcImpl *CenterRpcImpl) ReadMail(_ context.Context, req *rpcpb.CenterReadMailAsk) (*rpcpb.CenterReadMailAnswer, error) {
-	return centerRpcImpl.mailService.HandleReadMail(req)
+func (centerRpcImpl *CenterRpcImpl) ReadMail(_ context.Context, centerReadMailAsk *rpcpb.CenterReadMailAsk) (*rpcpb.CenterReadMailAnswer, error) {
+	return centerRpcImpl.mailService.HandleReadMail(centerReadMailAsk)
 }
 
 /*
 功能: ClaimMail 幂等核销并返回待发放邮件附件
 */
-func (centerRpcImpl *CenterRpcImpl) ClaimMail(_ context.Context, req *rpcpb.CenterClaimMailAsk) (*rpcpb.CenterClaimMailAnswer, error) {
-	return centerRpcImpl.mailService.HandleClaimMail(req)
+func (centerRpcImpl *CenterRpcImpl) ClaimMail(_ context.Context, centerClaimMailAsk *rpcpb.CenterClaimMailAsk) (*rpcpb.CenterClaimMailAnswer, error) {
+	return centerRpcImpl.mailService.HandleClaimMail(centerClaimMailAsk)
 }
 
 /*
 功能: DeleteMail 删除指定邮件或批量清理已读邮件
 */
-func (centerRpcImpl *CenterRpcImpl) DeleteMail(_ context.Context, req *rpcpb.CenterDeleteMailAsk) (*rpcpb.CenterDeleteMailAnswer, error) {
-	return centerRpcImpl.mailService.HandleDeleteMail(req)
+func (centerRpcImpl *CenterRpcImpl) DeleteMail(_ context.Context, centerDeleteMailAsk *rpcpb.CenterDeleteMailAsk) (*rpcpb.CenterDeleteMailAnswer, error) {
+	return centerRpcImpl.mailService.HandleDeleteMail(centerDeleteMailAsk)
 }
 
 /*
 功能: CrossChatSend 发送跨服战区或跨服联盟聊天消息
 */
-func (centerRpcImpl *CenterRpcImpl) CrossChatSend(_ context.Context, req *rpcpb.CenterCrossChatSendAsk) (*rpcpb.CenterCrossChatSendAnswer, error) {
-	return centerRpcImpl.chatService.HandleSend(req)
+func (centerRpcImpl *CenterRpcImpl) CrossChatSend(_ context.Context, centerCrossChatSendAsk *rpcpb.CenterCrossChatSendAsk) (*rpcpb.CenterCrossChatSendAnswer, error) {
+	return centerRpcImpl.chatService.HandleSend(centerCrossChatSendAsk)
 }
 
 /*
 功能: CrossChatHistory 查询跨服战区或联盟聊天历史
 */
-func (centerRpcImpl *CenterRpcImpl) CrossChatHistory(_ context.Context, req *rpcpb.CenterCrossChatHistoryAsk) (*rpcpb.CenterCrossChatHistoryAnswer, error) {
-	return centerRpcImpl.chatService.HandleHistory(req)
+func (centerRpcImpl *CenterRpcImpl) CrossChatHistory(_ context.Context, centerCrossChatHistoryAsk *rpcpb.CenterCrossChatHistoryAsk) (*rpcpb.CenterCrossChatHistoryAnswer, error) {
+	return centerRpcImpl.chatService.HandleHistory(centerCrossChatHistoryAsk)
 }
 
 /*
 功能: CrossRankQuery 查询 KvK 跨服跳表三榜
 */
-func (centerRpcImpl *CenterRpcImpl) CrossRankQuery(_ context.Context, req *rpcpb.CenterCrossRankQueryAsk) (*rpcpb.CenterCrossRankQueryAnswer, error) {
-	return centerRpcImpl.rankService.HandleQueryRank(req)
+func (centerRpcImpl *CenterRpcImpl) CrossRankQuery(_ context.Context, centerCrossRankQueryAsk *rpcpb.CenterCrossRankQueryAsk) (*rpcpb.CenterCrossRankQueryAnswer, error) {
+	return centerRpcImpl.rankService.HandleQueryRank(centerCrossRankQueryAsk)
 }
 
 /*
 功能: SyncClockAdvance 快进或重置全集群分布式逻辑时钟，持久化至 MongoDB 并广播给全部 game / alliance 节点及在线客户端
 */
-func (centerRpcImpl *CenterRpcImpl) SyncClockAdvance(_ context.Context, req *rpcpb.CenterSyncClockAdvanceAsk) (*rpcpb.CenterSyncClockAdvanceAnswer, error) {
+func (centerRpcImpl *CenterRpcImpl) SyncClockAdvance(_ context.Context, centerSyncClockAdvanceAsk *rpcpb.CenterSyncClockAdvanceAsk) (*rpcpb.CenterSyncClockAdvanceAnswer, error) {
 	// 1. 重置或推进本地逻辑时钟偏移并持久化至全局时钟表
 	var newOffset int64
-	if req.GetResetZero() {
+	if centerSyncClockAdvanceAsk.GetResetZero() {
 		clock.Reset()
 		newOffset = 0
 	} else {
-		newOffset = clock.AdvanceMillis(req.GetDeltaMs())
+		newOffset = clock.AdvanceMillis(centerSyncClockAdvanceAsk.GetDeltaMs())
 	}
-	nowMs := clock.NowMillis()
+	nowMillis := clock.NowMillis()
 	if mongo.Db.DbGlobalClock != nil {
 		_ = mongo.Db.DbGlobalClock.Replace(globalClockDocID, &db.DbGlobalClock{
 			ID:           globalClockDocID,
 			OffsetMillis: newOffset,
-			UpdatedAt:    nowMs,
+			UpdatedAt:    nowMillis,
 		})
 	}
 
@@ -179,21 +179,21 @@ func (centerRpcImpl *CenterRpcImpl) SyncClockAdvance(_ context.Context, req *rpc
 	})
 
 	// 3. 同步广播给全部在线玩家客户端刷新倒计时并返回最新逻辑时间
-	pushBytes, _ := proto.Marshal(&clientpb.ClockSyncPush{
-		ServerTimeMs: nowMs,
+	clockSyncPushBytes, _ := proto.Marshal(&clientpb.ClockSyncPush{
+		ServerTimeMs: nowMillis,
 		OffsetMs:     newOffset,
 	})
 	commonrpc.BroadcastGames(rpcpb.GameRpcServiceClient.PushClientMsg, &rpcpb.GamePushClientMsgAsk{
 		Broadcast: true,
 		MsgId:     int32(clientpb.MsgId_CLOCK_SYNC_PUSH),
-		Body:      pushBytes,
+		Body:      clockSyncPushBytes,
 	})
 
-	slog.Info("cluster logical clock synced", "offsetMs", newOffset, "serverTimeMs", nowMs)
+	slog.Info("cluster logical clock synced", "offsetMs", newOffset, "serverTimeMs", nowMillis)
 	return &rpcpb.CenterSyncClockAdvanceAnswer{
 		Ok:           true,
 		OffsetMs:     newOffset,
-		ServerTimeMs: nowMs,
+		ServerTimeMs: nowMillis,
 	}, nil
 }
 
@@ -210,11 +210,11 @@ func (centerRpcImpl *CenterRpcImpl) GetClockOffset(_ context.Context, _ *rpcpb.C
 /*
 功能: NotifyPlayerMigrated 记录玩家完成永久迁服事件
 */
-func (centerRpcImpl *CenterRpcImpl) NotifyPlayerMigrated(_ context.Context, req *rpcpb.CenterNotifyMigratedAsk) (*rpcpb.CenterNotifyMigratedAnswer, error) {
+func (centerRpcImpl *CenterRpcImpl) NotifyPlayerMigrated(_ context.Context, centerNotifyMigratedAsk *rpcpb.CenterNotifyMigratedAsk) (*rpcpb.CenterNotifyMigratedAnswer, error) {
 	slog.Info("player permanent server migration recorded",
-		"playerId", req.GetPlayerId(),
-		"fromSector", req.GetFromSector(),
-		"toSector", req.GetToSector(),
+		"playerId", centerNotifyMigratedAsk.GetPlayerId(),
+		"fromSector", centerNotifyMigratedAsk.GetFromSector(),
+		"toSector", centerNotifyMigratedAsk.GetToSector(),
 	)
 	return &rpcpb.CenterNotifyMigratedAnswer{Ok: true}, nil
 }

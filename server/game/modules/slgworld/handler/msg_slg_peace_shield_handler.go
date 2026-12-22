@@ -16,6 +16,6 @@ type MsgSlgPeaceShieldHandler struct {
 /*
 功能: Handle 消耗护盾道具激活或延长主城免战保护时间
 */
-func (msgSlgPeaceShieldHandler *MsgSlgPeaceShieldHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgPeaceShieldReq) {
-	msgSlgPeaceShieldHandler.slgWorldService.HandlePeaceShield(playerActor, request)
+func (msgSlgPeaceShieldHandler *MsgSlgPeaceShieldHandler) Handle(playerActor *playeractor.PlayerActor, slgPeaceShieldReq *clientpb.SlgPeaceShieldReq) {
+	msgSlgPeaceShieldHandler.slgWorldService.HandlePeaceShield(playerActor, slgPeaceShieldReq)
 }

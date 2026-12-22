@@ -31,15 +31,15 @@ func (slgTransferService *SlgTransferService) ConsumeTransferToken(token string)
 /*
 功能: HandleTransferPlayerIn 在目标同构游戏服接收跨服玩家完整快照、落库建城并签发一次性登录 Token
 */
-func (slgTransferService *SlgTransferService) HandleTransferPlayerIn(ask *rpcpb.GameTransferPlayerInAsk) (*rpcpb.GameTransferPlayerInAnswer, error) {
-	return slgTransferService.slgTransferManager.HandleTransferPlayerIn(ask)
+func (slgTransferService *SlgTransferService) HandleTransferPlayerIn(gameTransferPlayerInAsk *rpcpb.GameTransferPlayerInAsk) (*rpcpb.GameTransferPlayerInAnswer, error) {
+	return slgTransferService.slgTransferManager.HandleTransferPlayerIn(gameTransferPlayerInAsk)
 }
 
 /*
 功能: HandleForceKvkReturnBatch 接收 Center 节流下发的 KvK 赛季结束强制返乡批次指令
 */
-func (slgTransferService *SlgTransferService) HandleForceKvkReturnBatch(ask *rpcpb.GameForceKvkReturnAsk) (*rpcpb.GameForceKvkReturnAnswer, error) {
-	return slgTransferService.slgTransferManager.HandleForceKvkReturnBatch(ask)
+func (slgTransferService *SlgTransferService) HandleForceKvkReturnBatch(gameForceKvkReturnAsk *rpcpb.GameForceKvkReturnAsk) (*rpcpb.GameForceKvkReturnAnswer, error) {
+	return slgTransferService.slgTransferManager.HandleForceKvkReturnBatch(gameForceKvkReturnAsk)
 }
 
 /*
@@ -52,34 +52,34 @@ func (slgTransferService *SlgTransferService) ExecutePlayerKvkExit(playerActor *
 /*
 功能: HandleMigratePreview 校验并预览玩家永久迁服至各目标常规服的资格与条件
 */
-func (slgTransferService *SlgTransferService) HandleMigratePreview(a *playeractor.PlayerActor) {
-	slgTransferService.slgTransferManager.HandleMigratePreview(a)
+func (slgTransferService *SlgTransferService) HandleMigratePreview(playerActor *playeractor.PlayerActor) {
+	slgTransferService.slgTransferManager.HandleMigratePreview(playerActor)
 }
 
 /*
 功能: HandleMigrateServer 执行玩家永久迁服冻结、摘城、跨服落档与重定向切服流程
 */
-func (slgTransferService *SlgTransferService) HandleMigrateServer(a *playeractor.PlayerActor, req *clientpb.SlgMigrateServerReq) {
-	slgTransferService.slgTransferManager.HandleMigrateServer(a, req)
+func (slgTransferService *SlgTransferService) HandleMigrateServer(playerActor *playeractor.PlayerActor, slgMigrateServerReq *clientpb.SlgMigrateServerReq) {
+	slgTransferService.slgTransferManager.HandleMigrateServer(playerActor, slgMigrateServerReq)
 }
 
 /*
 功能: HandleKvkInfo 查询当前 KvK 赛季阶段、倒计时与阵营积分概览
 */
-func (slgTransferService *SlgTransferService) HandleKvkInfo(a *playeractor.PlayerActor) {
-	slgTransferService.slgTransferManager.HandleKvkInfo(a)
+func (slgTransferService *SlgTransferService) HandleKvkInfo(playerActor *playeractor.PlayerActor) {
+	slgTransferService.slgTransferManager.HandleKvkInfo(playerActor)
 }
 
 /*
 功能: HandleKvkEnter 处理玩家进入 KvK 跨服战场的完整冻结、虚影保护与切服交接流程
 */
-func (slgTransferService *SlgTransferService) HandleKvkEnter(a *playeractor.PlayerActor) {
-	slgTransferService.slgTransferManager.HandleKvkEnter(a)
+func (slgTransferService *SlgTransferService) HandleKvkEnter(playerActor *playeractor.PlayerActor) {
+	slgTransferService.slgTransferManager.HandleKvkEnter(playerActor)
 }
 
 /*
 功能: HandleKvkExit 处理玩家主动离开 KvK 战场返回原服的完整切服交接流程
 */
-func (slgTransferService *SlgTransferService) HandleKvkExit(a *playeractor.PlayerActor) {
-	slgTransferService.slgTransferManager.HandleKvkExit(a)
+func (slgTransferService *SlgTransferService) HandleKvkExit(playerActor *playeractor.PlayerActor) {
+	slgTransferService.slgTransferManager.HandleKvkExit(playerActor)
 }

@@ -16,6 +16,6 @@ type MsgSlgRallyJoinHandler struct {
 /*
 功能: Handle 派兵汇合指定联盟集结共同出击
 */
-func (msgSlgRallyJoinHandler *MsgSlgRallyJoinHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgRallyJoinReq) {
-	msgSlgRallyJoinHandler.slgWorldService.HandleRallyJoin(playerActor, request)
+func (msgSlgRallyJoinHandler *MsgSlgRallyJoinHandler) Handle(playerActor *playeractor.PlayerActor, slgRallyJoinReq *clientpb.SlgRallyJoinReq) {
+	msgSlgRallyJoinHandler.slgWorldService.HandleRallyJoin(playerActor, slgRallyJoinReq)
 }

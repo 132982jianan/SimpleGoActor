@@ -52,22 +52,22 @@ func (chatService *ChatService) actorID() chatactor.ServerChatActorID {
 /*
 功能: HandleSendWorldChat Actor 邮箱回调：发送本服世界聊天消息
 */
-func (chatService *ChatService) HandleSendWorldChat(chatActor *chatactor.ServerChatActor, ask *rpcpb.ServerChatSendAsk) (*rpcpb.ServerChatSendAnswer, error) {
-	return chatService.chatManager.HandleSendWorldChat(chatActor, ask)
+func (chatService *ChatService) HandleSendWorldChat(serverChatActor *chatactor.ServerChatActor, serverChatSendAsk *rpcpb.ServerChatSendAsk) (*rpcpb.ServerChatSendAnswer, error) {
+	return chatService.chatManager.HandleSendWorldChat(serverChatActor, serverChatSendAsk)
 }
 
 /*
 功能: HandleQueryWorldChatHistory Actor 邮箱回调：查询本服世界聊天历史
 */
-func (chatService *ChatService) HandleQueryWorldChatHistory(chatActor *chatactor.ServerChatActor, ask *rpcpb.ServerChatHistoryAsk) (*rpcpb.ServerChatHistoryAnswer, error) {
-	return chatService.chatManager.HandleQueryWorldChatHistory(chatActor, ask)
+func (chatService *ChatService) HandleQueryWorldChatHistory(serverChatActor *chatactor.ServerChatActor, serverChatHistoryAsk *rpcpb.ServerChatHistoryAsk) (*rpcpb.ServerChatHistoryAnswer, error) {
+	return chatService.chatManager.HandleQueryWorldChatHistory(serverChatActor, serverChatHistoryAsk)
 }
 
 /*
 功能: HandleShutdownWorldChat 优雅停服时关闭本服世界聊天 ServerChatActor
 */
-func (chatService *ChatService) HandleShutdownWorldChat(chatActor *chatactor.ServerChatActor, _ *rpcpb.ServerChatShutdownAsk) (*rpcpb.ServerChatShutdownAnswer, error) {
-	return chatService.chatManager.HandleShutdownWorldChat(chatActor)
+func (chatService *ChatService) HandleShutdownWorldChat(serverChatActor *chatactor.ServerChatActor, _ *rpcpb.ServerChatShutdownAsk) (*rpcpb.ServerChatShutdownAnswer, error) {
+	return chatService.chatManager.HandleShutdownWorldChat(serverChatActor)
 }
 
 /*
@@ -79,41 +79,41 @@ func (chatService *ChatService) History(channel clientpb.ChatChannel, allianceID
 		if allianceID <= 0 {
 			return &clientpb.ChatHistoryResp{Code: clientpb.ErrorCode_CHAT_CHANNEL_FORBIDDEN, Channel: channel}
 		}
-		ans, err := rpc.CallCenter(rpcpb.CenterRpcServiceClient.CrossChatHistory, &rpcpb.CenterCrossChatHistoryAsk{
+		centerCrossChatHistoryAnswer, err := rpc.CallCenter(rpcpb.CenterRpcServiceClient.CrossChatHistory, &rpcpb.CenterCrossChatHistoryAsk{
 			Channel:    int32(channel),
 			AllianceId: allianceID,
 		})
-		if err != nil || ans == nil {
+		if err != nil || centerCrossChatHistoryAnswer == nil {
 			return &clientpb.ChatHistoryResp{Code: clientpb.ErrorCode_ERROR_CODE_SERVICE_UNAVAILABLE, Channel: channel}
 		}
-		var resp clientpb.ChatHistoryResp
-		_ = proto.Unmarshal(ans.GetPayloadRaw(), &resp)
-		return &resp
+		var chatHistoryResp clientpb.ChatHistoryResp
+		_ = proto.Unmarshal(centerCrossChatHistoryAnswer.GetPayloadRaw(), &chatHistoryResp)
+		return &chatHistoryResp
 	}
 	// 2. 跨服频道直接向 Center 查询跨服战区聊天历史
 	if channel == clientpb.ChatChannel_CHAT_CHANNEL_CROSS {
-		ans, err := rpc.CallCenter(rpcpb.CenterRpcServiceClient.CrossChatHistory, &rpcpb.CenterCrossChatHistoryAsk{
+		centerCrossChatHistoryAnswer, err := rpc.CallCenter(rpcpb.CenterRpcServiceClient.CrossChatHistory, &rpcpb.CenterCrossChatHistoryAsk{
 			Channel: int32(channel),
 		})
-		if err != nil || ans == nil {
+		if err != nil || centerCrossChatHistoryAnswer == nil {
 			return &clientpb.ChatHistoryResp{Code: clientpb.ErrorCode_ERROR_CODE_SERVICE_UNAVAILABLE, Channel: channel}
 		}
-		var resp clientpb.ChatHistoryResp
-		_ = proto.Unmarshal(ans.GetPayloadRaw(), &resp)
-		return &resp
+		var chatHistoryResp clientpb.ChatHistoryResp
+		_ = proto.Unmarshal(centerCrossChatHistoryAnswer.GetPayloadRaw(), &chatHistoryResp)
+		return &chatHistoryResp
 	}
 
 	// 3. 世界频道查询本服 ServerChatActor 维护的内存历史记录
-	ans, err := actor.CallProto[*rpcpb.ServerChatHistoryAnswer](
+	serverChatHistoryAnswer, err := actor.CallProto[*rpcpb.ServerChatHistoryAnswer](
 		chatService.actorID(),
 		&rpcpb.ServerChatHistoryAsk{},
 	)
-	if err != nil || ans == nil {
+	if err != nil || serverChatHistoryAnswer == nil {
 		return &clientpb.ChatHistoryResp{Code: clientpb.ErrorCode_ERROR_CODE_UNKNOWN, Channel: channel}
 	}
-	var resp clientpb.ChatHistoryResp
-	_ = proto.Unmarshal(ans.GetPayloadRaw(), &resp)
-	return &resp
+	var chatHistoryResp clientpb.ChatHistoryResp
+	_ = proto.Unmarshal(serverChatHistoryAnswer.GetPayloadRaw(), &chatHistoryResp)
+	return &chatHistoryResp
 }
 
 /*
@@ -134,13 +134,13 @@ func (chatService *ChatService) Send(
 			return &clientpb.ChatSendResp{Code: clientpb.ErrorCode_CHAT_CHANNEL_FORBIDDEN}
 		}
 		var memberIDs []int64
-		if info, err := rpc.CallAlliance(senderSector, rpcpb.AllianceRpcServiceClient.GetPlayerAlliance, &rpcpb.AllianceRpcGetPlayerAllianceAsk{
+		if playerAllianceAnswer, err := rpc.CallAlliance(senderSector, rpcpb.AllianceRpcServiceClient.GetPlayerAlliance, &rpcpb.AllianceRpcGetPlayerAllianceAsk{
 			SectorId: senderSector,
 			PlayerId: senderID,
-		}); err == nil && info != nil {
-			memberIDs = info.GetMemberIds()
+		}); err == nil && playerAllianceAnswer != nil {
+			memberIDs = playerAllianceAnswer.GetMemberIds()
 		}
-		ans, err := rpc.CallCenter(rpcpb.CenterRpcServiceClient.CrossChatSend, &rpcpb.CenterCrossChatSendAsk{
+		centerCrossChatSendAnswer, err := rpc.CallCenter(rpcpb.CenterRpcServiceClient.CrossChatSend, &rpcpb.CenterCrossChatSendAsk{
 			Channel:         int32(channel),
 			AllianceId:      allianceID,
 			SenderId:        senderID,
@@ -150,19 +150,19 @@ func (chatService *ChatService) Send(
 			Content:         content,
 			TargetMemberIds: memberIDs,
 		})
-		if err != nil || ans == nil {
+		if err != nil || centerCrossChatSendAnswer == nil {
 			return &clientpb.ChatSendResp{Code: clientpb.ErrorCode_ERROR_CODE_SERVICE_UNAVAILABLE}
 		}
-		if ans.GetErrorCode() != 0 {
-			return &clientpb.ChatSendResp{Code: clientpb.ErrorCode(ans.GetErrorCode())}
+		if centerCrossChatSendAnswer.GetErrorCode() != 0 {
+			return &clientpb.ChatSendResp{Code: clientpb.ErrorCode(centerCrossChatSendAnswer.GetErrorCode())}
 		}
-		var msg clientpb.ChatMessage
-		_ = proto.Unmarshal(ans.GetPayloadRaw(), &msg)
-		return &clientpb.ChatSendResp{Code: clientpb.ErrorCode_ERROR_CODE_OK, Message: &msg}
+		var chatMessage clientpb.ChatMessage
+		_ = proto.Unmarshal(centerCrossChatSendAnswer.GetPayloadRaw(), &chatMessage)
+		return &clientpb.ChatSendResp{Code: clientpb.ErrorCode_ERROR_CODE_OK, Message: &chatMessage}
 	}
 	// 2. 跨服频道：通过 Center 在全服战区内广播消息
 	if channel == clientpb.ChatChannel_CHAT_CHANNEL_CROSS {
-		ans, err := rpc.CallCenter(rpcpb.CenterRpcServiceClient.CrossChatSend, &rpcpb.CenterCrossChatSendAsk{
+		centerCrossChatSendAnswer, err := rpc.CallCenter(rpcpb.CenterRpcServiceClient.CrossChatSend, &rpcpb.CenterCrossChatSendAsk{
 			Channel:      int32(channel),
 			SenderId:     senderID,
 			SenderName:   senderName,
@@ -170,19 +170,19 @@ func (chatService *ChatService) Send(
 			AllianceTag:  allianceTag,
 			Content:      content,
 		})
-		if err != nil || ans == nil {
+		if err != nil || centerCrossChatSendAnswer == nil {
 			return &clientpb.ChatSendResp{Code: clientpb.ErrorCode_ERROR_CODE_SERVICE_UNAVAILABLE}
 		}
-		if ans.GetErrorCode() != 0 {
-			return &clientpb.ChatSendResp{Code: clientpb.ErrorCode(ans.GetErrorCode())}
+		if centerCrossChatSendAnswer.GetErrorCode() != 0 {
+			return &clientpb.ChatSendResp{Code: clientpb.ErrorCode(centerCrossChatSendAnswer.GetErrorCode())}
 		}
-		var msg clientpb.ChatMessage
-		_ = proto.Unmarshal(ans.GetPayloadRaw(), &msg)
-		return &clientpb.ChatSendResp{Code: clientpb.ErrorCode_ERROR_CODE_OK, Message: &msg}
+		var chatMessage clientpb.ChatMessage
+		_ = proto.Unmarshal(centerCrossChatSendAnswer.GetPayloadRaw(), &chatMessage)
+		return &clientpb.ChatSendResp{Code: clientpb.ErrorCode_ERROR_CODE_OK, Message: &chatMessage}
 	}
 
 	// 3. 世界频道：交由本服 ServerChatActor 写入历史并在本服在线玩家间广播
-	ans, err := actor.CallProto[*rpcpb.ServerChatSendAnswer](
+	serverChatSendAnswer, err := actor.CallProto[*rpcpb.ServerChatSendAnswer](
 		chatService.actorID(),
 		&rpcpb.ServerChatSendAsk{
 			SenderId:     senderID,
@@ -192,10 +192,10 @@ func (chatService *ChatService) Send(
 			Content:      content,
 		},
 	)
-	if err != nil || ans == nil || !ans.GetOk() {
+	if err != nil || serverChatSendAnswer == nil || !serverChatSendAnswer.GetOk() {
 		return &clientpb.ChatSendResp{Code: clientpb.ErrorCode_CHAT_CONTENT_INVALID}
 	}
-	var msg clientpb.ChatMessage
-	_ = proto.Unmarshal(ans.GetPayloadRaw(), &msg)
-	return &clientpb.ChatSendResp{Code: clientpb.ErrorCode_ERROR_CODE_OK, Message: &msg}
+	var chatMessage clientpb.ChatMessage
+	_ = proto.Unmarshal(serverChatSendAnswer.GetPayloadRaw(), &chatMessage)
+	return &clientpb.ChatSendResp{Code: clientpb.ErrorCode_ERROR_CODE_OK, Message: &chatMessage}
 }

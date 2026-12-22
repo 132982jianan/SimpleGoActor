@@ -16,6 +16,6 @@ type MsgItemUseHandler struct {
 /*
 功能: Handle 使用背包道具并下发背包与内城增量推送
 */
-func (msgItemUseHandler *MsgItemUseHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.ItemUseReq) {
-	msgItemUseHandler.bagService.HandleItemUse(playerActor, request)
+func (msgItemUseHandler *MsgItemUseHandler) Handle(playerActor *playeractor.PlayerActor, itemUseReq *clientpb.ItemUseReq) {
+	msgItemUseHandler.bagService.HandleItemUse(playerActor, itemUseReq)
 }

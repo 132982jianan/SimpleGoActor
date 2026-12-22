@@ -18,8 +18,8 @@ type MsgRankListHandler struct {
 /*
 功能: Handle 查询本服内存跳表榜或 KvK 跨服三榜 Top-N 与自身名次
 */
-func (msgRankListHandler *MsgRankListHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.RankListReq) {
-	player := playerActor.State.Player
-	resp := msgRankListHandler.rankService.QueryRank(request.GetRankType(), request.GetTopN(), player.Doc.PlayerID, player.Doc.AllianceID, player.Doc.HomeSectorID)
-	msgRankListHandler.playerService.SendToActor(playerActor, clientpb.MsgId_RANK_LIST_RESP, resp)
+func (msgRankListHandler *MsgRankListHandler) Handle(playerActor *playeractor.PlayerActor, rankListReq *clientpb.RankListReq) {
+	playerModel := playerActor.State.Player
+	rankListResp := msgRankListHandler.rankService.QueryRank(rankListReq.GetRankType(), rankListReq.GetTopN(), playerModel.Doc.PlayerID, playerModel.Doc.AllianceID, playerModel.Doc.HomeSectorID)
+	msgRankListHandler.playerService.SendToActor(playerActor, clientpb.MsgId_RANK_LIST_RESP, rankListResp)
 }

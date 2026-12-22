@@ -16,6 +16,6 @@ type MsgAllianceHelpRequestHandler struct {
 /*
 功能: Handle 将己方进行中内城队列发布到联盟互助列表
 */
-func (msgAllianceHelpRequestHandler *MsgAllianceHelpRequestHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.AllianceHelpRequestReq) {
-	msgAllianceHelpRequestHandler.allianceService.HandleHelpRequest(playerActor, request)
+func (msgAllianceHelpRequestHandler *MsgAllianceHelpRequestHandler) Handle(playerActor *playeractor.PlayerActor, allianceHelpRequestReq *clientpb.AllianceHelpRequestReq) {
+	msgAllianceHelpRequestHandler.allianceService.HandleHelpRequest(playerActor, allianceHelpRequestReq)
 }

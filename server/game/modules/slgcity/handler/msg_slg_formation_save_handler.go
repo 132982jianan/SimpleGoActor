@@ -16,6 +16,6 @@ type MsgSlgFormationSaveHandler struct {
 /*
 功能: Handle 保存玩家主副将与带兵比例编队预设
 */
-func (msgSlgFormationSaveHandler *MsgSlgFormationSaveHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgFormationSaveReq) {
-	msgSlgFormationSaveHandler.slgCityService.HandleFormationSave(playerActor, request)
+func (msgSlgFormationSaveHandler *MsgSlgFormationSaveHandler) Handle(playerActor *playeractor.PlayerActor, slgFormationSaveReq *clientpb.SlgFormationSaveReq) {
+	msgSlgFormationSaveHandler.slgCityService.HandleFormationSave(playerActor, slgFormationSaveReq)
 }

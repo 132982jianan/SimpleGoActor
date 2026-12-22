@@ -22,69 +22,69 @@ type RankManager struct{}
 /*
 功能: ensureBoard 确保指定榜类型的内存跳表与元数据映射已初始化
 */
-func (rankManager *RankManager) ensureBoard(state *rankactor.RankActorState, rankType int32) *rankmodel.RankBoard {
+func (rankManager *RankManager) ensureBoard(rankActorState *rankactor.RankActorState, rankType int32) *rankmodel.RankBoard {
 	// 1. 初始化榜单总表容器（如尚未创建）
-	if state.Boards == nil {
-		state.Boards = make(map[int32]*rankmodel.RankBoard)
+	if rankActorState.Boards == nil {
+		rankActorState.Boards = make(map[int32]*rankmodel.RankBoard)
 	}
 
 	// 2. 获取或新建指定榜类型的跳表与元数据映射
-	board, ok := state.Boards[rankType]
+	rankBoard, ok := rankActorState.Boards[rankType]
 	if !ok {
-		board = &rankmodel.RankBoard{
+		rankBoard = &rankmodel.RankBoard{
 			List: skiplist.New[int64](),
 			Meta: make(map[int64]*rankmodel.RankMeta),
 		}
-		state.Boards[rankType] = board
+		rankActorState.Boards[rankType] = rankBoard
 	}
-	return board
+	return rankBoard
 }
 
 /*
 功能: upsertAdd 在内存跳表中按增量更新指定实体的积分并同步元数据
 */
 func (rankManager *RankManager) upsertAdd(
-	board *rankmodel.RankBoard,
+	rankBoard *rankmodel.RankBoard,
 	entityID int64,
 	name string,
 	tag string,
 	sectorID int32,
 	scoreDelta int64,
 	killsDelta int64,
-	nowMs int64,
+	nowMillis int64,
 ) int64 {
 	// 1. 校验实体ID并获取或初始化元数据记录
 	if entityID <= 0 {
 		return 0
 	}
-	meta, exists := board.Meta[entityID]
+	rankMeta, exists := rankBoard.Meta[entityID]
 	if !exists {
-		meta = &rankmodel.RankMeta{
+		rankMeta = &rankmodel.RankMeta{
 			EntityID: entityID,
 			Name:     name,
 			Tag:      tag,
 			SectorID: sectorID,
 		}
-		board.Meta[entityID] = meta
+		rankBoard.Meta[entityID] = rankMeta
 	}
 
 	// 2. 同步最新名称、标签、所属区服并累加积分与击杀数
 	if name != "" {
-		meta.Name = name
+		rankMeta.Name = name
 	}
 	if tag != "" {
-		meta.Tag = tag
+		rankMeta.Tag = tag
 	}
 	if sectorID > 0 {
-		meta.SectorID = sectorID
+		rankMeta.SectorID = sectorID
 	}
-	meta.Score += scoreDelta
-	meta.Kills += killsDelta
-	meta.UpdatedAt = nowMs
+	rankMeta.Score += scoreDelta
+	rankMeta.Kills += killsDelta
+	rankMeta.UpdatedAt = nowMillis
 
 	// 3. 写入内存跳表重排位置并返回最新总积分
-	board.List.Upsert(entityID, meta.Score, nowMs)
-	return meta.Score
+	rankBoard.List.Upsert(entityID, rankMeta.Score, nowMillis)
+	return rankMeta.Score
 }
 
 /*
@@ -92,26 +92,26 @@ func (rankManager *RankManager) upsertAdd(
 */
 func (rankManager *RankManager) HandleAddCrossRankScore(
 	rankActor *rankactor.RankActor,
-	ask *rpcpb.RankActorAddScoreAsk,
+	rankActorAddScoreAsk *rpcpb.RankActorAddScoreAsk,
 ) (*rpcpb.RankActorAddScoreAnswer, error) {
 	// 1. 获取当前逻辑时钟并依次更新个人榜、联盟榜与区服阵营榜跳表节点
-	state := rankActor.State
-	nowMs := clock.NowMillis()
+	rankActorState := rankActor.State
+	nowMillis := clock.NowMillis()
 	playerTotal := rankManager.upsertAdd(
-		rankManager.ensureBoard(state, int32(clientpb.RankType_RANK_TYPE_KVK_PLAYER_SCORE)),
-		ask.GetPlayerId(), ask.GetPlayerName(), ask.GetAllianceTag(), ask.GetHomeSector(), ask.GetScoreDelta(), ask.GetKillsDelta(), nowMs,
+		rankManager.ensureBoard(rankActorState, int32(clientpb.RankType_RANK_TYPE_KVK_PLAYER_SCORE)),
+		rankActorAddScoreAsk.GetPlayerId(), rankActorAddScoreAsk.GetPlayerName(), rankActorAddScoreAsk.GetAllianceTag(), rankActorAddScoreAsk.GetHomeSector(), rankActorAddScoreAsk.GetScoreDelta(), rankActorAddScoreAsk.GetKillsDelta(), nowMillis,
 	)
-	if ask.GetAllianceId() > 0 {
+	if rankActorAddScoreAsk.GetAllianceId() > 0 {
 		rankManager.upsertAdd(
-			rankManager.ensureBoard(state, int32(clientpb.RankType_RANK_TYPE_KVK_ALLIANCE_SCORE)),
-			ask.GetAllianceId(), ask.GetAllianceName(), ask.GetAllianceTag(), ask.GetHomeSector(), ask.GetScoreDelta(), ask.GetKillsDelta(), nowMs,
+			rankManager.ensureBoard(rankActorState, int32(clientpb.RankType_RANK_TYPE_KVK_ALLIANCE_SCORE)),
+			rankActorAddScoreAsk.GetAllianceId(), rankActorAddScoreAsk.GetAllianceName(), rankActorAddScoreAsk.GetAllianceTag(), rankActorAddScoreAsk.GetHomeSector(), rankActorAddScoreAsk.GetScoreDelta(), rankActorAddScoreAsk.GetKillsDelta(), nowMillis,
 		)
 	}
-	if ask.GetHomeSector() > 0 {
-		sectorName := rankManager.resolveSectorName(ask.GetHomeSector())
+	if rankActorAddScoreAsk.GetHomeSector() > 0 {
+		sectorName := rankManager.resolveSectorName(rankActorAddScoreAsk.GetHomeSector())
 		rankManager.upsertAdd(
-			rankManager.ensureBoard(state, int32(clientpb.RankType_RANK_TYPE_KVK_SECTOR_SCORE)),
-			int64(ask.GetHomeSector()), sectorName, "", ask.GetHomeSector(), ask.GetScoreDelta(), ask.GetKillsDelta(), nowMs,
+			rankManager.ensureBoard(rankActorState, int32(clientpb.RankType_RANK_TYPE_KVK_SECTOR_SCORE)),
+			int64(rankActorAddScoreAsk.GetHomeSector()), sectorName, "", rankActorAddScoreAsk.GetHomeSector(), rankActorAddScoreAsk.GetScoreDelta(), rankActorAddScoreAsk.GetKillsDelta(), nowMillis,
 		)
 	}
 
@@ -124,60 +124,60 @@ func (rankManager *RankManager) HandleAddCrossRankScore(
 */
 func (rankManager *RankManager) HandleQueryCrossRankBoard(
 	rankActor *rankactor.RankActor,
-	ask *rpcpb.RankActorQueryAsk,
+	rankActorQueryAsk *rpcpb.RankActorQueryAsk,
 ) (*rpcpb.RankActorQueryAnswer, error) {
 	// 1. 校验 Top-N 范围并从跳表读取排名条目
-	state := rankActor.State
-	topN := int(ask.GetTopN())
+	rankActorState := rankActor.State
+	topN := int(rankActorQueryAsk.GetTopN())
 	if topN <= 0 || topN > 100 {
 		topN = 50
 	}
-	board := rankManager.ensureBoard(state, ask.GetRankType())
-	topEntries := board.List.TopN(topN)
+	rankBoard := rankManager.ensureBoard(rankActorState, rankActorQueryAsk.GetRankType())
+	topEntries := rankBoard.List.TopN(topN)
 	entries := make([]*clientpb.RankEntry, 0, len(topEntries))
-	for idx, item := range topEntries {
-		meta := board.Meta[item.Key]
-		entry := &clientpb.RankEntry{
-			Rank:      int32(idx + 1),
-			EntityId:  item.Key,
-			Score:     item.Score,
-			UpdatedAt: item.UpdatedAt,
+	for entryIndex, skipListEntry := range topEntries {
+		rankMeta := rankBoard.Meta[skipListEntry.Key]
+		rankEntry := &clientpb.RankEntry{
+			Rank:      int32(entryIndex + 1),
+			EntityId:  skipListEntry.Key,
+			Score:     skipListEntry.Score,
+			UpdatedAt: skipListEntry.UpdatedAt,
 		}
-		if meta != nil {
-			entry.Name = meta.Name
-			entry.Tag = meta.Tag
-			entry.SectorId = meta.SectorID
+		if rankMeta != nil {
+			rankEntry.Name = rankMeta.Name
+			rankEntry.Tag = rankMeta.Tag
+			rankEntry.SectorId = rankMeta.SectorID
 		}
-		entries = append(entries, entry)
+		entries = append(entries, rankEntry)
 	}
 
 	// 2. 若指定查询实体则额外定位其自身名次
 	var myEntry *clientpb.RankEntry
-	if ask.GetEntityId() > 0 {
-		if rankPos, item, ok := board.List.GetRank(ask.GetEntityId()); ok {
-			meta := board.Meta[ask.GetEntityId()]
+	if rankActorQueryAsk.GetEntityId() > 0 {
+		if rankPosition, skipListEntry, ok := rankBoard.List.GetRank(rankActorQueryAsk.GetEntityId()); ok {
+			rankMeta := rankBoard.Meta[rankActorQueryAsk.GetEntityId()]
 			myEntry = &clientpb.RankEntry{
-				Rank:      int32(rankPos),
-				EntityId:  ask.GetEntityId(),
-				Score:     item.Score,
-				UpdatedAt: item.UpdatedAt,
+				Rank:      int32(rankPosition),
+				EntityId:  rankActorQueryAsk.GetEntityId(),
+				Score:     skipListEntry.Score,
+				UpdatedAt: skipListEntry.UpdatedAt,
 			}
-			if meta != nil {
-				myEntry.Name = meta.Name
-				myEntry.Tag = meta.Tag
-				myEntry.SectorId = meta.SectorID
+			if rankMeta != nil {
+				myEntry.Name = rankMeta.Name
+				myEntry.Tag = rankMeta.Tag
+				myEntry.SectorId = rankMeta.SectorID
 			}
 		}
 	}
 
 	// 3. 序列化客户端排行榜响应载荷并返回
-	respBytes, _ := proto.Marshal(&clientpb.RankListResp{
+	rankListRespBytes, _ := proto.Marshal(&clientpb.RankListResp{
 		Code:     clientpb.ErrorCode_ERROR_CODE_OK,
-		RankType: clientpb.RankType(ask.GetRankType()),
+		RankType: clientpb.RankType(rankActorQueryAsk.GetRankType()),
 		Entries:  entries,
 		MyEntry:  myEntry,
 	})
-	return &rpcpb.RankActorQueryAnswer{Ok: true, PayloadRaw: respBytes}, nil
+	return &rpcpb.RankActorQueryAnswer{Ok: true, PayloadRaw: rankListRespBytes}, nil
 }
 
 /*
@@ -199,38 +199,38 @@ func (rankManager *RankManager) HandleExportCrossRankSnapshot(
 	_ *rpcpb.RankActorExportAsk,
 ) (*rpcpb.RankActorExportAnswer, error) {
 	// 1. 获取个人积分榜与区服阵营榜跳表实例
-	state := rankActor.State
-	playerBoard := rankManager.ensureBoard(state, int32(clientpb.RankType_RANK_TYPE_KVK_PLAYER_SCORE))
-	sectorBoard := rankManager.ensureBoard(state, int32(clientpb.RankType_RANK_TYPE_KVK_SECTOR_SCORE))
+	rankActorState := rankActor.State
+	playerBoard := rankManager.ensureBoard(rankActorState, int32(clientpb.RankType_RANK_TYPE_KVK_PLAYER_SCORE))
+	sectorBoard := rankManager.ensureBoard(rankActorState, int32(clientpb.RankType_RANK_TYPE_KVK_SECTOR_SCORE))
 
 	// 2. 按跳表名次顺序导出个人榜全部元数据条目
 	players := make([]*rpcpb.RankActorMetaItem, 0, playerBoard.List.Len())
-	for _, item := range playerBoard.List.All() {
-		if meta := playerBoard.Meta[item.Key]; meta != nil {
+	for _, skipListEntry := range playerBoard.List.All() {
+		if rankMeta := playerBoard.Meta[skipListEntry.Key]; rankMeta != nil {
 			players = append(players, &rpcpb.RankActorMetaItem{
-				EntityId:  meta.EntityID,
-				Name:      meta.Name,
-				Tag:       meta.Tag,
-				SectorId:  meta.SectorID,
-				Score:     meta.Score,
-				Kills:     meta.Kills,
-				UpdatedAt: meta.UpdatedAt,
+				EntityId:  rankMeta.EntityID,
+				Name:      rankMeta.Name,
+				Tag:       rankMeta.Tag,
+				SectorId:  rankMeta.SectorID,
+				Score:     rankMeta.Score,
+				Kills:     rankMeta.Kills,
+				UpdatedAt: rankMeta.UpdatedAt,
 			})
 		}
 	}
 
 	// 3. 按跳表名次顺序导出区服阵营榜全部元数据条目并返回
 	sectors := make([]*rpcpb.RankActorMetaItem, 0, sectorBoard.List.Len())
-	for _, item := range sectorBoard.List.All() {
-		if meta := sectorBoard.Meta[item.Key]; meta != nil {
+	for _, skipListEntry := range sectorBoard.List.All() {
+		if rankMeta := sectorBoard.Meta[skipListEntry.Key]; rankMeta != nil {
 			sectors = append(sectors, &rpcpb.RankActorMetaItem{
-				EntityId:  meta.EntityID,
-				Name:      meta.Name,
-				Tag:       meta.Tag,
-				SectorId:  meta.SectorID,
-				Score:     meta.Score,
-				Kills:     meta.Kills,
-				UpdatedAt: meta.UpdatedAt,
+				EntityId:  rankMeta.EntityID,
+				Name:      rankMeta.Name,
+				Tag:       rankMeta.Tag,
+				SectorId:  rankMeta.SectorID,
+				Score:     rankMeta.Score,
+				Kills:     rankMeta.Kills,
+				UpdatedAt: rankMeta.UpdatedAt,
 			})
 		}
 	}

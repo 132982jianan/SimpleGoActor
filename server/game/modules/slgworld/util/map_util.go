@@ -35,14 +35,14 @@ func IsSameSide(troopA, troopB *db.DbSlgTroop) bool {
 /*
 功能: IsSameSideObj 判断部队与目标大地图实体是否属于同一玩家或同一联盟友方阵营
 */
-func IsSameSideObj(troop *db.DbSlgTroop, obj *db.DbSlgMapObj) bool {
-	if troop == nil || obj == nil {
+func IsSameSideObj(troop *db.DbSlgTroop, mapObj *db.DbSlgMapObj) bool {
+	if troop == nil || mapObj == nil {
 		return false
 	}
-	if obj.OwnerPlayerID > 0 && obj.OwnerPlayerID == troop.OwnerPlayerID {
+	if mapObj.OwnerPlayerID > 0 && mapObj.OwnerPlayerID == troop.OwnerPlayerID {
 		return true
 	}
-	return troop.AllianceID > 0 && obj.AllianceID > 0 && troop.AllianceID == obj.AllianceID
+	return troop.AllianceID > 0 && mapObj.AllianceID > 0 && troop.AllianceID == mapObj.AllianceID
 }
 
 /*
@@ -78,42 +78,42 @@ func SumUnits(units map[int32]int32) int32 {
 /*
 功能: CloneInt32Map 深拷贝 int32->int32 映射表避免共享修改
 */
-func CloneInt32Map(src map[int32]int32) map[int32]int32 {
-	out := make(map[int32]int32, len(src))
-	for key, val := range src {
-		out[key] = val
+func CloneInt32Map(sourceMap map[int32]int32) map[int32]int32 {
+	clonedMap := make(map[int32]int32, len(sourceMap))
+	for key, value := range sourceMap {
+		clonedMap[key] = value
 	}
-	return out
+	return clonedMap
 }
 
 /*
 功能: Min32 返回两个 int32 数值中的较小值
 */
-func Min32(a, b int32) int32 {
-	if a < b {
-		return a
+func Min32(leftValue, rightValue int32) int32 {
+	if leftValue < rightValue {
+		return leftValue
 	}
-	return b
+	return rightValue
 }
 
 /*
 功能: Max32 返回两个 int32 数值中的较大值
 */
-func Max32(a, b int32) int32 {
-	if a > b {
-		return a
+func Max32(leftValue, rightValue int32) int32 {
+	if leftValue > rightValue {
+		return leftValue
 	}
-	return b
+	return rightValue
 }
 
 /*
 功能: Min64 返回两个 int64 数值中的较小值
 */
-func Min64(a, b int64) int64 {
-	if a < b {
-		return a
+func Min64(leftValue, rightValue int64) int64 {
+	if leftValue < rightValue {
+		return leftValue
 	}
-	return b
+	return rightValue
 }
 
 /*
@@ -123,25 +123,25 @@ func LookupUnitStats(units map[int32]int32) (primaryClass int32, rangeX100 int32
 	primaryClass = 1
 	rangeX100 = 150
 	baseSpeed = 2.2
-	var maxCnt int32
+	var maxUnitCount int32
 	var minSpeed float64 = 999
-	for uid, cnt := range units {
-		if cnt <= 0 {
+	for unitID, count := range units {
+		if count <= 0 {
 			continue
 		}
-		unitCfg := config.Tables().TbSlgUnitConfig.Get(uid)
-		if unitCfg == nil {
+		unitConfig := config.Tables().TbSlgUnitConfig.Get(unitID)
+		if unitConfig == nil {
 			continue
 		}
-		baseLoad += int64(unitCfg.LoadCap) * int64(cnt)
-		speed := float64(unitCfg.MoveSpeedX10) / 4.0 // 每秒约 2.5~3.8 格，节奏畅快
+		baseLoad += int64(unitConfig.LoadCap) * int64(count)
+		speed := float64(unitConfig.MoveSpeedX10) / 4.0 // 每秒约 2.5~3.8 格，节奏畅快
 		if speed < minSpeed {
 			minSpeed = speed
 		}
-		if cnt > maxCnt {
-			maxCnt = cnt
-			primaryClass = int32(unitCfg.UnitClass)
-			rangeX100 = unitCfg.AttackRangeX100
+		if count > maxUnitCount {
+			maxUnitCount = count
+			primaryClass = int32(unitConfig.UnitClass)
+			rangeX100 = unitConfig.AttackRangeX100
 		}
 	}
 	if minSpeed < 999 {
@@ -170,11 +170,11 @@ func ObjBodyRadiusX100(footprint int32) int32 {
 功能: ResolveMarchStopDistX100 计算部队抵达目标前的接战/停靠距离（含攻击射程与目标实体半径，杜绝与目标重叠）
 */
 func ResolveMarchStopDistX100(marchType int32, attackRangeX100 int32, targetFootprint int32, isReturning bool) float64 {
-	mType := clientpb.SlgMarchType(marchType)
-	if isReturning || mType == clientpb.SlgMarchType_SLG_MARCH_MOVE_AND_CAMP {
+	slgMarchType := clientpb.SlgMarchType(marchType)
+	if isReturning || slgMarchType == clientpb.SlgMarchType_SLG_MARCH_MOVE_AND_CAMP {
 		return 0
 	}
-	switch mType {
+	switch slgMarchType {
 	case clientpb.SlgMarchType_SLG_MARCH_ATTACK_MONSTER,
 		clientpb.SlgMarchType_SLG_MARCH_ATTACK_TROOP,
 		clientpb.SlgMarchType_SLG_MARCH_ATTACK_CITY,

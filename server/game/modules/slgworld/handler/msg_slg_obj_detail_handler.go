@@ -16,6 +16,6 @@ type MsgSlgObjDetailHandler struct {
 /*
 功能: Handle 按实体ID查询矿点储量、守军、采集进度或城墙状态
 */
-func (msgSlgObjDetailHandler *MsgSlgObjDetailHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgObjDetailReq) {
-	msgSlgObjDetailHandler.slgWorldService.HandleObjDetail(playerActor, request)
+func (msgSlgObjDetailHandler *MsgSlgObjDetailHandler) Handle(playerActor *playeractor.PlayerActor, slgObjDetailReq *clientpb.SlgObjDetailReq) {
+	msgSlgObjDetailHandler.slgWorldService.HandleObjDetail(playerActor, slgObjDetailReq)
 }

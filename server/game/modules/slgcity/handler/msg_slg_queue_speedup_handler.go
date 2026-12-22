@@ -16,6 +16,6 @@ type MsgSlgQueueSpeedupHandler struct {
 /*
 功能: Handle 消耗加速道具缩短建筑、科研、造兵或治疗队列耗时
 */
-func (msgSlgQueueSpeedupHandler *MsgSlgQueueSpeedupHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgQueueSpeedupReq) {
-	msgSlgQueueSpeedupHandler.slgCityService.HandleQueueSpeedup(playerActor, request)
+func (msgSlgQueueSpeedupHandler *MsgSlgQueueSpeedupHandler) Handle(playerActor *playeractor.PlayerActor, slgQueueSpeedupReq *clientpb.SlgQueueSpeedupReq) {
+	msgSlgQueueSpeedupHandler.slgCityService.HandleQueueSpeedup(playerActor, slgQueueSpeedupReq)
 }

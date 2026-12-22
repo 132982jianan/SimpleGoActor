@@ -33,8 +33,8 @@ type SlgRallyManager struct {
 /*
 功能: SetLaunchCallback 注入集结发车时回调大地图生成集结大军的回调接口
 */
-func (slgRallyManager *SlgRallyManager) SetLaunchCallback(cb RallyLaunchCallback) {
-	slgRallyManager.rallyLaunchCallback = cb
+func (slgRallyManager *SlgRallyManager) SetLaunchCallback(rallyLaunchCallback RallyLaunchCallback) {
+	slgRallyManager.rallyLaunchCallback = rallyLaunchCallback
 }
 
 /*
@@ -57,14 +57,14 @@ func (slgRallyManager *SlgRallyManager) refundMember(member *rallymodel.RallyMem
 /*
 功能: cloneUnitMap 深拷贝兵种数量映射，防止并发共享底层 map
 */
-func cloneUnitMap(src map[int32]int32) map[int32]int32 {
-	out := make(map[int32]int32, len(src))
-	for unitID, count := range src {
+func cloneUnitMap(sourceUnits map[int32]int32) map[int32]int32 {
+	clonedUnits := make(map[int32]int32, len(sourceUnits))
+	for unitID, count := range sourceUnits {
 		if count > 0 {
-			out[unitID] = count
+			clonedUnits[unitID] = count
 		}
 	}
-	return out
+	return clonedUnits
 }
 
 /*
@@ -72,64 +72,64 @@ func cloneUnitMap(src map[int32]int32) map[int32]int32 {
 */
 func (slgRallyManager *SlgRallyManager) HandleCreateRallyRoom(
 	slgRallyActor *rallyactor.SlgRallyActor,
-	ask *rpcpb.SlgRallyCreateAsk,
+	slgRallyCreateAsk *rpcpb.SlgRallyCreateAsk,
 ) (*rpcpb.SlgRallyCreateAnswer, error) {
 	// 1. 校验集结准备时长与容量上限，解析队长战斗属性快照
-	state := slgRallyActor.State
-	prepSec := ask.GetPrepareSec()
-	if prepSec != 60 && prepSec != 180 && prepSec != 300 {
-		prepSec = 60
+	rallyState := slgRallyActor.State
+	prepareSeconds := slgRallyCreateAsk.GetPrepareSec()
+	if prepareSeconds != 60 && prepareSeconds != 180 && prepareSeconds != 300 {
+		prepareSeconds = 60
 	}
-	maxTroops := ask.GetMaxTroops()
+	maxTroops := slgRallyCreateAsk.GetMaxTroops()
 	if maxTroops < 10000 {
 		maxTroops = 20000
 	}
-	units := cloneUnitMap(ask.GetUnits())
+	units := cloneUnitMap(slgRallyCreateAsk.GetUnits())
 	var leaderCount int32
 	for _, count := range units {
 		leaderCount += count
 	}
 	var attrSnapshot world.SlgBattleAttrSnapshot
-	if len(ask.GetAttrSnapshotRaw()) > 0 {
-		_ = json.Unmarshal(ask.GetAttrSnapshotRaw(), &attrSnapshot)
+	if len(slgRallyCreateAsk.GetAttrSnapshotRaw()) > 0 {
+		_ = json.Unmarshal(slgRallyCreateAsk.GetAttrSnapshotRaw(), &attrSnapshot)
 	}
 
 	// 2. 初始化集结房间状态并登记队长为首位已抵达成员
-	state.RallyID = ask.GetRallyId()
-	state.ServerID = ask.GetServerId()
-	state.AllianceID = ask.GetAllianceId()
-	state.AllianceTag = ask.GetAllianceTag()
-	state.HomeSectorID = ask.GetHomeSectorId()
-	state.LeaderPlayerID = ask.GetLeaderPlayerId()
-	state.LeaderName = ask.GetLeaderName()
-	state.LeaderCityX = ask.GetLeaderCityX()
-	state.LeaderCityY = ask.GetLeaderCityY()
-	state.TargetObjID = ask.GetTargetObjId()
-	state.TargetTroopID = ask.GetTargetTroopId()
-	state.TargetName = ask.GetTargetName()
-	state.TargetX = ask.GetTargetX()
-	state.TargetY = ask.GetTargetY()
-	state.State = 1
-	state.LaunchTimeMs = clock.NowMillis() + int64(prepSec)*1000
-	state.MaxTroops = maxTroops
-	state.Members = map[int64]*rallymodel.RallyMember{
-		ask.GetLeaderPlayerId(): {
-			PlayerID:     ask.GetLeaderPlayerId(),
-			Nickname:     ask.GetLeaderName(),
-			HeroIDs:      append([]int32(nil), ask.GetHeroIds()...),
+	rallyState.RallyID = slgRallyCreateAsk.GetRallyId()
+	rallyState.ServerID = slgRallyCreateAsk.GetServerId()
+	rallyState.AllianceID = slgRallyCreateAsk.GetAllianceId()
+	rallyState.AllianceTag = slgRallyCreateAsk.GetAllianceTag()
+	rallyState.HomeSectorID = slgRallyCreateAsk.GetHomeSectorId()
+	rallyState.LeaderPlayerID = slgRallyCreateAsk.GetLeaderPlayerId()
+	rallyState.LeaderName = slgRallyCreateAsk.GetLeaderName()
+	rallyState.LeaderCityX = slgRallyCreateAsk.GetLeaderCityX()
+	rallyState.LeaderCityY = slgRallyCreateAsk.GetLeaderCityY()
+	rallyState.TargetObjID = slgRallyCreateAsk.GetTargetObjId()
+	rallyState.TargetTroopID = slgRallyCreateAsk.GetTargetTroopId()
+	rallyState.TargetName = slgRallyCreateAsk.GetTargetName()
+	rallyState.TargetX = slgRallyCreateAsk.GetTargetX()
+	rallyState.TargetY = slgRallyCreateAsk.GetTargetY()
+	rallyState.State = 1
+	rallyState.LaunchTimeMs = clock.NowMillis() + int64(prepareSeconds)*1000
+	rallyState.MaxTroops = maxTroops
+	rallyState.Members = map[int64]*rallymodel.RallyMember{
+		slgRallyCreateAsk.GetLeaderPlayerId(): {
+			PlayerID:     slgRallyCreateAsk.GetLeaderPlayerId(),
+			Nickname:     slgRallyCreateAsk.GetLeaderName(),
+			HeroIDs:      append([]int32(nil), slgRallyCreateAsk.GetHeroIds()...),
 			Units:        units,
 			TroopCount:   leaderCount,
-			HomeCityX:    ask.GetLeaderCityX(),
-			HomeCityY:    ask.GetLeaderCityY(),
+			HomeCityX:    slgRallyCreateAsk.GetLeaderCityX(),
+			HomeCityY:    slgRallyCreateAsk.GetLeaderCityY(),
 			Arrived:      true,
 			AttrSnapshot: attrSnapshot,
 		},
 	}
-	state.MemberOrder = []int64{ask.GetLeaderPlayerId()}
+	rallyState.MemberOrder = []int64{slgRallyCreateAsk.GetLeaderPlayerId()}
 
 	// 3. 序列化集结房间详情并返回
-	raw, _ := proto.Marshal(slgRallyManager.slgRallyProtoManager.ToRallyInfoProto(state))
-	return &rpcpb.SlgRallyCreateAnswer{Ok: true, PayloadRaw: raw}, nil
+	rallyInfoBytes, _ := proto.Marshal(slgRallyManager.slgRallyProtoManager.ToRallyInfoProto(rallyState))
+	return &rpcpb.SlgRallyCreateAnswer{Ok: true, PayloadRaw: rallyInfoBytes}, nil
 }
 
 /*
@@ -137,53 +137,53 @@ func (slgRallyManager *SlgRallyManager) HandleCreateRallyRoom(
 */
 func (slgRallyManager *SlgRallyManager) HandleJoinRallyRoom(
 	slgRallyActor *rallyactor.SlgRallyActor,
-	ask *rpcpb.SlgRallyJoinAsk,
+	slgRallyJoinAsk *rpcpb.SlgRallyJoinAsk,
 ) (*rpcpb.SlgRallyJoinAnswer, error) {
 	// 1. 校验集结状态、同盟权限与集结总兵力上限
-	state := slgRallyActor.State
-	if state.State != 1 {
+	rallyState := slgRallyActor.State
+	if rallyState.State != 1 {
 		return &rpcpb.SlgRallyJoinAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_SLG_RALLY_NOT_FOUND)}, nil
 	}
-	if ask.GetAllianceId() != state.AllianceID {
+	if slgRallyJoinAsk.GetAllianceId() != rallyState.AllianceID {
 		return &rpcpb.SlgRallyJoinAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_SLG_RALLY_NO_PERMISSION)}, nil
 	}
-	units := cloneUnitMap(ask.GetUnits())
+	units := cloneUnitMap(slgRallyJoinAsk.GetUnits())
 	var joinCount int32
 	for _, count := range units {
 		joinCount += count
 	}
-	if slgRallyManager.slgRallyProtoManager.TotalRallyTroops(state)+joinCount > state.MaxTroops {
+	if slgRallyManager.slgRallyProtoManager.TotalRallyTroops(rallyState)+joinCount > rallyState.MaxTroops {
 		return &rpcpb.SlgRallyJoinAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_SLG_RALLY_FULL)}, nil
 	}
 
 	// 2. 合并或登记盟友成员出征信息
 	var attrSnapshot world.SlgBattleAttrSnapshot
-	if len(ask.GetAttrSnapshotRaw()) > 0 {
-		_ = json.Unmarshal(ask.GetAttrSnapshotRaw(), &attrSnapshot)
+	if len(slgRallyJoinAsk.GetAttrSnapshotRaw()) > 0 {
+		_ = json.Unmarshal(slgRallyJoinAsk.GetAttrSnapshotRaw(), &attrSnapshot)
 	}
-	if existing, ok := state.Members[ask.GetPlayerId()]; ok {
+	if existingMember, ok := rallyState.Members[slgRallyJoinAsk.GetPlayerId()]; ok {
 		for unitID, count := range units {
-			existing.Units[unitID] += count
+			existingMember.Units[unitID] += count
 		}
-		existing.TroopCount += joinCount
-		existing.Arrived = true
+		existingMember.TroopCount += joinCount
+		existingMember.Arrived = true
 	} else {
-		state.Members[ask.GetPlayerId()] = &rallymodel.RallyMember{
-			PlayerID:     ask.GetPlayerId(),
-			Nickname:     ask.GetNickname(),
-			HeroIDs:      append([]int32(nil), ask.GetHeroIds()...),
+		rallyState.Members[slgRallyJoinAsk.GetPlayerId()] = &rallymodel.RallyMember{
+			PlayerID:     slgRallyJoinAsk.GetPlayerId(),
+			Nickname:     slgRallyJoinAsk.GetNickname(),
+			HeroIDs:      append([]int32(nil), slgRallyJoinAsk.GetHeroIds()...),
 			Units:        units,
 			TroopCount:   joinCount,
-			HomeCityX:    ask.GetHomeCityX(),
-			HomeCityY:    ask.GetHomeCityY(),
+			HomeCityX:    slgRallyJoinAsk.GetHomeCityX(),
+			HomeCityY:    slgRallyJoinAsk.GetHomeCityY(),
 			Arrived:      true,
 			AttrSnapshot: attrSnapshot,
 		}
-		state.MemberOrder = append(state.MemberOrder, ask.GetPlayerId())
+		rallyState.MemberOrder = append(rallyState.MemberOrder, slgRallyJoinAsk.GetPlayerId())
 	}
 
-	raw, _ := proto.Marshal(slgRallyManager.slgRallyProtoManager.ToRallyInfoProto(state))
-	return &rpcpb.SlgRallyJoinAnswer{Ok: true, PayloadRaw: raw}, nil
+	rallyInfoBytes, _ := proto.Marshal(slgRallyManager.slgRallyProtoManager.ToRallyInfoProto(rallyState))
+	return &rpcpb.SlgRallyJoinAnswer{Ok: true, PayloadRaw: rallyInfoBytes}, nil
 }
 
 /*
@@ -191,17 +191,17 @@ func (slgRallyManager *SlgRallyManager) HandleJoinRallyRoom(
 */
 func (slgRallyManager *SlgRallyManager) HandleMarkRallyMemberArrived(
 	slgRallyActor *rallyactor.SlgRallyActor,
-	ask *rpcpb.SlgRallyArriveAsk,
+	slgRallyArriveAsk *rpcpb.SlgRallyArriveAsk,
 ) (*rpcpb.SlgRallyArriveAnswer, error) {
 	// 1. 查找目标集结成员，不存在时直接拒绝
-	state := slgRallyActor.State
-	member := state.Members[ask.GetPlayerId()]
+	rallyState := slgRallyActor.State
+	member := rallyState.Members[slgRallyArriveAsk.GetPlayerId()]
 	if member == nil {
 		return &rpcpb.SlgRallyArriveAnswer{Ok: false}, nil
 	}
 	// 2. 若集结已发车或解散则自动全额退还迟到成员兵力，否则标记已抵达
-	if state.State != 1 {
-		delete(state.Members, ask.GetPlayerId())
+	if rallyState.State != 1 {
+		delete(rallyState.Members, slgRallyArriveAsk.GetPlayerId())
 		slgRallyManager.refundMember(member)
 		return &rpcpb.SlgRallyArriveAnswer{Ok: false}, nil
 	}
@@ -214,39 +214,39 @@ func (slgRallyManager *SlgRallyManager) HandleMarkRallyMemberArrived(
 */
 func (slgRallyManager *SlgRallyManager) HandleKickOrCancelRally(
 	slgRallyActor *rallyactor.SlgRallyActor,
-	ask *rpcpb.SlgRallyKickCancelAsk,
+	slgRallyKickCancelAsk *rpcpb.SlgRallyKickCancelAsk,
 ) (*rpcpb.SlgRallyKickCancelAnswer, error) {
 	// 1. 校验集结状态与队长操作权限
-	state := slgRallyActor.State
-	if state.State != 1 {
+	rallyState := slgRallyActor.State
+	if rallyState.State != 1 {
 		return &rpcpb.SlgRallyKickCancelAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_SLG_RALLY_NOT_FOUND)}, nil
 	}
-	if ask.GetOperatorId() != state.LeaderPlayerID {
+	if slgRallyKickCancelAsk.GetOperatorId() != rallyState.LeaderPlayerID {
 		return &rpcpb.SlgRallyKickCancelAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_SLG_RALLY_NO_PERMISSION)}, nil
 	}
 
 	// 2. 执行整场解散全额退兵或单个成员踢出退兵
-	if ask.GetCancelAll() {
-		state.State = 4
-		for _, playerID := range state.MemberOrder {
-			if member, ok := state.Members[playerID]; ok {
+	if slgRallyKickCancelAsk.GetCancelAll() {
+		rallyState.State = 4
+		for _, playerID := range rallyState.MemberOrder {
+			if member, ok := rallyState.Members[playerID]; ok {
 				slgRallyManager.refundMember(member)
 			}
 		}
-		state.Members = map[int64]*rallymodel.RallyMember{}
-		raw, _ := proto.Marshal(slgRallyManager.slgRallyProtoManager.ToRallyInfoProto(state))
+		rallyState.Members = map[int64]*rallymodel.RallyMember{}
+		rallyInfoBytes, _ := proto.Marshal(slgRallyManager.slgRallyProtoManager.ToRallyInfoProto(rallyState))
 		slgRallyActor.Close()
-		return &rpcpb.SlgRallyKickCancelAnswer{Ok: true, PayloadRaw: raw}, nil
+		return &rpcpb.SlgRallyKickCancelAnswer{Ok: true, PayloadRaw: rallyInfoBytes}, nil
 	}
-	if ask.GetTargetId() == state.LeaderPlayerID {
+	if slgRallyKickCancelAsk.GetTargetId() == rallyState.LeaderPlayerID {
 		return &rpcpb.SlgRallyKickCancelAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_INVALID_PARAM)}, nil
 	}
-	if member, ok := state.Members[ask.GetTargetId()]; ok {
-		delete(state.Members, ask.GetTargetId())
+	if member, ok := rallyState.Members[slgRallyKickCancelAsk.GetTargetId()]; ok {
+		delete(rallyState.Members, slgRallyKickCancelAsk.GetTargetId())
 		slgRallyManager.refundMember(member)
 	}
-	raw, _ := proto.Marshal(slgRallyManager.slgRallyProtoManager.ToRallyInfoProto(state))
-	return &rpcpb.SlgRallyKickCancelAnswer{Ok: true, PayloadRaw: raw}, nil
+	rallyInfoBytes, _ := proto.Marshal(slgRallyManager.slgRallyProtoManager.ToRallyInfoProto(rallyState))
+	return &rpcpb.SlgRallyKickCancelAnswer{Ok: true, PayloadRaw: rallyInfoBytes}, nil
 }
 
 /*
@@ -257,19 +257,19 @@ func (slgRallyManager *SlgRallyManager) HandleTickRallyCountdown(
 	_ *rpcpb.SlgRallyTickAsk,
 ) (*rpcpb.SlgRallyTickAnswer, error) {
 	// 1. 检查准备期集结是否到达发车时间，到期时合并已抵达成员兵力并退还迟到者
-	state := slgRallyActor.State
-	if state.State == 1 && clock.NowMillis() >= state.LaunchTimeMs {
-		state.State = 2
+	rallyState := slgRallyActor.State
+	if rallyState.State == 1 && clock.NowMillis() >= rallyState.LaunchTimeMs {
+		rallyState.State = 2
 		mergedUnits := make(map[int32]int32)
-		leader := state.Members[state.LeaderPlayerID]
-		for _, playerID := range state.MemberOrder {
-			member, ok := state.Members[playerID]
+		leader := rallyState.Members[rallyState.LeaderPlayerID]
+		for _, playerID := range rallyState.MemberOrder {
+			member, ok := rallyState.Members[playerID]
 			if !ok {
 				continue
 			}
 			if !member.Arrived {
 				slgRallyManager.refundMember(member)
-				delete(state.Members, playerID)
+				delete(rallyState.Members, playerID)
 				continue
 			}
 			for unitID, count := range member.Units {
@@ -279,18 +279,18 @@ func (slgRallyManager *SlgRallyManager) HandleTickRallyCountdown(
 		// 2. 通过异步回调通知大地图生成集结大军并关闭当前集结房间 Actor
 		if slgRallyManager.rallyLaunchCallback != nil && leader != nil && len(mergedUnits) > 0 {
 			slgRallyManager.rallyLaunchCallback.PostLaunchRallyArmy(RallyLaunchPayload{
-				RallyID:        state.RallyID,
-				AllianceID:     state.AllianceID,
-				AllianceTag:    state.AllianceTag,
-				HomeSectorID:   state.HomeSectorID,
-				LeaderPlayerID: state.LeaderPlayerID,
-				LeaderName:     state.LeaderName,
-				StartX:         state.LeaderCityX,
-				StartY:         state.LeaderCityY,
-				TargetObjID:    state.TargetObjID,
-				TargetTroopID:  state.TargetTroopID,
-				TargetX:        state.TargetX,
-				TargetY:        state.TargetY,
+				RallyID:        rallyState.RallyID,
+				AllianceID:     rallyState.AllianceID,
+				AllianceTag:    rallyState.AllianceTag,
+				HomeSectorID:   rallyState.HomeSectorID,
+				LeaderPlayerID: rallyState.LeaderPlayerID,
+				LeaderName:     rallyState.LeaderName,
+				StartX:         rallyState.LeaderCityX,
+				StartY:         rallyState.LeaderCityY,
+				TargetObjID:    rallyState.TargetObjID,
+				TargetTroopID:  rallyState.TargetTroopID,
+				TargetX:        rallyState.TargetX,
+				TargetY:        rallyState.TargetY,
 				HeroIDs:        leader.HeroIDs,
 				MergedUnits:    mergedUnits,
 				AttrSnapshot:   leader.AttrSnapshot,
@@ -308,8 +308,8 @@ func (slgRallyManager *SlgRallyManager) HandleQueryRallyDetail(
 	slgRallyActor *rallyactor.SlgRallyActor,
 	_ *rpcpb.SlgRallyQueryAsk,
 ) (*rpcpb.SlgRallyQueryAnswer, error) {
-	raw, _ := proto.Marshal(slgRallyManager.slgRallyProtoManager.ToRallyInfoProto(slgRallyActor.State))
-	return &rpcpb.SlgRallyQueryAnswer{Ok: true, PayloadRaw: raw}, nil
+	rallyInfoBytes, _ := proto.Marshal(slgRallyManager.slgRallyProtoManager.ToRallyInfoProto(slgRallyActor.State))
+	return &rpcpb.SlgRallyQueryAnswer{Ok: true, PayloadRaw: rallyInfoBytes}, nil
 }
 
 /*

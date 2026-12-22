@@ -18,8 +18,8 @@ type MsgChatHistoryHandler struct {
 /*
 功能: Handle 拉取指定频道聊天历史记录
 */
-func (msgChatHistoryHandler *MsgChatHistoryHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.ChatHistoryReq) {
-	player := playerActor.State.Player
-	resp := msgChatHistoryHandler.chatService.History(request.GetChannel(), player.Doc.AllianceID)
-	msgChatHistoryHandler.playerService.SendToActor(playerActor, clientpb.MsgId_CHAT_HISTORY_RESP, resp)
+func (msgChatHistoryHandler *MsgChatHistoryHandler) Handle(playerActor *playeractor.PlayerActor, chatHistoryReq *clientpb.ChatHistoryReq) {
+	playerModel := playerActor.State.Player
+	chatHistoryResp := msgChatHistoryHandler.chatService.History(chatHistoryReq.GetChannel(), playerModel.Doc.AllianceID)
+	msgChatHistoryHandler.playerService.SendToActor(playerActor, clientpb.MsgId_CHAT_HISTORY_RESP, chatHistoryResp)
 }

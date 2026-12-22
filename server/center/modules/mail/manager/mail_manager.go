@@ -30,19 +30,19 @@ type MailManager struct {
 */
 func (mailManager *MailManager) ensureLoaded(mailActor *mailactor.MailActor) {
 	// 1. 校验是否已加载并初始化内存邮件映射表
-	state := mailActor.State
-	if state.Loaded {
+	mailActorState := mailActor.State
+	if mailActorState.Loaded {
 		return
 	}
-	state.Loaded = true
-	state.MailMap = make(map[int64]*db.DbMail)
+	mailActorState.Loaded = true
+	mailActorState.MailMap = make(map[int64]*db.DbMail)
 	if mongo.Db.DbMail == nil {
 		return
 	}
 
 	// 2. 按收件人ID倒序查询历史邮件并过滤掉已过期条目
 	dbMail := mongo.Schema[db.DbMail]()
-	docs, err := mongo.Db.DbMail.FindMany(
+	mailDocs, err := mongo.Db.DbMail.FindMany(
 		mongo.Eq(dbMail, &dbMail.ReceiverID, mailActor.ID.PlayerID),
 		mongo.SortBy(mongo.Desc(dbMail, &dbMail.CreatedAt)),
 		200,
@@ -50,12 +50,12 @@ func (mailManager *MailManager) ensureLoaded(mailActor *mailactor.MailActor) {
 	if err != nil {
 		return
 	}
-	nowMs := clock.NowMillis()
-	for _, doc := range docs {
-		if doc.ExpireAt > 0 && doc.ExpireAt < nowMs {
+	nowMillis := clock.NowMillis()
+	for _, mailDoc := range mailDocs {
+		if mailDoc.ExpireAt > 0 && mailDoc.ExpireAt < nowMillis {
 			continue
 		}
-		state.MailMap[doc.MailID] = doc
+		mailActorState.MailMap[mailDoc.MailID] = mailDoc
 	}
 }
 
@@ -64,12 +64,12 @@ func (mailManager *MailManager) ensureLoaded(mailActor *mailactor.MailActor) {
 */
 func (mailManager *MailManager) HandleDeliverPlayerMail(
 	mailActor *mailactor.MailActor,
-	ask *rpcpb.MailActorSendAsk,
+	mailActorSendAsk *rpcpb.MailActorSendAsk,
 ) (*rpcpb.MailActorSendAnswer, error) {
 	// 1. 懒加载邮箱并生成全局唯一邮件 ID 与持久化文档
 	mailManager.ensureLoaded(mailActor)
-	state := mailActor.State
-	nowMs := clock.NowMillis()
+	mailActorState := mailActor.State
+	nowMillis := clock.NowMillis()
 	mailID, err := mailManager.idService.NextMailID()
 	if err != nil {
 		return &rpcpb.MailActorSendAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)}, nil
@@ -78,50 +78,50 @@ func (mailManager *MailManager) HandleDeliverPlayerMail(
 	if expireDays <= 0 {
 		expireDays = 30
 	}
-	attachments := make([]mail.MailAttachment, 0, len(ask.GetAttachments()))
-	for _, att := range ask.GetAttachments() {
+	attachments := make([]mail.MailAttachment, 0, len(mailActorSendAsk.GetAttachments()))
+	for _, attachment := range mailActorSendAsk.GetAttachments() {
 		attachments = append(attachments, mail.MailAttachment{
-			ItemID: att.GetItemId(),
-			Count:  att.GetCount(),
+			ItemID: attachment.GetItemId(),
+			Count:  attachment.GetCount(),
 		})
 	}
-	doc := &db.DbMail{
+	mailDoc := &db.DbMail{
 		MailID:      mailID,
 		ReceiverID:  mailActor.ID.PlayerID,
-		Category:    ask.GetCategory(),
-		Title:       ask.GetTitle(),
-		Content:     ask.GetContent(),
-		ReportJSON:  ask.GetReportJson(),
+		Category:    mailActorSendAsk.GetCategory(),
+		Title:       mailActorSendAsk.GetTitle(),
+		Content:     mailActorSendAsk.GetContent(),
+		ReportJSON:  mailActorSendAsk.GetReportJson(),
 		Attachments: attachments,
 		Read:        false,
 		Claimed:     len(attachments) == 0,
-		CreatedAt:   nowMs,
-		ExpireAt:    nowMs + expireDays*24*3600*1000,
+		CreatedAt:   nowMillis,
+		ExpireAt:    nowMillis + expireDays*24*3600*1000,
 	}
-	state.MailMap[mailID] = doc
+	mailActorState.MailMap[mailID] = mailDoc
 	if mongo.Db.DbMail != nil {
-		_ = mongo.Db.DbMail.Replace(mailID, doc)
+		_ = mongo.Db.DbMail.Replace(mailID, mailDoc)
 	}
 
 	// 2. 控制邮箱容量上限（淘汰最旧邮件）
-	maxInbox := int(config.Global().MailMaxInboxCount)
-	if maxInbox <= 0 {
-		maxInbox = 100
+	maxInboxCount := int(config.Global().MailMaxInboxCount)
+	if maxInboxCount <= 0 {
+		maxInboxCount = 100
 	}
-	if len(state.MailMap) > maxInbox {
-		allMails := make([]*db.DbMail, 0, len(state.MailMap))
-		for _, mailDoc := range state.MailMap {
-			allMails = append(allMails, mailDoc)
+	if len(mailActorState.MailMap) > maxInboxCount {
+		allMails := make([]*db.DbMail, 0, len(mailActorState.MailMap))
+		for _, existingMailDoc := range mailActorState.MailMap {
+			allMails = append(allMails, existingMailDoc)
 		}
 		sort.Slice(allMails, func(i, j int) bool { return allMails[i].CreatedAt < allMails[j].CreatedAt })
 		for _, oldMail := range allMails {
-			if len(state.MailMap) <= maxInbox {
+			if len(mailActorState.MailMap) <= maxInboxCount {
 				break
 			}
 			if oldMail.MailID == mailID {
 				continue
 			}
-			delete(state.MailMap, oldMail.MailID)
+			delete(mailActorState.MailMap, oldMail.MailID)
 			if mongo.Db.DbMail != nil {
 				_, _ = mongo.Db.DbMail.DeleteOne(oldMail.MailID)
 			}
@@ -130,20 +130,20 @@ func (mailManager *MailManager) HandleDeliverPlayerMail(
 
 	// 3. 若知晓收件人当前在线游戏服，主动推送 MailNewPush 与最新未读数
 	var unreadCount int32
-	for _, mailDoc := range state.MailMap {
-		if !mailDoc.Read {
+	for _, existingMailDoc := range mailActorState.MailMap {
+		if !existingMailDoc.Read {
 			unreadCount++
 		}
 	}
-	if ask.GetReceiverServer() > 0 {
-		pushBytes, _ := proto.Marshal(&clientpb.MailNewPush{
-			Mail:        mailManager.mailProtoManager.ToClientMailItem(doc),
+	if mailActorSendAsk.GetReceiverServer() > 0 {
+		mailNewPushBytes, _ := proto.Marshal(&clientpb.MailNewPush{
+			Mail:        mailManager.mailProtoManager.ToClientMailItem(mailDoc),
 			UnreadCount: unreadCount,
 		})
-		rpc.PostGame(ask.GetReceiverServer(), rpcpb.GameRpcServiceClient.PushClientMsg, &rpcpb.GamePushClientMsgAsk{
+		rpc.PostGame(mailActorSendAsk.GetReceiverServer(), rpcpb.GameRpcServiceClient.PushClientMsg, &rpcpb.GamePushClientMsgAsk{
 			PlayerId: mailActor.ID.PlayerID,
 			MsgId:    int32(clientpb.MsgId_MAIL_NEW_PUSH),
-			Body:     pushBytes,
+			Body:     mailNewPushBytes,
 		})
 	}
 	return &rpcpb.MailActorSendAnswer{Ok: true, MailId: mailID}, nil
@@ -154,18 +154,18 @@ func (mailManager *MailManager) HandleDeliverPlayerMail(
 */
 func (mailManager *MailManager) HandleQueryPlayerMailList(
 	mailActor *mailactor.MailActor,
-	ask *rpcpb.MailActorListAsk,
+	mailActorListAsk *rpcpb.MailActorListAsk,
 ) (*rpcpb.MailActorListAnswer, error) {
 	// 1. 懒加载邮箱并按分类过滤与统计未读数
 	mailManager.ensureLoaded(mailActor)
-	state := mailActor.State
-	mailList := make([]*db.DbMail, 0, len(state.MailMap))
+	mailActorState := mailActor.State
+	mailList := make([]*db.DbMail, 0, len(mailActorState.MailMap))
 	var unreadCount int32
-	for _, mailDoc := range state.MailMap {
+	for _, mailDoc := range mailActorState.MailMap {
 		if !mailDoc.Read {
 			unreadCount++
 		}
-		if ask.GetCategory() > 0 && mailDoc.Category != ask.GetCategory() {
+		if mailActorListAsk.GetCategory() > 0 && mailDoc.Category != mailActorListAsk.GetCategory() {
 			continue
 		}
 		mailList = append(mailList, mailDoc)
@@ -173,16 +173,16 @@ func (mailManager *MailManager) HandleQueryPlayerMailList(
 
 	// 2. 按创建时间倒序组装客户端邮件列表响应
 	sort.Slice(mailList, func(i, j int) bool { return mailList[i].CreatedAt > mailList[j].CreatedAt })
-	items := make([]*clientpb.MailItem, 0, len(mailList))
+	mailItems := make([]*clientpb.MailItem, 0, len(mailList))
 	for _, mailDoc := range mailList {
-		items = append(items, mailManager.mailProtoManager.ToClientMailItem(mailDoc))
+		mailItems = append(mailItems, mailManager.mailProtoManager.ToClientMailItem(mailDoc))
 	}
-	respBytes, _ := proto.Marshal(&clientpb.MailListResp{
+	mailListRespBytes, _ := proto.Marshal(&clientpb.MailListResp{
 		Code:        clientpb.ErrorCode_ERROR_CODE_OK,
-		Mails:       items,
+		Mails:       mailItems,
 		UnreadCount: unreadCount,
 	})
-	return &rpcpb.MailActorListAnswer{Ok: true, PayloadRaw: respBytes}, nil
+	return &rpcpb.MailActorListAnswer{Ok: true, PayloadRaw: mailListRespBytes}, nil
 }
 
 /*
@@ -190,13 +190,13 @@ func (mailManager *MailManager) HandleQueryPlayerMailList(
 */
 func (mailManager *MailManager) HandleMarkMailRead(
 	mailActor *mailactor.MailActor,
-	ask *rpcpb.MailActorReadAsk,
+	mailActorReadAsk *rpcpb.MailActorReadAsk,
 ) (*rpcpb.MailActorReadAnswer, error) {
 	// 1. 懒加载邮箱，未指定邮件ID时一键将全部未读邮件标为已读并落盘
 	mailManager.ensureLoaded(mailActor)
-	state := mailActor.State
-	if ask.GetMailId() <= 0 {
-		for _, mailDoc := range state.MailMap {
+	mailActorState := mailActor.State
+	if mailActorReadAsk.GetMailId() <= 0 {
+		for _, mailDoc := range mailActorState.MailMap {
 			if !mailDoc.Read {
 				mailDoc.Read = true
 				if mongo.Db.DbMail != nil {
@@ -208,7 +208,7 @@ func (mailManager *MailManager) HandleMarkMailRead(
 	}
 
 	// 2. 定位单封指定邮件，标记已读并持久化更新
-	mailDoc, ok := state.MailMap[ask.GetMailId()]
+	mailDoc, ok := mailActorState.MailMap[mailActorReadAsk.GetMailId()]
 	if !ok {
 		return &rpcpb.MailActorReadAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_MAIL_NOT_FOUND)}, nil
 	}
@@ -224,28 +224,28 @@ func (mailManager *MailManager) HandleMarkMailRead(
 */
 func (mailManager *MailManager) HandleClaimMailAttachments(
 	mailActor *mailactor.MailActor,
-	ask *rpcpb.MailActorClaimAsk,
+	mailActorClaimAsk *rpcpb.MailActorClaimAsk,
 ) (*rpcpb.MailActorClaimAnswer, error) {
 	// 1. 懒加载邮箱并核销单封或一键全部未领附件
 	mailManager.ensureLoaded(mailActor)
-	state := mailActor.State
+	mailActorState := mailActor.State
 	itemSum := make(map[int32]int64)
-	if ask.GetMailId() <= 0 {
-		for _, mailDoc := range state.MailMap {
+	if mailActorClaimAsk.GetMailId() <= 0 {
+		for _, mailDoc := range mailActorState.MailMap {
 			if mailDoc.Claimed || len(mailDoc.Attachments) == 0 {
 				continue
 			}
 			mailDoc.Claimed = true
 			mailDoc.Read = true
-			for _, att := range mailDoc.Attachments {
-				itemSum[att.ItemID] += att.Count
+			for _, attachment := range mailDoc.Attachments {
+				itemSum[attachment.ItemID] += attachment.Count
 			}
 			if mongo.Db.DbMail != nil {
 				_ = mongo.Db.DbMail.Replace(mailDoc.MailID, mailDoc)
 			}
 		}
 	} else {
-		mailDoc, ok := state.MailMap[ask.GetMailId()]
+		mailDoc, ok := mailActorState.MailMap[mailActorClaimAsk.GetMailId()]
 		if !ok {
 			return &rpcpb.MailActorClaimAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_MAIL_NOT_FOUND)}, nil
 		}
@@ -257,8 +257,8 @@ func (mailManager *MailManager) HandleClaimMailAttachments(
 		}
 		mailDoc.Claimed = true
 		mailDoc.Read = true
-		for _, att := range mailDoc.Attachments {
-			itemSum[att.ItemID] += att.Count
+		for _, attachment := range mailDoc.Attachments {
+			itemSum[attachment.ItemID] += attachment.Count
 		}
 		if mongo.Db.DbMail != nil {
 			_ = mongo.Db.DbMail.Replace(mailDoc.MailID, mailDoc)
@@ -280,15 +280,15 @@ func (mailManager *MailManager) HandleClaimMailAttachments(
 */
 func (mailManager *MailManager) HandleRemovePlayerMail(
 	mailActor *mailactor.MailActor,
-	ask *rpcpb.MailActorDeleteAsk,
+	mailActorDeleteAsk *rpcpb.MailActorDeleteAsk,
 ) (*rpcpb.MailActorDeleteAnswer, error) {
 	// 1. 懒加载邮箱，未指定邮件ID时一键清理已读且无未领附件的邮件
 	mailManager.ensureLoaded(mailActor)
-	state := mailActor.State
-	if ask.GetMailId() <= 0 {
-		for mailID, mailDoc := range state.MailMap {
+	mailActorState := mailActor.State
+	if mailActorDeleteAsk.GetMailId() <= 0 {
+		for mailID, mailDoc := range mailActorState.MailMap {
 			if mailDoc.Read && (mailDoc.Claimed || len(mailDoc.Attachments) == 0) {
-				delete(state.MailMap, mailID)
+				delete(mailActorState.MailMap, mailID)
 				if mongo.Db.DbMail != nil {
 					_, _ = mongo.Db.DbMail.DeleteOne(mailID)
 				}
@@ -298,12 +298,12 @@ func (mailManager *MailManager) HandleRemovePlayerMail(
 	}
 
 	// 2. 校验并删除单封指定邮件的缓存与持久化记录
-	if _, ok := state.MailMap[ask.GetMailId()]; !ok {
+	if _, ok := mailActorState.MailMap[mailActorDeleteAsk.GetMailId()]; !ok {
 		return &rpcpb.MailActorDeleteAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_MAIL_NOT_FOUND)}, nil
 	}
-	delete(state.MailMap, ask.GetMailId())
+	delete(mailActorState.MailMap, mailActorDeleteAsk.GetMailId())
 	if mongo.Db.DbMail != nil {
-		_, _ = mongo.Db.DbMail.DeleteOne(ask.GetMailId())
+		_, _ = mongo.Db.DbMail.DeleteOne(mailActorDeleteAsk.GetMailId())
 	}
 	return &rpcpb.MailActorDeleteAnswer{Ok: true}, nil
 }

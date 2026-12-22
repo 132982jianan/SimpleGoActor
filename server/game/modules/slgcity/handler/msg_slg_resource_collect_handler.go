@@ -16,6 +16,6 @@ type MsgSlgResourceCollectHandler struct {
 /*
 功能: Handle 收取农田、伐木场、采石场或金矿累计产出
 */
-func (msgSlgResourceCollectHandler *MsgSlgResourceCollectHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgResourceCollectReq) {
-	msgSlgResourceCollectHandler.slgCityService.HandleResourceCollect(playerActor, request)
+func (msgSlgResourceCollectHandler *MsgSlgResourceCollectHandler) Handle(playerActor *playeractor.PlayerActor, slgResourceCollectReq *clientpb.SlgResourceCollectReq) {
+	msgSlgResourceCollectHandler.slgCityService.HandleResourceCollect(playerActor, slgResourceCollectReq)
 }

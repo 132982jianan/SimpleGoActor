@@ -16,6 +16,6 @@ type MsgMailClaimHandler struct {
 /*
 功能: Handle 核销邮件附件并将奖励道具入包落盘
 */
-func (msgMailClaimHandler *MsgMailClaimHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.MailClaimReq) {
-	msgMailClaimHandler.mailService.HandleClaim(playerActor, request)
+func (msgMailClaimHandler *MsgMailClaimHandler) Handle(playerActor *playeractor.PlayerActor, mailClaimReq *clientpb.MailClaimReq) {
+	msgMailClaimHandler.mailService.HandleClaim(playerActor, mailClaimReq)
 }

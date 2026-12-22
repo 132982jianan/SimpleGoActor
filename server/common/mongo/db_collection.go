@@ -38,48 +38,48 @@ func (dbCollection *DbCollection[ID, Data]) FindOne(id ID) (*Data, error) {
 功能: FindFirst 按强类型条件查询首条文档，不存在时返回 (nil, nil)
 */
 func (dbCollection *DbCollection[ID, Data]) FindFirst(filter Filter[Data]) (*Data, error) {
-	dbCtx, cancel := newDBContext()
+	dbContext, cancel := newDBContext()
 	defer cancel()
 
-	var doc Data
-	err := dbCollection.mongoCollection.FindOne(dbCtx, filter.Doc).Decode(&doc)
+	var document Data
+	err := dbCollection.mongoCollection.FindOne(dbContext, filter.Doc).Decode(&document)
 	if errors.Is(err, mongodriver.ErrNoDocuments) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("find %s failed: %w", dbCollection.collectionName, err)
 	}
-	return &doc, nil
+	return &document, nil
 }
 
 /*
 功能: FindMany 按强类型条件查询多条文档（可选强类型排序和条数限制）
 */
 func (dbCollection *DbCollection[ID, Data]) FindMany(filter Filter[Data], sortSpec Sort[Data], limit int64) ([]*Data, error) {
-	dbCtx, cancel := newDBContext()
+	dbContext, cancel := newDBContext()
 	defer cancel()
 
-	findOpts := options.Find()
+	findOptions := options.Find()
 	if len(sortSpec.Doc) > 0 {
-		findOpts.SetSort(sortSpec.Doc)
+		findOptions.SetSort(sortSpec.Doc)
 	}
 	if limit > 0 {
-		findOpts.SetLimit(limit)
+		findOptions.SetLimit(limit)
 	}
 
-	cursor, err := dbCollection.mongoCollection.Find(dbCtx, filter.Doc, findOpts)
+	cursor, err := dbCollection.mongoCollection.Find(dbContext, filter.Doc, findOptions)
 	if err != nil {
 		return nil, fmt.Errorf("findMany %s failed: %w", dbCollection.collectionName, err)
 	}
-	defer func() { _ = cursor.Close(dbCtx) }()
+	defer func() { _ = cursor.Close(dbContext) }()
 
 	var results []*Data
-	for cursor.Next(dbCtx) {
-		var doc Data
-		if decodeErr := cursor.Decode(&doc); decodeErr != nil {
-			return nil, fmt.Errorf("decode %s failed: %w", dbCollection.collectionName, decodeErr)
+	for cursor.Next(dbContext) {
+		var document Data
+		if decodeError := cursor.Decode(&document); decodeError != nil {
+			return nil, fmt.Errorf("decode %s failed: %w", dbCollection.collectionName, decodeError)
 		}
-		results = append(results, &doc)
+		results = append(results, &document)
 	}
 	if err := cursor.Err(); err != nil {
 		return nil, fmt.Errorf("cursor %s failed: %w", dbCollection.collectionName, err)
@@ -91,10 +91,10 @@ func (dbCollection *DbCollection[ID, Data]) FindMany(filter Filter[Data], sortSp
 功能: Insert 插入新文档；若触发主键/唯一键冲突（E11000）返回 (false, nil) 而非错误
 */
 func (dbCollection *DbCollection[ID, Data]) Insert(data *Data) (bool, error) {
-	dbCtx, cancel := newDBContext()
+	dbContext, cancel := newDBContext()
 	defer cancel()
 
-	if _, err := dbCollection.mongoCollection.InsertOne(dbCtx, data); err != nil {
+	if _, err := dbCollection.mongoCollection.InsertOne(dbContext, data); err != nil {
 		if mongodriver.IsDuplicateKeyError(err) {
 			return false, nil
 		}
@@ -107,11 +107,11 @@ func (dbCollection *DbCollection[ID, Data]) Insert(data *Data) (bool, error) {
 功能: Replace 按主键 _id 全量替换文档（upsert = true）
 */
 func (dbCollection *DbCollection[ID, Data]) Replace(id ID, data *Data) error {
-	dbCtx, cancel := newDBContext()
+	dbContext, cancel := newDBContext()
 	defer cancel()
 
 	replaceOptions := options.Replace().SetUpsert(true)
-	if _, err := dbCollection.mongoCollection.ReplaceOne(dbCtx, bson.M{"_id": id}, data, replaceOptions); err != nil {
+	if _, err := dbCollection.mongoCollection.ReplaceOne(dbContext, bson.M{"_id": id}, data, replaceOptions); err != nil {
 		return fmt.Errorf("replace %s id=%v failed: %w", dbCollection.collectionName, id, err)
 	}
 	return nil
@@ -121,10 +121,10 @@ func (dbCollection *DbCollection[ID, Data]) Replace(id ID, data *Data) error {
 功能: UpdateOne 按强类型条件更新单条文档，返回实际修改条数
 */
 func (dbCollection *DbCollection[ID, Data]) UpdateOne(filter Filter[Data], update Update[Data]) (int64, error) {
-	dbCtx, cancel := newDBContext()
+	dbContext, cancel := newDBContext()
 	defer cancel()
 
-	updateResult, err := dbCollection.mongoCollection.UpdateOne(dbCtx, filter.Doc, update.Doc)
+	updateResult, err := dbCollection.mongoCollection.UpdateOne(dbContext, filter.Doc, update.Doc)
 	if err != nil {
 		return 0, fmt.Errorf("update %s failed: %w", dbCollection.collectionName, err)
 	}
@@ -135,10 +135,10 @@ func (dbCollection *DbCollection[ID, Data]) UpdateOne(filter Filter[Data], updat
 功能: UpdateMany 按强类型条件批量更新文档，返回实际修改条数
 */
 func (dbCollection *DbCollection[ID, Data]) UpdateMany(filter Filter[Data], update Update[Data]) (int64, error) {
-	dbCtx, cancel := newDBContext()
+	dbContext, cancel := newDBContext()
 	defer cancel()
 
-	updateResult, err := dbCollection.mongoCollection.UpdateMany(dbCtx, filter.Doc, update.Doc)
+	updateResult, err := dbCollection.mongoCollection.UpdateMany(dbContext, filter.Doc, update.Doc)
 	if err != nil {
 		return 0, fmt.Errorf("updateMany %s failed: %w", dbCollection.collectionName, err)
 	}
@@ -149,21 +149,21 @@ func (dbCollection *DbCollection[ID, Data]) UpdateMany(filter Filter[Data], upda
 功能: FindOneAndUpdate 原子查找并更新单条文档，返回更新后的文档；未命中时返回 (nil, nil)
 */
 func (dbCollection *DbCollection[ID, Data]) FindOneAndUpdate(filter Filter[Data], update Update[Data], upsert bool) (*Data, error) {
-	dbCtx, cancel := newDBContext()
+	dbContext, cancel := newDBContext()
 	defer cancel()
 
-	var updated Data
+	var updatedDocument Data
 	findOptions := options.FindOneAndUpdate().
 		SetUpsert(upsert).
 		SetReturnDocument(options.After)
-	err := dbCollection.mongoCollection.FindOneAndUpdate(dbCtx, filter.Doc, update.Doc, findOptions).Decode(&updated)
+	err := dbCollection.mongoCollection.FindOneAndUpdate(dbContext, filter.Doc, update.Doc, findOptions).Decode(&updatedDocument)
 	if errors.Is(err, mongodriver.ErrNoDocuments) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("findOneAndUpdate %s failed: %w", dbCollection.collectionName, err)
 	}
-	return &updated, nil
+	return &updatedDocument, nil
 }
 
 /*
@@ -177,28 +177,28 @@ func (dbCollection *DbCollection[ID, Data]) DeleteOne(id ID) (int64, error) {
 功能: DeleteByFilter 按强类型条件删除单条文档
 */
 func (dbCollection *DbCollection[ID, Data]) DeleteByFilter(filter Filter[Data]) (int64, error) {
-	dbCtx, cancel := newDBContext()
+	dbContext, cancel := newDBContext()
 	defer cancel()
 
-	delResult, err := dbCollection.mongoCollection.DeleteOne(dbCtx, filter.Doc)
+	deleteResult, err := dbCollection.mongoCollection.DeleteOne(dbContext, filter.Doc)
 	if err != nil {
 		return 0, fmt.Errorf("deleteOne %s failed: %w", dbCollection.collectionName, err)
 	}
-	return delResult.DeletedCount, nil
+	return deleteResult.DeletedCount, nil
 }
 
 /*
 功能: DeleteMany 按强类型条件批量删除文档
 */
 func (dbCollection *DbCollection[ID, Data]) DeleteMany(filter Filter[Data]) (int64, error) {
-	dbCtx, cancel := newDBContext()
+	dbContext, cancel := newDBContext()
 	defer cancel()
 
-	delResult, err := dbCollection.mongoCollection.DeleteMany(dbCtx, filter.Doc)
+	deleteResult, err := dbCollection.mongoCollection.DeleteMany(dbContext, filter.Doc)
 	if err != nil {
 		return 0, fmt.Errorf("deleteMany %s failed: %w", dbCollection.collectionName, err)
 	}
-	return delResult.DeletedCount, nil
+	return deleteResult.DeletedCount, nil
 }
 
 /*
@@ -209,15 +209,15 @@ func (dbCollection *DbCollection[ID, Data]) BulkWriteDeletes(deleteIDs []ID) err
 		return nil
 	}
 	// 1. 组装本页 DeleteOneModel 列表
-	models := make([]mongodriver.WriteModel, 0, len(deleteIDs))
-	for _, id := range deleteIDs {
-		models = append(models, mongodriver.NewDeleteOneModel().SetFilter(bson.M{"_id": id}))
+	writeModels := make([]mongodriver.WriteModel, 0, len(deleteIDs))
+	for _, deleteID := range deleteIDs {
+		writeModels = append(writeModels, mongodriver.NewDeleteOneModel().SetFilter(bson.M{"_id": deleteID}))
 	}
 
 	// 2. 执行单次 BulkWrite 批量删除
-	dbCtx, cancel := newDBContext()
+	dbContext, cancel := newDBContext()
 	defer cancel()
-	if _, err := dbCollection.mongoCollection.BulkWrite(dbCtx, models, options.BulkWrite().SetOrdered(false)); err != nil {
+	if _, err := dbCollection.mongoCollection.BulkWrite(dbContext, writeModels, options.BulkWrite().SetOrdered(false)); err != nil {
 		return fmt.Errorf("bulkWrite deletes %s count=%d failed: %w", dbCollection.collectionName, len(deleteIDs), err)
 	}
 	return nil
@@ -231,18 +231,18 @@ func (dbCollection *DbCollection[ID, Data]) BulkWriteUpserts(items []BulkUpsertI
 		return nil
 	}
 	// 1. 组装本页 ReplaceOneModel(upsert=true) 列表
-	models := make([]mongodriver.WriteModel, 0, len(items))
-	for _, item := range items {
-		models = append(models, mongodriver.NewReplaceOneModel().
-			SetFilter(bson.M{"_id": item.ID}).
-			SetReplacement(item.Data).
+	writeModels := make([]mongodriver.WriteModel, 0, len(items))
+	for _, upsertItem := range items {
+		writeModels = append(writeModels, mongodriver.NewReplaceOneModel().
+			SetFilter(bson.M{"_id": upsertItem.ID}).
+			SetReplacement(upsertItem.Data).
 			SetUpsert(true))
 	}
 
 	// 2. 执行单次 BulkWrite 批量写回（同一主键已在缓冲区完成去重）
-	dbCtx, cancel := newDBContext()
+	dbContext, cancel := newDBContext()
 	defer cancel()
-	if _, err := dbCollection.mongoCollection.BulkWrite(dbCtx, models, options.BulkWrite().SetOrdered(false)); err != nil {
+	if _, err := dbCollection.mongoCollection.BulkWrite(dbContext, writeModels, options.BulkWrite().SetOrdered(false)); err != nil {
 		return fmt.Errorf("bulkWrite upserts %s count=%d failed: %w", dbCollection.collectionName, len(items), err)
 	}
 	return nil
@@ -252,10 +252,10 @@ func (dbCollection *DbCollection[ID, Data]) BulkWriteUpserts(items []BulkUpsertI
 功能: Count 按强类型条件统计满足条件的文档数
 */
 func (dbCollection *DbCollection[ID, Data]) Count(filter Filter[Data]) (int64, error) {
-	dbCtx, cancel := newDBContext()
+	dbContext, cancel := newDBContext()
 	defer cancel()
 
-	count, err := dbCollection.mongoCollection.CountDocuments(dbCtx, filter.Doc)
+	count, err := dbCollection.mongoCollection.CountDocuments(dbContext, filter.Doc)
 	if err != nil {
 		return 0, fmt.Errorf("count %s failed: %w", dbCollection.collectionName, err)
 	}
@@ -266,14 +266,14 @@ func (dbCollection *DbCollection[ID, Data]) Count(filter Filter[Data]) (int64, e
 功能: CreateIndex 创建强类型普通索引
 */
 func (dbCollection *DbCollection[ID, Data]) CreateIndex(indexName string, keys Sort[Data]) error {
-	dbCtx, cancel := newDBContext()
+	dbContext, cancel := newDBContext()
 	defer cancel()
 
 	indexModel := mongodriver.IndexModel{
 		Keys:    keys.Doc,
 		Options: options.Index().SetName(indexName),
 	}
-	if _, err := dbCollection.mongoCollection.Indexes().CreateOne(dbCtx, indexModel); err != nil {
+	if _, err := dbCollection.mongoCollection.Indexes().CreateOne(dbContext, indexModel); err != nil {
 		return fmt.Errorf("create index %s on %s failed: %w", indexName, dbCollection.collectionName, err)
 	}
 	return nil
@@ -283,14 +283,14 @@ func (dbCollection *DbCollection[ID, Data]) CreateIndex(indexName string, keys S
 功能: CreateUniqueIndex 创建强类型唯一索引
 */
 func (dbCollection *DbCollection[ID, Data]) CreateUniqueIndex(indexName string, keys Sort[Data]) error {
-	dbCtx, cancel := newDBContext()
+	dbContext, cancel := newDBContext()
 	defer cancel()
 
 	indexModel := mongodriver.IndexModel{
 		Keys:    keys.Doc,
 		Options: options.Index().SetUnique(true).SetName(indexName),
 	}
-	if _, err := dbCollection.mongoCollection.Indexes().CreateOne(dbCtx, indexModel); err != nil {
+	if _, err := dbCollection.mongoCollection.Indexes().CreateOne(dbContext, indexModel); err != nil {
 		return fmt.Errorf("create unique index %s on %s failed: %w", indexName, dbCollection.collectionName, err)
 	}
 	return nil
@@ -300,7 +300,7 @@ func (dbCollection *DbCollection[ID, Data]) CreateUniqueIndex(indexName string, 
 功能: CreatePartialUniqueIndex 创建带强类型过滤条件的部分唯一索引（例如仅主城类型防双城）
 */
 func (dbCollection *DbCollection[ID, Data]) CreatePartialUniqueIndex(indexName string, keys Sort[Data], partialFilter Filter[Data]) error {
-	dbCtx, cancel := newDBContext()
+	dbContext, cancel := newDBContext()
 	defer cancel()
 
 	indexModel := mongodriver.IndexModel{
@@ -310,7 +310,7 @@ func (dbCollection *DbCollection[ID, Data]) CreatePartialUniqueIndex(indexName s
 			SetName(indexName).
 			SetPartialFilterExpression(partialFilter.Doc),
 	}
-	if _, err := dbCollection.mongoCollection.Indexes().CreateOne(dbCtx, indexModel); err != nil {
+	if _, err := dbCollection.mongoCollection.Indexes().CreateOne(dbContext, indexModel); err != nil {
 		return fmt.Errorf("create partial unique index %s on %s failed: %w", indexName, dbCollection.collectionName, err)
 	}
 	return nil

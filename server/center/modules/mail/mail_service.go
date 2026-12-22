@@ -40,36 +40,36 @@ func (mailService *MailService) Stop() error {
 /*
 功能: HandleDeliverPlayerMail Actor 邮箱回调：发送新邮件
 */
-func (mailService *MailService) HandleDeliverPlayerMail(mailActor *mailactor.MailActor, ask *rpcpb.MailActorSendAsk) (*rpcpb.MailActorSendAnswer, error) {
-	return mailService.mailManager.HandleDeliverPlayerMail(mailActor, ask)
+func (mailService *MailService) HandleDeliverPlayerMail(mailActor *mailactor.MailActor, mailActorSendAsk *rpcpb.MailActorSendAsk) (*rpcpb.MailActorSendAnswer, error) {
+	return mailService.mailManager.HandleDeliverPlayerMail(mailActor, mailActorSendAsk)
 }
 
 /*
 功能: HandleQueryPlayerMailList Actor 邮箱回调：拉取邮箱列表
 */
-func (mailService *MailService) HandleQueryPlayerMailList(mailActor *mailactor.MailActor, ask *rpcpb.MailActorListAsk) (*rpcpb.MailActorListAnswer, error) {
-	return mailService.mailManager.HandleQueryPlayerMailList(mailActor, ask)
+func (mailService *MailService) HandleQueryPlayerMailList(mailActor *mailactor.MailActor, mailActorListAsk *rpcpb.MailActorListAsk) (*rpcpb.MailActorListAnswer, error) {
+	return mailService.mailManager.HandleQueryPlayerMailList(mailActor, mailActorListAsk)
 }
 
 /*
 功能: HandleMarkMailRead Actor 邮箱回调：标记已读
 */
-func (mailService *MailService) HandleMarkMailRead(mailActor *mailactor.MailActor, ask *rpcpb.MailActorReadAsk) (*rpcpb.MailActorReadAnswer, error) {
-	return mailService.mailManager.HandleMarkMailRead(mailActor, ask)
+func (mailService *MailService) HandleMarkMailRead(mailActor *mailactor.MailActor, mailActorReadAsk *rpcpb.MailActorReadAsk) (*rpcpb.MailActorReadAnswer, error) {
+	return mailService.mailManager.HandleMarkMailRead(mailActor, mailActorReadAsk)
 }
 
 /*
 功能: HandleClaimMailAttachments Actor 邮箱回调：幂等核销附件
 */
-func (mailService *MailService) HandleClaimMailAttachments(mailActor *mailactor.MailActor, ask *rpcpb.MailActorClaimAsk) (*rpcpb.MailActorClaimAnswer, error) {
-	return mailService.mailManager.HandleClaimMailAttachments(mailActor, ask)
+func (mailService *MailService) HandleClaimMailAttachments(mailActor *mailactor.MailActor, mailActorClaimAsk *rpcpb.MailActorClaimAsk) (*rpcpb.MailActorClaimAnswer, error) {
+	return mailService.mailManager.HandleClaimMailAttachments(mailActor, mailActorClaimAsk)
 }
 
 /*
 功能: HandleRemovePlayerMail Actor 邮箱回调：删除或清理邮件
 */
-func (mailService *MailService) HandleRemovePlayerMail(mailActor *mailactor.MailActor, ask *rpcpb.MailActorDeleteAsk) (*rpcpb.MailActorDeleteAnswer, error) {
-	return mailService.mailManager.HandleRemovePlayerMail(mailActor, ask)
+func (mailService *MailService) HandleRemovePlayerMail(mailActor *mailactor.MailActor, mailActorDeleteAsk *rpcpb.MailActorDeleteAsk) (*rpcpb.MailActorDeleteAnswer, error) {
+	return mailService.mailManager.HandleRemovePlayerMail(mailActor, mailActorDeleteAsk)
 }
 
 /*
@@ -82,96 +82,96 @@ func (mailService *MailService) HandleShutdownMail(mailActor *mailactor.MailActo
 /*
 功能: HandleSendMail 发送跨服战报/侦查/采集/系统奖励邮件
 */
-func (mailService *MailService) HandleSendMail(req *rpcpb.CenterSendMailAsk) (*rpcpb.CenterSendMailAnswer, error) {
+func (mailService *MailService) HandleSendMail(centerSendMailAsk *rpcpb.CenterSendMailAsk) (*rpcpb.CenterSendMailAnswer, error) {
 	// 1. 转换邮件附件列表为内部 Actor 协议结构
-	attachments := make([]*rpcpb.MailActorAttachment, 0, len(req.GetAttachments()))
-	for _, att := range req.GetAttachments() {
+	attachments := make([]*rpcpb.MailActorAttachment, 0, len(centerSendMailAsk.GetAttachments()))
+	for _, attachment := range centerSendMailAsk.GetAttachments() {
 		attachments = append(attachments, &rpcpb.MailActorAttachment{
-			ItemId: att.GetItemId(),
-			Count:  att.GetCount(),
+			ItemId: attachment.GetItemId(),
+			Count:  attachment.GetCount(),
 		})
 	}
 
 	// 2. 投递至收件人 MailActor 落盘发件并返回新邮件ID
-	ans, err := actor.CallProto[*rpcpb.MailActorSendAnswer](
-		mailactor.MailActorID{PlayerID: req.GetReceiverId()},
+	mailActorSendAnswer, err := actor.CallProto[*rpcpb.MailActorSendAnswer](
+		mailactor.MailActorID{PlayerID: centerSendMailAsk.GetReceiverId()},
 		&rpcpb.MailActorSendAsk{
-			ReceiverServer: req.GetReceiverServer(),
-			Category:       req.GetCategory(),
-			Title:          req.GetTitle(),
-			Content:        req.GetContent(),
-			ReportJson:     req.GetReportJson(),
+			ReceiverServer: centerSendMailAsk.GetReceiverServer(),
+			Category:       centerSendMailAsk.GetCategory(),
+			Title:          centerSendMailAsk.GetTitle(),
+			Content:        centerSendMailAsk.GetContent(),
+			ReportJson:     centerSendMailAsk.GetReportJson(),
 			Attachments:    attachments,
 		},
 	)
-	if err != nil || ans == nil || !ans.GetOk() {
+	if err != nil || mailActorSendAnswer == nil || !mailActorSendAnswer.GetOk() {
 		return &rpcpb.CenterSendMailAnswer{Ok: false}, nil
 	}
-	return &rpcpb.CenterSendMailAnswer{Ok: true, MailId: ans.GetMailId()}, nil
+	return &rpcpb.CenterSendMailAnswer{Ok: true, MailId: mailActorSendAnswer.GetMailId()}, nil
 }
 
 /*
 功能: HandleListMail 查询玩家邮箱列表
 */
-func (mailService *MailService) HandleListMail(req *rpcpb.CenterListMailAsk) (*rpcpb.CenterListMailAnswer, error) {
-	ans, err := actor.CallProto[*rpcpb.MailActorListAnswer](
-		mailactor.MailActorID{PlayerID: req.GetPlayerId()},
-		&rpcpb.MailActorListAsk{Category: req.GetCategory()},
+func (mailService *MailService) HandleListMail(centerListMailAsk *rpcpb.CenterListMailAsk) (*rpcpb.CenterListMailAnswer, error) {
+	mailActorListAnswer, err := actor.CallProto[*rpcpb.MailActorListAnswer](
+		mailactor.MailActorID{PlayerID: centerListMailAsk.GetPlayerId()},
+		&rpcpb.MailActorListAsk{Category: centerListMailAsk.GetCategory()},
 	)
-	if err != nil || ans == nil {
+	if err != nil || mailActorListAnswer == nil {
 		return &rpcpb.CenterListMailAnswer{ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)}, nil
 	}
-	return &rpcpb.CenterListMailAnswer{ErrorCode: ans.GetErrorCode(), PayloadRaw: ans.GetPayloadRaw()}, nil
+	return &rpcpb.CenterListMailAnswer{ErrorCode: mailActorListAnswer.GetErrorCode(), PayloadRaw: mailActorListAnswer.GetPayloadRaw()}, nil
 }
 
 /*
 功能: HandleReadMail 标记已读
 */
-func (mailService *MailService) HandleReadMail(req *rpcpb.CenterReadMailAsk) (*rpcpb.CenterReadMailAnswer, error) {
-	ans, err := actor.CallProto[*rpcpb.MailActorReadAnswer](
-		mailactor.MailActorID{PlayerID: req.GetPlayerId()},
-		&rpcpb.MailActorReadAsk{MailId: req.GetMailId()},
+func (mailService *MailService) HandleReadMail(centerReadMailAsk *rpcpb.CenterReadMailAsk) (*rpcpb.CenterReadMailAnswer, error) {
+	mailActorReadAnswer, err := actor.CallProto[*rpcpb.MailActorReadAnswer](
+		mailactor.MailActorID{PlayerID: centerReadMailAsk.GetPlayerId()},
+		&rpcpb.MailActorReadAsk{MailId: centerReadMailAsk.GetMailId()},
 	)
-	if err != nil || ans == nil {
+	if err != nil || mailActorReadAnswer == nil {
 		return &rpcpb.CenterReadMailAnswer{ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)}, nil
 	}
-	return &rpcpb.CenterReadMailAnswer{ErrorCode: ans.GetErrorCode()}, nil
+	return &rpcpb.CenterReadMailAnswer{ErrorCode: mailActorReadAnswer.GetErrorCode()}, nil
 }
 
 /*
 功能: HandleClaimMail 幂等核销邮件附件
 */
-func (mailService *MailService) HandleClaimMail(req *rpcpb.CenterClaimMailAsk) (*rpcpb.CenterClaimMailAnswer, error) {
+func (mailService *MailService) HandleClaimMail(centerClaimMailAsk *rpcpb.CenterClaimMailAsk) (*rpcpb.CenterClaimMailAnswer, error) {
 	// 1. 投递至玩家 MailActor 执行单封或一键附件幂等核销
-	ans, err := actor.CallProto[*rpcpb.MailActorClaimAnswer](
-		mailactor.MailActorID{PlayerID: req.GetPlayerId()},
-		&rpcpb.MailActorClaimAsk{MailId: req.GetMailId()},
+	mailActorClaimAnswer, err := actor.CallProto[*rpcpb.MailActorClaimAnswer](
+		mailactor.MailActorID{PlayerID: centerClaimMailAsk.GetPlayerId()},
+		&rpcpb.MailActorClaimAsk{MailId: centerClaimMailAsk.GetMailId()},
 	)
-	if err != nil || ans == nil {
+	if err != nil || mailActorClaimAnswer == nil {
 		return &rpcpb.CenterClaimMailAnswer{ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)}, nil
 	}
 
 	// 2. 转换核销成功的附件道具清单并返回
-	attachments := make([]*rpcpb.CenterMailAttachment, 0, len(ans.GetClaimedItems()))
-	for _, att := range ans.GetClaimedItems() {
+	attachments := make([]*rpcpb.CenterMailAttachment, 0, len(mailActorClaimAnswer.GetClaimedItems()))
+	for _, claimedAttachment := range mailActorClaimAnswer.GetClaimedItems() {
 		attachments = append(attachments, &rpcpb.CenterMailAttachment{
-			ItemId: att.GetItemId(),
-			Count:  att.GetCount(),
+			ItemId: claimedAttachment.GetItemId(),
+			Count:  claimedAttachment.GetCount(),
 		})
 	}
-	return &rpcpb.CenterClaimMailAnswer{ErrorCode: ans.GetErrorCode(), ClaimedItems: attachments}, nil
+	return &rpcpb.CenterClaimMailAnswer{ErrorCode: mailActorClaimAnswer.GetErrorCode(), ClaimedItems: attachments}, nil
 }
 
 /*
 功能: HandleDeleteMail 删除邮件
 */
-func (mailService *MailService) HandleDeleteMail(req *rpcpb.CenterDeleteMailAsk) (*rpcpb.CenterDeleteMailAnswer, error) {
-	ans, err := actor.CallProto[*rpcpb.MailActorDeleteAnswer](
-		mailactor.MailActorID{PlayerID: req.GetPlayerId()},
-		&rpcpb.MailActorDeleteAsk{MailId: req.GetMailId()},
+func (mailService *MailService) HandleDeleteMail(centerDeleteMailAsk *rpcpb.CenterDeleteMailAsk) (*rpcpb.CenterDeleteMailAnswer, error) {
+	mailActorDeleteAnswer, err := actor.CallProto[*rpcpb.MailActorDeleteAnswer](
+		mailactor.MailActorID{PlayerID: centerDeleteMailAsk.GetPlayerId()},
+		&rpcpb.MailActorDeleteAsk{MailId: centerDeleteMailAsk.GetMailId()},
 	)
-	if err != nil || ans == nil {
+	if err != nil || mailActorDeleteAnswer == nil {
 		return &rpcpb.CenterDeleteMailAnswer{ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)}, nil
 	}
-	return &rpcpb.CenterDeleteMailAnswer{ErrorCode: ans.GetErrorCode()}, nil
+	return &rpcpb.CenterDeleteMailAnswer{ErrorCode: mailActorDeleteAnswer.GetErrorCode()}, nil
 }

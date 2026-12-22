@@ -16,6 +16,6 @@ type MsgSlgHealWoundedHandler struct {
 /*
 功能: Handle 消耗资源开启医院重伤士兵治疗队列
 */
-func (msgSlgHealWoundedHandler *MsgSlgHealWoundedHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgHealWoundedReq) {
-	msgSlgHealWoundedHandler.slgCityService.HandleHealWounded(playerActor, request)
+func (msgSlgHealWoundedHandler *MsgSlgHealWoundedHandler) Handle(playerActor *playeractor.PlayerActor, slgHealWoundedReq *clientpb.SlgHealWoundedReq) {
+	msgSlgHealWoundedHandler.slgCityService.HandleHealWounded(playerActor, slgHealWoundedReq)
 }

@@ -16,6 +16,6 @@ type MsgAllianceSetRankHandler struct {
 /*
 功能: Handle 调整联盟成员职级(R1~R5)或独立官职
 */
-func (msgAllianceSetRankHandler *MsgAllianceSetRankHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.AllianceSetRankReq) {
-	msgAllianceSetRankHandler.allianceService.HandleSetRank(playerActor, request)
+func (msgAllianceSetRankHandler *MsgAllianceSetRankHandler) Handle(playerActor *playeractor.PlayerActor, allianceSetRankReq *clientpb.AllianceSetRankReq) {
+	msgAllianceSetRankHandler.allianceService.HandleSetRank(playerActor, allianceSetRankReq)
 }

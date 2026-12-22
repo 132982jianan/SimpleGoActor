@@ -47,31 +47,31 @@ func (slgWorldMarchManager *SlgWorldMarchManager) resolveTargetObjBrief(objID in
 	if objID <= 0 {
 		return nil, false
 	}
-	ans, err := actor.CallProto[*rpcpb.SlgMapObjDetailAnswer](
+	slgMapObjDetailAnswer, err := actor.CallProto[*rpcpb.SlgMapObjDetailAnswer](
 		slgWorldMarchManager.mapActorID(),
 		&rpcpb.SlgMapObjDetailAsk{ObjId: objID},
 	)
-	if err != nil || ans == nil || !ans.GetOk() {
+	if err != nil || slgMapObjDetailAnswer == nil || !slgMapObjDetailAnswer.GetOk() {
 		return nil, false
 	}
 	// 2. 反序列化详情载荷并提取权威简报与坐标信息
-	var detail clientpb.SlgMapObjDetail
-	if proto.Unmarshal(ans.GetPayloadRaw(), &detail) != nil || detail.GetBrief() == nil {
+	var mapObjDetail clientpb.SlgMapObjDetail
+	if proto.Unmarshal(slgMapObjDetailAnswer.GetPayloadRaw(), &mapObjDetail) != nil || mapObjDetail.GetBrief() == nil {
 		return nil, false
 	}
-	return detail.GetBrief(), true
+	return mapObjDetail.GetBrief(), true
 }
 
 /*
 功能: HandleMarchCreate 14 种行军出征统一入口（PlayerActor 邮箱内无锁校验队列上限/英雄空闲/体力/兵力并预扣，失败原地回滚）
 */
-func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchCreate(playerActor *playeractor.PlayerActor, req *clientpb.SlgMarchCreateReq) {
-	player := playerActor.State.Player
+func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchCreate(playerActor *playeractor.PlayerActor, slgMarchCreateReq *clientpb.SlgMarchCreateReq) {
+	playerEntity := playerActor.State.Player
 	isKvk := slgWorldMarchManager.appConfig.Node.IsKvkMode()
-	nowMs := clock.NowMillis()
-	player.RefreshStamina(nowMs)
+	nowMillis := clock.NowMillis()
+	playerEntity.RefreshStamina(nowMillis)
 
-	marchLimit := int32(player.AttrTable.Sum(15))
+	marchLimit := int32(playerEntity.AttrTable.Sum(15))
 	if marchLimit < 2 {
 		marchLimit = 2
 	}
@@ -83,11 +83,11 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchCreate(playerActor 
 	}
 
 	// 1. 权威解析与校验目标坐标（携带 TargetObjId 时以大地图实际实体坐标为准，杜绝客户端未传坐标导致行军至 (0,0)）
-	targetX := req.GetTargetX()
-	targetY := req.GetTargetY()
+	targetX := slgMarchCreateReq.GetTargetX()
+	targetY := slgMarchCreateReq.GetTargetY()
 	targetFootprint := int32(1)
-	if req.GetTargetObjId() > 0 {
-		targetBrief, ok := slgWorldMarchManager.resolveTargetObjBrief(req.GetTargetObjId())
+	if slgMarchCreateReq.GetTargetObjId() > 0 {
+		targetBrief, ok := slgWorldMarchManager.resolveTargetObjBrief(slgMarchCreateReq.GetTargetObjId())
 		if !ok {
 			slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MARCH_CREATE_RESP, &clientpb.SlgMarchCreateResp{
 				Code: clientpb.ErrorCode_SLG_TARGET_INVALID,
@@ -110,11 +110,11 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchCreate(playerActor 
 	// 校验兵力与带兵上限
 	units := make(map[int32]int32)
 	var totalUnits int32
-	for unitID, count := range req.GetUnitId_2CountMap() {
+	for unitID, count := range slgMarchCreateReq.GetUnitId_2CountMap() {
 		if count <= 0 {
 			continue
 		}
-		if player.Doc.SlgData.IdleTroops[unitID] < count {
+		if playerEntity.Doc.SlgData.IdleTroops[unitID] < count {
 			slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MARCH_CREATE_RESP, &clientpb.SlgMarchCreateResp{
 				Code: clientpb.ErrorCode_SLG_TROOP_NOT_ENOUGH,
 			})
@@ -123,7 +123,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchCreate(playerActor 
 		units[unitID] = count
 		totalUnits += count
 	}
-	if totalUnits <= 0 && req.GetMarchType() != clientpb.SlgMarchType_SLG_MARCH_SCOUT && req.GetMarchType() != clientpb.SlgMarchType_SLG_MARCH_ALLIANCE_TRADE {
+	if totalUnits <= 0 && slgMarchCreateReq.GetMarchType() != clientpb.SlgMarchType_SLG_MARCH_SCOUT && slgMarchCreateReq.GetMarchType() != clientpb.SlgMarchType_SLG_MARCH_ALLIANCE_TRADE {
 		slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MARCH_CREATE_RESP, &clientpb.SlgMarchCreateResp{
 			Code: clientpb.ErrorCode_SLG_TROOP_NOT_ENOUGH,
 		})
@@ -131,10 +131,10 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchCreate(playerActor 
 	}
 
 	// 校验英雄归属与是否空闲
-	heroIDs := make([]int32, 0, len(req.GetHeroIds()))
-	leadCap := int32(player.AttrTable.Sum(16)) + 3000
-	for _, heroID := range req.GetHeroIds() {
-		heroDoc := player.Doc.SlgData.Heroes[heroID]
+	heroIDs := make([]int32, 0, len(slgMarchCreateReq.GetHeroIds()))
+	leadCap := int32(playerEntity.AttrTable.Sum(16)) + 3000
+	for _, heroID := range slgMarchCreateReq.GetHeroIds() {
+		heroDoc := playerEntity.Doc.SlgData.Heroes[heroID]
 		if heroDoc == nil {
 			slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MARCH_CREATE_RESP, &clientpb.SlgMarchCreateResp{
 				Code: clientpb.ErrorCode_SLG_HERO_NOT_OWNED,
@@ -159,9 +159,9 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchCreate(playerActor 
 
 	// 打怪扣体力（10点）
 	staminaCost := int32(0)
-	if req.GetMarchType() == clientpb.SlgMarchType_SLG_MARCH_ATTACK_MONSTER {
+	if slgMarchCreateReq.GetMarchType() == clientpb.SlgMarchType_SLG_MARCH_ATTACK_MONSTER {
 		staminaCost = 10
-		if player.Doc.SlgData.Stamina < staminaCost {
+		if playerEntity.Doc.SlgData.Stamina < staminaCost {
 			slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MARCH_CREATE_RESP, &clientpb.SlgMarchCreateResp{
 				Code: clientpb.ErrorCode_SLG_STAMINA_NOT_ENOUGH,
 			})
@@ -171,10 +171,10 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchCreate(playerActor 
 
 	// 商队预扣运输资源
 	tradeRes := make(map[int32]int64)
-	if req.GetMarchType() == clientpb.SlgMarchType_SLG_MARCH_ALLIANCE_TRADE {
-		for itemID, amount := range req.GetTradeResMap() {
+	if slgMarchCreateReq.GetMarchType() == clientpb.SlgMarchType_SLG_MARCH_ALLIANCE_TRADE {
+		for itemID, amount := range slgMarchCreateReq.GetTradeResMap() {
 			if amount > 0 {
-				if player.ItemCount(itemID) < amount {
+				if playerEntity.ItemCount(itemID) < amount {
 					slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MARCH_CREATE_RESP, &clientpb.SlgMarchCreateResp{
 						Code: clientpb.ErrorCode_SLG_RES_NOT_ENOUGH,
 					})
@@ -195,52 +195,52 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchCreate(playerActor 
 
 	// 预扣兵力、英雄、体力、商队资源
 	for unitID, count := range units {
-		player.Doc.SlgData.IdleTroops[unitID] -= count
-		if player.Doc.SlgData.IdleTroops[unitID] <= 0 {
-			delete(player.Doc.SlgData.IdleTroops, unitID)
+		playerEntity.Doc.SlgData.IdleTroops[unitID] -= count
+		if playerEntity.Doc.SlgData.IdleTroops[unitID] <= 0 {
+			delete(playerEntity.Doc.SlgData.IdleTroops, unitID)
 		}
 	}
 	for _, heroID := range heroIDs {
-		player.Doc.SlgData.Heroes[heroID].DeployedTroopID = troopID
+		playerEntity.Doc.SlgData.Heroes[heroID].DeployedTroopID = troopID
 	}
-	player.Doc.SlgData.Stamina -= staminaCost
+	playerEntity.Doc.SlgData.Stamina -= staminaCost
 	for itemID, amount := range tradeRes {
-		player.ConsumeItem(itemID, amount)
+		playerEntity.ConsumeItem(itemID, amount)
 	}
 	// 主动发起 PvP 攻城或野外攻击自动破除自身和平护盾（保留旧值以便落队失败时原子回滚）
-	prevShieldEndMs := player.Doc.SlgData.ShieldEndMs
-	if req.GetMarchType() == clientpb.SlgMarchType_SLG_MARCH_ATTACK_CITY ||
-		req.GetMarchType() == clientpb.SlgMarchType_SLG_MARCH_ATTACK_TROOP {
-		if player.Doc.SlgData.ShieldEndMs > nowMs {
-			player.Doc.SlgData.ShieldEndMs = 0
+	prevShieldEndMs := playerEntity.Doc.SlgData.ShieldEndMs
+	if slgMarchCreateReq.GetMarchType() == clientpb.SlgMarchType_SLG_MARCH_ATTACK_CITY ||
+		slgMarchCreateReq.GetMarchType() == clientpb.SlgMarchType_SLG_MARCH_ATTACK_TROOP {
+		if playerEntity.Doc.SlgData.ShieldEndMs > nowMillis {
+			playerEntity.Doc.SlgData.ShieldEndMs = 0
 		}
 	}
 
-	_, cityX, cityY := player.ActiveCityCoords(isKvk)
+	_, cityX, cityY := playerEntity.ActiveCityCoords(isKvk)
 	terrainMap := worldmodel.SharedTerrainMap()
-	ignoreTerrain := req.GetMarchType() == clientpb.SlgMarchType_SLG_MARCH_SCOUT
+	ignoreTerrain := slgMarchCreateReq.GetMarchType() == clientpb.SlgMarchType_SLG_MARCH_SCOUT
 	waypoints := worldmodel.FindPath(terrainMap, cityX, cityY, targetX, targetY, ignoreTerrain)
 	primaryClass, rangeX100, baseSpeed, baseLoad := maputil.LookupUnitStats(units)
 	if ignoreTerrain {
 		baseSpeed = 8.0
 	}
-	attrSnapshot := player.AttrTable.ToBattleSnapshot()
+	attrSnapshot := playerEntity.AttrTable.ToBattleSnapshot()
 	speed := baseSpeed * (1.0 + float64(attrSnapshot.MarchSpeedBps)/10000.0)
 	loadCap := int64(math.Round(float64(baseLoad) * (1.0 + float64(attrSnapshot.LoadCapBps)/10000.0)))
-	dist := worldmodel.PathLengthTiles(waypoints)
-	stopDistTiles := maputil.ResolveMarchStopDistX100(int32(req.GetMarchType()), rangeX100, targetFootprint, false) / 100.0
-	effectiveDist := math.Max(0.3, dist-stopDistTiles)
+	pathDist := worldmodel.PathLengthTiles(waypoints)
+	stopDistTiles := maputil.ResolveMarchStopDistX100(int32(slgMarchCreateReq.GetMarchType()), rangeX100, targetFootprint, false) / 100.0
+	effectiveDist := math.Max(0.3, pathDist-stopDistTiles)
 
 	troopDoc := &db.DbSlgTroop{
 		TroopID:              troopID,
-		OwnerPlayerID:        player.Doc.PlayerID,
-		OwnerName:            player.Doc.Nickname,
-		AllianceID:           player.Doc.AllianceID,
-		AllianceTag:          player.Doc.AllianceTag,
-		HomeSectorID:         player.Doc.HomeSectorID,
+		OwnerPlayerID:        playerEntity.Doc.PlayerID,
+		OwnerName:            playerEntity.Doc.Nickname,
+		AllianceID:           playerEntity.Doc.AllianceID,
+		AllianceTag:          playerEntity.Doc.AllianceTag,
+		HomeSectorID:         playerEntity.Doc.HomeSectorID,
 		HomeCityX:            cityX,
 		HomeCityY:            cityY,
-		MarchType:            int32(req.GetMarchType()),
+		MarchType:            int32(slgMarchCreateReq.GetMarchType()),
 		State:                int32(clientpb.SlgTroopState_SLG_TROOP_MARCHING),
 		PrimaryUnitClass:     primaryClass,
 		HeroIDs:              heroIDs,
@@ -250,47 +250,47 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchCreate(playerActor 
 		CurY100:              cityY * 100,
 		TargetX:              targetX,
 		TargetY:              targetY,
-		TargetObjID:          req.GetTargetObjId(),
-		TargetTroopID:        req.GetTargetTroopId(),
-		RallyID:              req.GetRallyId(),
+		TargetObjID:          slgMarchCreateReq.GetTargetObjId(),
+		TargetTroopID:        slgMarchCreateReq.GetTargetTroopId(),
+		RallyID:              slgMarchCreateReq.GetRallyId(),
 		AttackRangeX100:      rangeX100,
 		MoveSpeedTilesPerSec: speed,
 		Waypoints:            waypoints,
-		DepartTimeMs:         nowMs,
-		ArriveTimeMs:         nowMs + int64(math.Max(400, effectiveDist/speed*1000)),
-		LastTickMs:           nowMs,
+		DepartTimeMs:         nowMillis,
+		ArriveTimeMs:         nowMillis + int64(math.Max(400, effectiveDist/speed*1000)),
+		LastTickMs:           nowMillis,
 		LoadCap:              loadCap,
 		TradeResMap:          tradeRes,
 		AttrSnapshot:         attrSnapshot,
 	}
 
-	raw, _ := json.Marshal(troopDoc)
-	ans, err := actor.CallProto[*rpcpb.SlgMapSpawnTroopAnswer](
+	troopBytes, _ := json.Marshal(troopDoc)
+	slgMapSpawnTroopAnswer, err := actor.CallProto[*rpcpb.SlgMapSpawnTroopAnswer](
 		slgWorldMarchManager.mapActorID(),
 		&rpcpb.SlgMapSpawnTroopAsk{
-			PlayerId:  player.Doc.PlayerID,
-			TroopJson: raw,
+			PlayerId:  playerEntity.Doc.PlayerID,
+			TroopJson: troopBytes,
 		},
 	)
-	if err != nil || ans == nil || !ans.GetOk() {
+	if err != nil || slgMapSpawnTroopAnswer == nil || !slgMapSpawnTroopAnswer.GetOk() {
 		// 地图落队失败：原地原子回滚兵力、英雄、体力、护盾与商队资源，并透传真实错误码
 		for unitID, count := range units {
-			player.Doc.SlgData.IdleTroops[unitID] += count
+			playerEntity.Doc.SlgData.IdleTroops[unitID] += count
 		}
 		for _, heroID := range heroIDs {
-			player.Doc.SlgData.Heroes[heroID].DeployedTroopID = 0
+			playerEntity.Doc.SlgData.Heroes[heroID].DeployedTroopID = 0
 		}
-		player.Doc.SlgData.Stamina += staminaCost
-		player.Doc.SlgData.ShieldEndMs = prevShieldEndMs
+		playerEntity.Doc.SlgData.Stamina += staminaCost
+		playerEntity.Doc.SlgData.ShieldEndMs = prevShieldEndMs
 		for itemID, amount := range tradeRes {
-			player.AddItem(itemID, amount)
+			playerEntity.AddItem(itemID, amount)
 		}
-		errCode := clientpb.ErrorCode_ERROR_CODE_UNKNOWN
-		if ans != nil && ans.GetErrorCode() > 0 {
-			errCode = clientpb.ErrorCode(ans.GetErrorCode())
+		errorCode := clientpb.ErrorCode_ERROR_CODE_UNKNOWN
+		if slgMapSpawnTroopAnswer != nil && slgMapSpawnTroopAnswer.GetErrorCode() > 0 {
+			errorCode = clientpb.ErrorCode(slgMapSpawnTroopAnswer.GetErrorCode())
 		}
 		slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MARCH_CREATE_RESP, &clientpb.SlgMarchCreateResp{
-			Code: errCode,
+			Code: errorCode,
 		})
 		return
 	}
@@ -299,79 +299,79 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchCreate(playerActor 
 	playerActor.State.Dirty = true
 	slgWorldMarchManager.playerService.SyncPowerAndCityMeta(playerActor)
 
-	var brief clientpb.SlgTroopBrief
-	_ = proto.Unmarshal(ans.GetPayloadRaw(), &brief)
+	var troopBrief clientpb.SlgTroopBrief
+	_ = proto.Unmarshal(slgMapSpawnTroopAnswer.GetPayloadRaw(), &troopBrief)
 	slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MARCH_CREATE_RESP, &clientpb.SlgMarchCreateResp{
 		Code:  clientpb.ErrorCode_ERROR_CODE_OK,
-		Troop: &brief,
+		Troop: &troopBrief,
 	})
 	slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_CITY_UPDATE_PUSH, &clientpb.SlgCityUpdatePush{
-		City: player.ToCitySnapshotProto(isKvk),
+		City: playerEntity.ToCitySnapshotProto(isKvk),
 	})
 }
 
 /*
 功能: HandleMarchRedirect 处理大地图自由行军改道或战中拉扯换目标指令
 */
-func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchRedirect(playerActor *playeractor.PlayerActor, req *clientpb.SlgMarchRedirectReq) {
+func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchRedirect(playerActor *playeractor.PlayerActor, slgMarchRedirectReq *clientpb.SlgMarchRedirectReq) {
 	// 1. 同步调用 SlgMapActor 重算部队自由行军路径或下发战中换目标走位指令
-	ans, err := actor.CallProto[*rpcpb.SlgMapRedirectTroopAnswer](
+	slgMapRedirectTroopAnswer, err := actor.CallProto[*rpcpb.SlgMapRedirectTroopAnswer](
 		slgWorldMarchManager.mapActorID(),
 		&rpcpb.SlgMapRedirectTroopAsk{
 			PlayerId:      playerActor.ID.PlayerID,
-			TroopId:       req.GetTroopId(),
-			TargetX:       req.GetTargetX(),
-			TargetY:       req.GetTargetY(),
-			TargetObjId:   req.GetTargetObjId(),
-			TargetTroopId: req.GetTargetTroopId(),
+			TroopId:       slgMarchRedirectReq.GetTroopId(),
+			TargetX:       slgMarchRedirectReq.GetTargetX(),
+			TargetY:       slgMarchRedirectReq.GetTargetY(),
+			TargetObjId:   slgMarchRedirectReq.GetTargetObjId(),
+			TargetTroopId: slgMarchRedirectReq.GetTargetTroopId(),
 		},
 	)
-	if err != nil || ans == nil || !ans.GetOk() {
-		errCode := clientpb.ErrorCode_SLG_TROOP_NOT_FOUND
-		if ans != nil && ans.GetErrorCode() > 0 {
-			errCode = clientpb.ErrorCode(ans.GetErrorCode())
+	if err != nil || slgMapRedirectTroopAnswer == nil || !slgMapRedirectTroopAnswer.GetOk() {
+		errorCode := clientpb.ErrorCode_SLG_TROOP_NOT_FOUND
+		if slgMapRedirectTroopAnswer != nil && slgMapRedirectTroopAnswer.GetErrorCode() > 0 {
+			errorCode = clientpb.ErrorCode(slgMapRedirectTroopAnswer.GetErrorCode())
 		}
 		slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MARCH_REDIRECT_RESP, &clientpb.SlgMarchRedirectResp{
-			Code: errCode,
+			Code: errorCode,
 		})
 		return
 	}
 	// 2. 反序列化最新部队简报并回发客户端
-	var brief clientpb.SlgTroopBrief
-	_ = proto.Unmarshal(ans.GetPayloadRaw(), &brief)
+	var troopBrief clientpb.SlgTroopBrief
+	_ = proto.Unmarshal(slgMapRedirectTroopAnswer.GetPayloadRaw(), &troopBrief)
 	slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MARCH_REDIRECT_RESP, &clientpb.SlgMarchRedirectResp{
 		Code:  clientpb.ErrorCode_ERROR_CODE_OK,
-		Troop: &brief,
+		Troop: &troopBrief,
 	})
 }
 
 /*
 功能: HandleMarchSpeedup 消耗行军加速道具缩短指定部队的剩余行军耗时
 */
-func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchSpeedup(playerActor *playeractor.PlayerActor, req *clientpb.SlgMarchSpeedupReq) {
+func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchSpeedup(playerActor *playeractor.PlayerActor, slgMarchSpeedupReq *clientpb.SlgMarchSpeedupReq) {
 	// 1. 规范并预扣行军加速道具
-	player := playerActor.State.Player
-	itemID := req.GetItemId()
+	playerEntity := playerActor.State.Player
+	itemID := slgMarchSpeedupReq.GetItemId()
 	if itemID <= 0 {
 		itemID = 50011
 	}
-	if !player.ConsumeItem(itemID, 1) {
+	if !playerEntity.ConsumeItem(itemID, 1) {
 		slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MARCH_SPEEDUP_RESP, &clientpb.SlgMarchSpeedupResp{
 			Code: clientpb.ErrorCode_BAG_ITEM_NOT_ENOUGH,
 		})
 		return
 	}
 	// 2. 同步调用 SlgMapActor 缩短目标部队剩余行军耗时，失败时自动退还道具
-	ans, err := actor.CallProto[*rpcpb.SlgMapSpeedupTroopAnswer](
+	slgMapSpeedupTroopAnswer, err := actor.CallProto[*rpcpb.SlgMapSpeedupTroopAnswer](
 		slgWorldMarchManager.mapActorID(),
 		&rpcpb.SlgMapSpeedupTroopAsk{
 			PlayerId: playerActor.ID.PlayerID,
-			TroopId:  req.GetTroopId(),
+			TroopId:  slgMarchSpeedupReq.GetTroopId(),
 			RatioPct: 25,
 		},
 	)
-	if err != nil || ans == nil || !ans.GetOk() {
-		player.AddItem(itemID, 1)
+	if err != nil || slgMapSpeedupTroopAnswer == nil || !slgMapSpeedupTroopAnswer.GetOk() {
+		playerEntity.AddItem(itemID, 1)
 		slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MARCH_SPEEDUP_RESP, &clientpb.SlgMarchSpeedupResp{
 			Code: clientpb.ErrorCode_SLG_TROOP_NOT_FOUND,
 		})
@@ -379,52 +379,52 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchSpeedup(playerActor
 	}
 	// 3. 标记脏数据并回发加速后的部队简报
 	playerActor.State.Dirty = true
-	var brief clientpb.SlgTroopBrief
-	_ = proto.Unmarshal(ans.GetPayloadRaw(), &brief)
+	var troopBrief clientpb.SlgTroopBrief
+	_ = proto.Unmarshal(slgMapSpeedupTroopAnswer.GetPayloadRaw(), &troopBrief)
 	slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MARCH_SPEEDUP_RESP, &clientpb.SlgMarchSpeedupResp{
 		Code:  clientpb.ErrorCode_ERROR_CODE_OK,
-		Troop: &brief,
+		Troop: &troopBrief,
 	})
 }
 
 /*
 功能: HandleMarchRecall 处理行军或采集部队中途召回返城指令
 */
-func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchRecall(playerActor *playeractor.PlayerActor, req *clientpb.SlgMarchRecallReq) {
+func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchRecall(playerActor *playeractor.PlayerActor, slgMarchRecallReq *clientpb.SlgMarchRecallReq) {
 	// 1. 同步调用 SlgMapActor 召回指定在外部队掉头返城
-	ans, err := actor.CallProto[*rpcpb.SlgMapRecallTroopAnswer](
+	slgMapRecallTroopAnswer, err := actor.CallProto[*rpcpb.SlgMapRecallTroopAnswer](
 		slgWorldMarchManager.mapActorID(),
 		&rpcpb.SlgMapRecallTroopAsk{
 			PlayerId: playerActor.ID.PlayerID,
-			TroopId:  req.GetTroopId(),
+			TroopId:  slgMarchRecallReq.GetTroopId(),
 		},
 	)
-	if err != nil || ans == nil || !ans.GetOk() {
+	if err != nil || slgMapRecallTroopAnswer == nil || !slgMapRecallTroopAnswer.GetOk() {
 		slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MARCH_RECALL_RESP, &clientpb.SlgMarchRecallResp{
 			Code: clientpb.ErrorCode_SLG_TROOP_NOT_FOUND,
 		})
 		return
 	}
 	// 2. 反序列化返程部队简报并回发客户端
-	var brief clientpb.SlgTroopBrief
-	_ = proto.Unmarshal(ans.GetPayloadRaw(), &brief)
+	var troopBrief clientpb.SlgTroopBrief
+	_ = proto.Unmarshal(slgMapRecallTroopAnswer.GetPayloadRaw(), &troopBrief)
 	slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MARCH_RECALL_RESP, &clientpb.SlgMarchRecallResp{
 		Code:  clientpb.ErrorCode_ERROR_CODE_OK,
-		Troop: &brief,
+		Troop: &troopBrief,
 	})
 }
 
 /*
 功能: HandleScout 派遣高速斥候侦查目标城池或据点并投递侦查战报邮件
 */
-func (slgWorldMarchManager *SlgWorldMarchManager) HandleScout(playerActor *playeractor.PlayerActor, req *clientpb.SlgScoutReq) {
+func (slgWorldMarchManager *SlgWorldMarchManager) HandleScout(playerActor *playeractor.PlayerActor, slgScoutReq *clientpb.SlgScoutReq) {
 	// 1. 权威反查目标实体坐标并校验目标合法性（避免未传坐标时斥候飞向 (0,0)）
-	player := playerActor.State.Player
-	targetX := req.GetTargetX()
-	targetY := req.GetTargetY()
+	playerEntity := playerActor.State.Player
+	targetX := slgScoutReq.GetTargetX()
+	targetY := slgScoutReq.GetTargetY()
 	targetFootprint := int32(1)
-	if req.GetTargetObjId() > 0 {
-		targetBrief, ok := slgWorldMarchManager.resolveTargetObjBrief(req.GetTargetObjId())
+	if slgScoutReq.GetTargetObjId() > 0 {
+		targetBrief, ok := slgWorldMarchManager.resolveTargetObjBrief(slgScoutReq.GetTargetObjId())
 		if !ok {
 			slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_SCOUT_RESP, &clientpb.SlgScoutResp{
 				Code: clientpb.ErrorCode_SLG_TARGET_INVALID,
@@ -446,19 +446,19 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleScout(playerActor *playe
 
 	// 2. 构造高速斥候部队文档并计算直线行军路径与抵达时间
 	isKvk := slgWorldMarchManager.appConfig.Node.IsKvkMode()
-	_, cityX, cityY := player.ActiveCityCoords(isKvk)
+	_, cityX, cityY := playerEntity.ActiveCityCoords(isKvk)
 	troopID, _ := slgWorldMarchManager.idService.NextTroopID()
-	nowMs := clock.NowMillis()
+	nowMillis := clock.NowMillis()
 	waypoints := []world.SlgTilePos{{X: cityX, Y: cityY}, {X: targetX, Y: targetY}}
-	dist := worldmodel.PathLengthTiles(waypoints)
+	pathDist := worldmodel.PathLengthTiles(waypoints)
 	stopDistTiles := maputil.ResolveMarchStopDistX100(int32(clientpb.SlgMarchType_SLG_MARCH_SCOUT), 0, targetFootprint, false) / 100.0
-	effectiveDist := math.Max(0.3, dist-stopDistTiles)
+	effectiveDist := math.Max(0.3, pathDist-stopDistTiles)
 	troopDoc := &db.DbSlgTroop{
 		TroopID:              troopID,
-		OwnerPlayerID:        player.Doc.PlayerID,
-		OwnerName:            player.Doc.Nickname + "(斥候)",
-		AllianceID:           player.Doc.AllianceID,
-		HomeSectorID:         player.Doc.HomeSectorID,
+		OwnerPlayerID:        playerEntity.Doc.PlayerID,
+		OwnerName:            playerEntity.Doc.Nickname + "(斥候)",
+		AllianceID:           playerEntity.Doc.AllianceID,
+		HomeSectorID:         playerEntity.Doc.HomeSectorID,
 		HomeCityX:            cityX,
 		HomeCityY:            cityY,
 		MarchType:            int32(clientpb.SlgMarchType_SLG_MARCH_SCOUT),
@@ -468,51 +468,51 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleScout(playerActor *playe
 		CurY100:              cityY * 100,
 		TargetX:              targetX,
 		TargetY:              targetY,
-		TargetObjID:          req.GetTargetObjId(),
+		TargetObjID:          slgScoutReq.GetTargetObjId(),
 		MoveSpeedTilesPerSec: 12.0,
 		Waypoints:            waypoints,
-		DepartTimeMs:         nowMs,
-		ArriveTimeMs:         nowMs + int64(math.Max(400, effectiveDist/12.0*1000)),
-		LastTickMs:           nowMs,
+		DepartTimeMs:         nowMillis,
+		ArriveTimeMs:         nowMillis + int64(math.Max(400, effectiveDist/12.0*1000)),
+		LastTickMs:           nowMillis,
 	}
 
 	// 3. 在大地图对应起点 Region 落位斥候并向客户端返回行军摘要
-	raw, _ := json.Marshal(troopDoc)
-	ans, err := actor.CallProto[*rpcpb.SlgMapSpawnTroopAnswer](
+	troopBytes, _ := json.Marshal(troopDoc)
+	slgMapSpawnTroopAnswer, err := actor.CallProto[*rpcpb.SlgMapSpawnTroopAnswer](
 		slgWorldMarchManager.mapActorID(),
 		&rpcpb.SlgMapSpawnTroopAsk{
-			PlayerId:  player.Doc.PlayerID,
-			TroopJson: raw,
+			PlayerId:  playerEntity.Doc.PlayerID,
+			TroopJson: troopBytes,
 		},
 	)
-	if err != nil || ans == nil || !ans.GetOk() {
-		errCode := clientpb.ErrorCode_ERROR_CODE_UNKNOWN
-		if ans != nil && ans.GetErrorCode() > 0 {
-			errCode = clientpb.ErrorCode(ans.GetErrorCode())
+	if err != nil || slgMapSpawnTroopAnswer == nil || !slgMapSpawnTroopAnswer.GetOk() {
+		errorCode := clientpb.ErrorCode_ERROR_CODE_UNKNOWN
+		if slgMapSpawnTroopAnswer != nil && slgMapSpawnTroopAnswer.GetErrorCode() > 0 {
+			errorCode = clientpb.ErrorCode(slgMapSpawnTroopAnswer.GetErrorCode())
 		}
 		slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_SCOUT_RESP, &clientpb.SlgScoutResp{
-			Code: errCode,
+			Code: errorCode,
 		})
 		return
 	}
-	var brief clientpb.SlgTroopBrief
-	_ = proto.Unmarshal(ans.GetPayloadRaw(), &brief)
+	var troopBrief clientpb.SlgTroopBrief
+	_ = proto.Unmarshal(slgMapSpawnTroopAnswer.GetPayloadRaw(), &troopBrief)
 	slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_SCOUT_RESP, &clientpb.SlgScoutResp{
 		Code:  clientpb.ErrorCode_ERROR_CODE_OK,
-		Troop: &brief,
+		Troop: &troopBrief,
 	})
 }
 
 /*
 功能: HandleMonsterSiegeStart 处理怪物攻城 PvE 防守演练触发请求并派兵攻打主城
 */
-func (slgWorldMarchManager *SlgWorldMarchManager) HandleMonsterSiegeStart(playerActor *playeractor.PlayerActor, req *clientpb.SlgMonsterSiegeStartReq) {
+func (slgWorldMarchManager *SlgWorldMarchManager) HandleMonsterSiegeStart(playerActor *playeractor.PlayerActor, slgMonsterSiegeStartReq *clientpb.SlgMonsterSiegeStartReq) {
 	// 1. 确定攻城波次并在玩家主城附近安全边界选取兽潮刷新点与寻路路径
-	player := playerActor.State.Player
-	cityObjID, cityX, cityY := player.ActiveCityCoords(slgWorldMarchManager.appConfig.Node.IsKvkMode())
-	wave := req.GetWaveLevel()
-	if wave < 1 || wave > 5 {
-		wave = 1
+	playerEntity := playerActor.State.Player
+	cityObjID, cityX, cityY := playerEntity.ActiveCityCoords(slgWorldMarchManager.appConfig.Node.IsKvkMode())
+	waveLevel := slgMonsterSiegeStartReq.GetWaveLevel()
+	if waveLevel < 1 || waveLevel > 5 {
+		waveLevel = 1
 	}
 	spawnX := cityX + 18
 	spawnY := cityY + 14
@@ -525,15 +525,15 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMonsterSiegeStart(player
 	terrainMap := worldmodel.SharedTerrainMap()
 	waypoints := worldmodel.FindPath(terrainMap, spawnX, spawnY, cityX, cityY, false)
 	// 2. 构造攻城兽潮部队文档并同步落位至 SlgMapActor
-	nowMs := clock.NowMillis()
+	nowMillis := clock.NowMillis()
 	troopID, _ := slgWorldMarchManager.idService.NextTroopID()
-	dist := worldmodel.PathLengthTiles(waypoints)
+	pathDist := worldmodel.PathLengthTiles(waypoints)
 	speed := 1.8
-	siegeTroops := int32(400 * wave)
+	siegeTroops := int32(400 * waveLevel)
 	troopDoc := &db.DbSlgTroop{
 		TroopID:              troopID,
 		OwnerPlayerID:        0,
-		OwnerName:            fmt.Sprintf("暗影兽潮·第%d波", wave),
+		OwnerName:            fmt.Sprintf("暗影兽潮·第%d波", waveLevel),
 		MarchType:            int32(clientpb.SlgMarchType_SLG_MARCH_MONSTER_SIEGE),
 		State:                int32(clientpb.SlgTroopState_SLG_TROOP_MARCHING),
 		PrimaryUnitClass:     1,
@@ -547,31 +547,31 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMonsterSiegeStart(player
 		AttackRangeX100:      150,
 		MoveSpeedTilesPerSec: speed,
 		Waypoints:            waypoints,
-		DepartTimeMs:         nowMs,
-		ArriveTimeMs:         nowMs + int64(math.Max(2000, dist/speed*1000)),
-		LastTickMs:           nowMs,
-		AttrSnapshot:         world.SlgBattleAttrSnapshot{Atk: int64(100 + wave*20), Def: int64(90 + wave*15), HP: 120},
+		DepartTimeMs:         nowMillis,
+		ArriveTimeMs:         nowMillis + int64(math.Max(2000, pathDist/speed*1000)),
+		LastTickMs:           nowMillis,
+		AttrSnapshot:         world.SlgBattleAttrSnapshot{Atk: int64(100 + waveLevel*20), Def: int64(90 + waveLevel*15), HP: 120},
 	}
-	raw, _ := json.Marshal(troopDoc)
-	ans, err := actor.CallProto[*rpcpb.SlgMapSpawnTroopAnswer](
+	troopBytes, _ := json.Marshal(troopDoc)
+	slgMapSpawnTroopAnswer, err := actor.CallProto[*rpcpb.SlgMapSpawnTroopAnswer](
 		slgWorldMarchManager.mapActorID(),
 		&rpcpb.SlgMapSpawnTroopAsk{
-			PlayerId:  player.Doc.PlayerID,
-			TroopJson: raw,
+			PlayerId:  playerEntity.Doc.PlayerID,
+			TroopJson: troopBytes,
 		},
 	)
-	if err != nil || ans == nil || !ans.GetOk() {
+	if err != nil || slgMapSpawnTroopAnswer == nil || !slgMapSpawnTroopAnswer.GetOk() {
 		slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MONSTER_SIEGE_START_RESP, &clientpb.SlgMonsterSiegeStartResp{
 			Code: clientpb.ErrorCode_ERROR_CODE_UNKNOWN,
 		})
 		return
 	}
 	// 3. 回发怪物攻城部队简报并触发客户端敌袭红光告警推送
-	var brief clientpb.SlgTroopBrief
-	_ = proto.Unmarshal(ans.GetPayloadRaw(), &brief)
+	var troopBrief clientpb.SlgTroopBrief
+	_ = proto.Unmarshal(slgMapSpawnTroopAnswer.GetPayloadRaw(), &troopBrief)
 	slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MONSTER_SIEGE_START_RESP, &clientpb.SlgMonsterSiegeStartResp{
 		Code:       clientpb.ErrorCode_ERROR_CODE_OK,
-		SiegeTroop: &brief,
+		SiegeTroop: &troopBrief,
 	})
 	slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_ATTACK_WARN_PUSH, &clientpb.SlgAttackWarnPush{
 		ServerId:        slgWorldMarchManager.appConfig.Node.EffectiveServerID(),

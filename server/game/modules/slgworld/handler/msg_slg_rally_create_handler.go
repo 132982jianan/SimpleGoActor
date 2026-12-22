@@ -16,6 +16,6 @@ type MsgSlgRallyCreateHandler struct {
 /*
 功能: Handle 校验兵力并创建联盟集结单等待盟友汇合
 */
-func (msgSlgRallyCreateHandler *MsgSlgRallyCreateHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgRallyCreateReq) {
-	msgSlgRallyCreateHandler.slgWorldService.HandleRallyCreate(playerActor, request)
+func (msgSlgRallyCreateHandler *MsgSlgRallyCreateHandler) Handle(playerActor *playeractor.PlayerActor, slgRallyCreateReq *clientpb.SlgRallyCreateReq) {
+	msgSlgRallyCreateHandler.slgWorldService.HandleRallyCreate(playerActor, slgRallyCreateReq)
 }

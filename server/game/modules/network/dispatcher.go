@@ -46,63 +46,63 @@ func BindHandlers(
 		panic("client msg clientMsgDispatcher cannot be nil")
 	}
 
-	msgIDs := make([]clientpb.MsgId, 0, len(routes))
-	for msgID := range routes {
-		msgIDs = append(msgIDs, msgID)
+	messageIDs := make([]clientpb.MsgId, 0, len(routes))
+	for messageID := range routes {
+		messageIDs = append(messageIDs, messageID)
 	}
-	sort.Slice(msgIDs, func(leftIndex, rightIndex int) bool {
-		return msgIDs[leftIndex] < msgIDs[rightIndex]
+	sort.Slice(messageIDs, func(leftIndex, rightIndex int) bool {
+		return messageIDs[leftIndex] < messageIDs[rightIndex]
 	})
 
-	for _, msgID := range msgIDs {
-		handler := routes[msgID]
+	for _, messageID := range messageIDs {
+		handler := routes[messageID]
 		if handler == nil {
-			panic(fmt.Sprintf("client request handler cannot be nil for msgId=%s", msgID.String()))
+			panic(fmt.Sprintf("client request handler cannot be nil for msgId=%s", messageID.String()))
 		}
 		container.Provide(handler)
-		bindSingleHandler(clientMsgDispatcher, msgID, handler)
+		bindSingleHandler(clientMsgDispatcher, messageID, handler)
 	}
 }
 
 /*
 功能: bindSingleHandler 通过反射解析客户端 Handler 签名并注册到 MsgId 分发表
 */
-func bindSingleHandler(clientMsgDispatcher *ClientMsgDispatcher, msgID clientpb.MsgId, handler any) {
+func bindSingleHandler(clientMsgDispatcher *ClientMsgDispatcher, messageID clientpb.MsgId, handler any) {
 	handlerValue := reflect.ValueOf(handler)
 	methodValue := handlerValue.MethodByName("Handle")
 	if !methodValue.IsValid() {
-		panic(fmt.Sprintf("client handler %T for msgId=%s must define Handle(owner, request) method", handler, msgID.String()))
+		panic(fmt.Sprintf("client handler %T for msgId=%s must define Handle(owner, request) method", handler, messageID.String()))
 	}
 
 	methodType := methodValue.Type()
 	if methodType.NumIn() != 2 || methodType.NumOut() != 0 {
 		panic(fmt.Sprintf("client handler %T.Handle for msgId=%s must have signature func(owner, request), got %v",
-			handler, msgID.String(), methodType))
+			handler, messageID.String(), methodType))
 	}
 
 	ownerType := methodType.In(0)
-	reqType := methodType.In(1)
-	if reqType.Kind() != reflect.Ptr || !reqType.Implements(protoMessageType) {
+	requestType := methodType.In(1)
+	if requestType.Kind() != reflect.Ptr || !requestType.Implements(protoMessageType) {
 		panic(fmt.Sprintf("client handler %T.Handle second parameter for msgId=%s must be proto.Message pointer, got %v",
-			handler, msgID.String(), reqType))
+			handler, messageID.String(), requestType))
 	}
-	reqElemType := reqType.Elem()
+	requestElementType := requestType.Elem()
 
 	entry := &clientHandlerEntry{
 		ownerType: ownerType,
-		msgID:     msgID,
+		msgID:     messageID,
 		invoke: func(ownerAny any, body []byte) {
-			reqVal := reflect.New(reqElemType)
+			requestValue := reflect.New(requestElementType)
 			if len(body) > 0 {
-				if err := proto.Unmarshal(body, reqVal.Interface().(proto.Message)); err != nil {
+				if err := proto.Unmarshal(body, requestValue.Interface().(proto.Message)); err != nil {
 					slog.Warn("unmarshal client request proto failed",
-						"msgId", msgID.String(),
+						"msgId", messageID.String(),
 						"error", err,
 					)
 					return
 				}
 			}
-			methodValue.Call([]reflect.Value{reflect.ValueOf(ownerAny), reqVal})
+			methodValue.Call([]reflect.Value{reflect.ValueOf(ownerAny), requestValue})
 		},
 	}
 
@@ -111,10 +111,10 @@ func bindSingleHandler(clientMsgDispatcher *ClientMsgDispatcher, msgID clientpb.
 	if clientMsgDispatcher.msgID2EntryMap == nil {
 		clientMsgDispatcher.msgID2EntryMap = make(map[clientpb.MsgId]*clientHandlerEntry)
 	}
-	if _, exists := clientMsgDispatcher.msgID2EntryMap[msgID]; exists {
-		panic(fmt.Sprintf("duplicate client request handler for msgId=%s", msgID.String()))
+	if _, exists := clientMsgDispatcher.msgID2EntryMap[messageID]; exists {
+		panic(fmt.Sprintf("duplicate client request handler for msgId=%s", messageID.String()))
 	}
-	clientMsgDispatcher.msgID2EntryMap[msgID] = entry
+	clientMsgDispatcher.msgID2EntryMap[messageID] = entry
 }
 
 /*
@@ -123,14 +123,14 @@ func bindSingleHandler(clientMsgDispatcher *ClientMsgDispatcher, msgID clientpb.
 func Dispatch[OwnerT any](
 	clientMsgDispatcher *ClientMsgDispatcher,
 	owner OwnerT,
-	msgID clientpb.MsgId,
+	messageID clientpb.MsgId,
 	body []byte,
 ) bool {
 	if clientMsgDispatcher == nil {
 		return false
 	}
 	clientMsgDispatcher.mu.RLock()
-	entry := clientMsgDispatcher.msgID2EntryMap[msgID]
+	entry := clientMsgDispatcher.msgID2EntryMap[messageID]
 	clientMsgDispatcher.mu.RUnlock()
 
 	if entry == nil || entry.ownerType != reflect.TypeOf((*OwnerT)(nil)).Elem() {
@@ -147,18 +147,18 @@ func (clientMsgDispatcher *ClientMsgDispatcher) ValidateAllRequestsRegistered() 
 	clientMsgDispatcher.mu.RLock()
 	defer clientMsgDispatcher.mu.RUnlock()
 
-	var missingMsgNames []string
-	for msgValue, msgName := range clientpb.MsgId_name {
-		if msgValue <= 0 || msgValue%2 == 0 {
+	var missingMessageNames []string
+	for messageValue, messageName := range clientpb.MsgId_name {
+		if messageValue <= 0 || messageValue%2 == 0 {
 			continue
 		}
-		if _, exists := clientMsgDispatcher.msgID2EntryMap[clientpb.MsgId(msgValue)]; !exists {
-			missingMsgNames = append(missingMsgNames, msgName)
+		if _, exists := clientMsgDispatcher.msgID2EntryMap[clientpb.MsgId(messageValue)]; !exists {
+			missingMessageNames = append(missingMessageNames, messageName)
 		}
 	}
-	if len(missingMsgNames) > 0 {
-		sort.Strings(missingMsgNames)
-		return fmt.Errorf("missing client request handlers: %s", strings.Join(missingMsgNames, ", "))
+	if len(missingMessageNames) > 0 {
+		sort.Strings(missingMessageNames)
+		return fmt.Errorf("missing client request handlers: %s", strings.Join(missingMessageNames, ", "))
 	}
 	return nil
 }

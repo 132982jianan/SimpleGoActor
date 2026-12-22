@@ -15,6 +15,6 @@ type AccountService struct {
 /*
 功能: HandleAccountLogin 处理独立账号登录校验与全局账号初始化
 */
-func (accountService *AccountService) HandleAccountLogin(request *model.AccountLoginRequest) (*model.AccountLoginResponse, error) {
-	return accountService.accountManager.HandleAccountLogin(request)
+func (accountService *AccountService) HandleAccountLogin(accountLoginRequest *model.AccountLoginRequest) (*model.AccountLoginResponse, error) {
+	return accountService.accountManager.HandleAccountLogin(accountLoginRequest)
 }

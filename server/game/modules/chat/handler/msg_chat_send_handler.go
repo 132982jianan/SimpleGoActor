@@ -18,16 +18,16 @@ type MsgChatSendHandler struct {
 /*
 功能: Handle 发送并路由本服、联盟跨服或战区跨服聊天消息
 */
-func (msgChatSendHandler *MsgChatSendHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.ChatSendReq) {
-	player := playerActor.State.Player
-	resp := msgChatSendHandler.chatService.Send(
-		request.GetChannel(),
-		player.Doc.PlayerID,
-		player.Doc.Nickname,
-		player.Doc.HomeSectorID,
-		player.Doc.AllianceID,
-		player.Doc.AllianceTag,
-		request.GetContent(),
+func (msgChatSendHandler *MsgChatSendHandler) Handle(playerActor *playeractor.PlayerActor, chatSendReq *clientpb.ChatSendReq) {
+	playerModel := playerActor.State.Player
+	chatSendResp := msgChatSendHandler.chatService.Send(
+		chatSendReq.GetChannel(),
+		playerModel.Doc.PlayerID,
+		playerModel.Doc.Nickname,
+		playerModel.Doc.HomeSectorID,
+		playerModel.Doc.AllianceID,
+		playerModel.Doc.AllianceTag,
+		chatSendReq.GetContent(),
 	)
-	msgChatSendHandler.playerService.SendToActor(playerActor, clientpb.MsgId_CHAT_SEND_RESP, resp)
+	msgChatSendHandler.playerService.SendToActor(playerActor, clientpb.MsgId_CHAT_SEND_RESP, chatSendResp)
 }

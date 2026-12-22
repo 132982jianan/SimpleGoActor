@@ -16,6 +16,6 @@ type MsgSlgMarchSpeedupHandler struct {
 /*
 功能: Handle 消耗行军加速卷轴缩短在外部队剩余行程时间
 */
-func (msgSlgMarchSpeedupHandler *MsgSlgMarchSpeedupHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgMarchSpeedupReq) {
-	msgSlgMarchSpeedupHandler.slgWorldService.HandleMarchSpeedup(playerActor, request)
+func (msgSlgMarchSpeedupHandler *MsgSlgMarchSpeedupHandler) Handle(playerActor *playeractor.PlayerActor, slgMarchSpeedupReq *clientpb.SlgMarchSpeedupReq) {
+	msgSlgMarchSpeedupHandler.slgWorldService.HandleMarchSpeedup(playerActor, slgMarchSpeedupReq)
 }

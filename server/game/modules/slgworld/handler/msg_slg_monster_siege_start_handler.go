@@ -16,6 +16,6 @@ type MsgSlgMonsterSiegeStartHandler struct {
 /*
 功能: Handle 生成反向行军暗影兽潮波次进攻主城并触发红光敌袭告警
 */
-func (msgSlgMonsterSiegeStartHandler *MsgSlgMonsterSiegeStartHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgMonsterSiegeStartReq) {
-	msgSlgMonsterSiegeStartHandler.slgWorldService.HandleMonsterSiegeStart(playerActor, request)
+func (msgSlgMonsterSiegeStartHandler *MsgSlgMonsterSiegeStartHandler) Handle(playerActor *playeractor.PlayerActor, slgMonsterSiegeStartReq *clientpb.SlgMonsterSiegeStartReq) {
+	msgSlgMonsterSiegeStartHandler.slgWorldService.HandleMonsterSiegeStart(playerActor, slgMonsterSiegeStartReq)
 }

@@ -16,6 +16,6 @@ type MsgSlgHeroSkillUpHandler struct {
 /*
 功能: Handle 升级英雄主动大招或被动技能等级
 */
-func (msgSlgHeroSkillUpHandler *MsgSlgHeroSkillUpHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgHeroSkillUpReq) {
-	msgSlgHeroSkillUpHandler.slgCityService.HandleHeroSkillUp(playerActor, request)
+func (msgSlgHeroSkillUpHandler *MsgSlgHeroSkillUpHandler) Handle(playerActor *playeractor.PlayerActor, slgHeroSkillUpReq *clientpb.SlgHeroSkillUpReq) {
+	msgSlgHeroSkillUpHandler.slgCityService.HandleHeroSkillUp(playerActor, slgHeroSkillUpReq)
 }

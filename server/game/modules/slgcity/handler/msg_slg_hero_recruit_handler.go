@@ -16,6 +16,6 @@ type MsgSlgHeroRecruitHandler struct {
 /*
 功能: Handle 消耗英雄信物招募指定奇幻英雄并重算战力
 */
-func (msgSlgHeroRecruitHandler *MsgSlgHeroRecruitHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgHeroRecruitReq) {
-	msgSlgHeroRecruitHandler.slgCityService.HandleHeroRecruit(playerActor, request)
+func (msgSlgHeroRecruitHandler *MsgSlgHeroRecruitHandler) Handle(playerActor *playeractor.PlayerActor, slgHeroRecruitReq *clientpb.SlgHeroRecruitReq) {
+	msgSlgHeroRecruitHandler.slgCityService.HandleHeroRecruit(playerActor, slgHeroRecruitReq)
 }

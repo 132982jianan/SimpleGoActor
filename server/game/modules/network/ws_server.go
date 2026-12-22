@@ -57,17 +57,17 @@ func (wsServerService *WSServerService) Order() int {
 功能: Init 读取超时配置、初始化 WebSocket 升级器与 /ws 端点
 */
 func (wsServerService *WSServerService) Init() error {
-	globalCfg := config.Global()
-	readTimeoutSec := int(globalCfg.WsReadTimeoutSec)
-	if readTimeoutSec <= 0 {
-		readTimeoutSec = 30
+	globalConfig := config.Global()
+	readTimeoutSeconds := int(globalConfig.WsReadTimeoutSec)
+	if readTimeoutSeconds <= 0 {
+		readTimeoutSeconds = 30
 	}
-	writeTimeoutSec := int(globalCfg.WsWriteTimeoutSec)
-	if writeTimeoutSec <= 0 {
-		writeTimeoutSec = 20
+	writeTimeoutSeconds := int(globalConfig.WsWriteTimeoutSec)
+	if writeTimeoutSeconds <= 0 {
+		writeTimeoutSeconds = 20
 	}
-	wsServerService.readTimeout = time.Duration(readTimeoutSec) * time.Second
-	wsServerService.writeTimeout = time.Duration(writeTimeoutSec) * time.Second
+	wsServerService.readTimeout = time.Duration(readTimeoutSeconds) * time.Second
+	wsServerService.writeTimeout = time.Duration(writeTimeoutSeconds) * time.Second
 	wsServerService.upgrader = websocket.Upgrader{
 		ReadBufferSize:  4096,
 		WriteBufferSize: 4096,
@@ -78,9 +78,9 @@ func (wsServerService *WSServerService) Init() error {
 
 	serveMux := http.NewServeMux()
 	serveMux.HandleFunc("/ws", wsServerService.handleWSUpgrade)
-	serveMux.HandleFunc("/health", func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusOK)
-		_, _ = writer.Write([]byte(`{"status":"ok"}`))
+	serveMux.HandleFunc("/health", func(responseWriter http.ResponseWriter, _ *http.Request) {
+		responseWriter.WriteHeader(http.StatusOK)
+		_, _ = responseWriter.Write([]byte(`{"status":"ok"}`))
 	})
 
 	wsServerService.httpServer = &http.Server{
@@ -111,47 +111,47 @@ func (wsServerService *WSServerService) Stop() error {
 	if wsServerService.httpServer == nil {
 		return nil
 	}
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	shutdownContext, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return wsServerService.httpServer.Shutdown(shutdownCtx)
+	return wsServerService.httpServer.Shutdown(shutdownContext)
 }
 
 /*
 功能: handleWSUpgrade 将客户端 HTTP 请求升级为 WebSocket 长连接并拉起 Session 读循环
 */
-func (wsServerService *WSServerService) handleWSUpgrade(writer http.ResponseWriter, request *http.Request) {
-	rawConn, err := wsServerService.upgrader.Upgrade(writer, request, nil)
+func (wsServerService *WSServerService) handleWSUpgrade(responseWriter http.ResponseWriter, httpRequest *http.Request) {
+	rawConnection, err := wsServerService.upgrader.Upgrade(responseWriter, httpRequest, nil)
 	if err != nil {
-		slog.Warn("websocket upgrade failed", "remoteAddr", request.RemoteAddr, "error", err)
+		slog.Warn("websocket upgrade failed", "remoteAddr", httpRequest.RemoteAddr, "error", err)
 		return
 	}
 
 	sessionID := wsServerService.sessionIDSeq.Add(1)
-	wsConn := NewWSConnection(sessionID, rawConn, wsServerService.readTimeout, wsServerService.writeTimeout)
+	wsConnection := NewWSConnection(sessionID, rawConnection, wsServerService.readTimeout, wsServerService.writeTimeout)
 
-	go wsServerService.serveConnection(wsConn)
+	go wsServerService.serveConnection(wsConnection)
 }
 
 /*
 功能: serveConnection 循环读取单个客户端 WebSocket 帧，完成首帧密钥交换与后续密文解包分发
 */
-func (wsServerService *WSServerService) serveConnection(wsConn *WSConnection) {
-	if err := wsConn.PerformHandshake(); err != nil {
+func (wsServerService *WSServerService) serveConnection(wsConnection *WSConnection) {
+	if err := wsConnection.PerformHandshake(); err != nil {
 		slog.Warn("websocket RSA/AES handshake failed",
-			"sessionId", wsConn.SessionID(),
-			"remoteAddr", wsConn.RemoteAddr(),
+			"sessionId", wsConnection.SessionID(),
+			"remoteAddr", wsConnection.RemoteAddr(),
 			"error", err,
 		)
-		wsConn.Close()
+		wsConnection.Close()
 		return
 	}
 
-	wsConn.StartWriteLoop()
-	wsServerService.wsConnectionHandler.NotifySessionConnected(wsConn)
+	wsConnection.StartWriteLoop()
+	wsServerService.wsConnectionHandler.NotifySessionConnected(wsConnection)
 
-	disconnectReason := wsConn.ReadLoop(func(clientMsg *clientpb.ClientMsg) {
-		wsServerService.wsConnectionHandler.NotifyClientMsg(wsConn.SessionID(), clientMsg)
+	disconnectReason := wsConnection.ReadLoop(func(clientMessage *clientpb.ClientMsg) {
+		wsServerService.wsConnectionHandler.NotifyClientMsg(wsConnection.SessionID(), clientMessage)
 	})
 
-	wsServerService.wsConnectionHandler.NotifySessionDisconnected(wsConn.SessionID(), disconnectReason)
+	wsServerService.wsConnectionHandler.NotifySessionDisconnected(wsConnection.SessionID(), disconnectReason)
 }

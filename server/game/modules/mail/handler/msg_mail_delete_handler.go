@@ -16,6 +16,6 @@ type MsgMailDeleteHandler struct {
 /*
 功能: Handle 删除单封邮件或批量清理已读无附件邮件
 */
-func (msgMailDeleteHandler *MsgMailDeleteHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.MailDeleteReq) {
-	msgMailDeleteHandler.mailService.HandleDelete(playerActor, request)
+func (msgMailDeleteHandler *MsgMailDeleteHandler) Handle(playerActor *playeractor.PlayerActor, mailDeleteReq *clientpb.MailDeleteReq) {
+	msgMailDeleteHandler.mailService.HandleDelete(playerActor, mailDeleteReq)
 }

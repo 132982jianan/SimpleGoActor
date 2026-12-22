@@ -16,6 +16,6 @@ type MsgSlgBookmarkOpHandler struct {
 /*
 功能: Handle 查询、新增或删除大地图坐标书签
 */
-func (msgSlgBookmarkOpHandler *MsgSlgBookmarkOpHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgBookmarkOpReq) {
-	msgSlgBookmarkOpHandler.slgWorldService.HandleBookmarkOp(playerActor, request)
+func (msgSlgBookmarkOpHandler *MsgSlgBookmarkOpHandler) Handle(playerActor *playeractor.PlayerActor, slgBookmarkOpReq *clientpb.SlgBookmarkOpReq) {
+	msgSlgBookmarkOpHandler.slgWorldService.HandleBookmarkOp(playerActor, slgBookmarkOpReq)
 }

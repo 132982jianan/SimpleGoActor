@@ -16,6 +16,6 @@ type MsgAllianceApplyHandler struct {
 /*
 功能: Handle 向本服目标联盟提交入盟申请
 */
-func (msgAllianceApplyHandler *MsgAllianceApplyHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.AllianceApplyReq) {
-	msgAllianceApplyHandler.allianceService.HandleApply(playerActor, request)
+func (msgAllianceApplyHandler *MsgAllianceApplyHandler) Handle(playerActor *playeractor.PlayerActor, allianceApplyReq *clientpb.AllianceApplyReq) {
+	msgAllianceApplyHandler.allianceService.HandleApply(playerActor, allianceApplyReq)
 }

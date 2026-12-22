@@ -49,76 +49,76 @@ func (gameRpcImpl *GameRpcImpl) RegisterGRPC(grpcServer *grpc.Server) {
 /*
 功能: KickAccount 跨服同账号互踢（确保旧服刷盘并关闭连接）
 */
-func (gameRpcImpl *GameRpcImpl) KickAccount(_ context.Context, ask *rpcpb.GameKickAccountAsk) (*rpcpb.GameKickAccountAnswer, error) {
-	ok := gameRpcImpl.accountService.RequestKickAccount(ask.GetAccount(), ask.GetReason())
+func (gameRpcImpl *GameRpcImpl) KickAccount(_ context.Context, gameKickAccountAsk *rpcpb.GameKickAccountAsk) (*rpcpb.GameKickAccountAnswer, error) {
+	ok := gameRpcImpl.accountService.RequestKickAccount(gameKickAccountAsk.GetAccount(), gameKickAccountAsk.GetReason())
 	return &rpcpb.GameKickAccountAnswer{Ok: ok}, nil
 }
 
 /*
 功能: TransferPlayerIn 同构切服接收玩家全量快照（永久迁服 / 进 KvK / 离 KvK 返乡）
 */
-func (gameRpcImpl *GameRpcImpl) TransferPlayerIn(_ context.Context, ask *rpcpb.GameTransferPlayerInAsk) (*rpcpb.GameTransferPlayerInAnswer, error) {
-	return gameRpcImpl.slgTransferService.HandleTransferPlayerIn(ask)
+func (gameRpcImpl *GameRpcImpl) TransferPlayerIn(_ context.Context, gameTransferPlayerInAsk *rpcpb.GameTransferPlayerInAsk) (*rpcpb.GameTransferPlayerInAnswer, error) {
+	return gameRpcImpl.slgTransferService.HandleTransferPlayerIn(gameTransferPlayerInAsk)
 }
 
 /*
 功能: SetCrossShadow 设置或解除本服主城跨服虚影保护态（CROSS_WAR_SHADOW）
 */
-func (gameRpcImpl *GameRpcImpl) SetCrossShadow(_ context.Context, ask *rpcpb.GameSetCrossShadowAsk) (*rpcpb.GameSetCrossShadowAnswer, error) {
-	ok := gameRpcImpl.slgWorldService.SetCityCrossShadow(ask.GetPlayerId(), ask.GetCrossShadow())
+func (gameRpcImpl *GameRpcImpl) SetCrossShadow(_ context.Context, gameSetCrossShadowAsk *rpcpb.GameSetCrossShadowAsk) (*rpcpb.GameSetCrossShadowAnswer, error) {
+	ok := gameRpcImpl.slgWorldService.SetCityCrossShadow(gameSetCrossShadowAsk.GetPlayerId(), gameSetCrossShadowAsk.GetCrossShadow())
 	return &rpcpb.GameSetCrossShadowAnswer{Ok: ok}, nil
 }
 
 /*
 功能: ForceKvkReturn KvK 赛终批量节流强制返乡（Center -> game1001）
 */
-func (gameRpcImpl *GameRpcImpl) ForceKvkReturn(_ context.Context, ask *rpcpb.GameForceKvkReturnAsk) (*rpcpb.GameForceKvkReturnAnswer, error) {
-	return gameRpcImpl.slgTransferService.HandleForceKvkReturnBatch(ask)
+func (gameRpcImpl *GameRpcImpl) ForceKvkReturn(_ context.Context, gameForceKvkReturnAsk *rpcpb.GameForceKvkReturnAsk) (*rpcpb.GameForceKvkReturnAnswer, error) {
+	return gameRpcImpl.slgTransferService.HandleForceKvkReturnBatch(gameForceKvkReturnAsk)
 }
 
 /*
 功能: PushClientMsg 向本节点指定在线玩家/多玩家/全服在线玩家下行推送客户端消息
 */
-func (gameRpcImpl *GameRpcImpl) PushClientMsg(_ context.Context, ask *rpcpb.GamePushClientMsgAsk) (*rpcpb.GamePushClientMsgAnswer, error) {
+func (gameRpcImpl *GameRpcImpl) PushClientMsg(_ context.Context, gamePushClientMsgAsk *rpcpb.GamePushClientMsgAsk) (*rpcpb.GamePushClientMsgAnswer, error) {
 	// 1. 按全服广播、指定玩家列表或单玩家分支推送消息并统计送达数
-	var pushed int32
-	if ask.GetBroadcast() {
-		pushed = gameRpcImpl.playerService.BroadcastRawToOnlinePlayers(ask.GetMsgId(), ask.GetBody())
-	} else if len(ask.GetPlayerIds()) > 0 {
-		for _, pid := range ask.GetPlayerIds() {
-			if gameRpcImpl.playerService.PushRawToPlayer(pid, ask.GetMsgId(), ask.GetBody()) {
-				pushed++
+	var pushedCount int32
+	if gamePushClientMsgAsk.GetBroadcast() {
+		pushedCount = gameRpcImpl.playerService.BroadcastRawToOnlinePlayers(gamePushClientMsgAsk.GetMsgId(), gamePushClientMsgAsk.GetBody())
+	} else if len(gamePushClientMsgAsk.GetPlayerIds()) > 0 {
+		for _, playerID := range gamePushClientMsgAsk.GetPlayerIds() {
+			if gameRpcImpl.playerService.PushRawToPlayer(playerID, gamePushClientMsgAsk.GetMsgId(), gamePushClientMsgAsk.GetBody()) {
+				pushedCount++
 			}
 		}
-	} else if ask.GetPlayerId() > 0 {
-		if gameRpcImpl.playerService.PushRawToPlayer(ask.GetPlayerId(), ask.GetMsgId(), ask.GetBody()) {
-			pushed = 1
+	} else if gamePushClientMsgAsk.GetPlayerId() > 0 {
+		if gameRpcImpl.playerService.PushRawToPlayer(gamePushClientMsgAsk.GetPlayerId(), gamePushClientMsgAsk.GetMsgId(), gamePushClientMsgAsk.GetBody()) {
+			pushedCount = 1
 		}
 	}
 	// 2. 返回本次推送成功覆盖的在线玩家数量
-	return &rpcpb.GamePushClientMsgAnswer{Ok: true, PushedCount: pushed}, nil
+	return &rpcpb.GamePushClientMsgAnswer{Ok: true, PushedCount: pushedCount}, nil
 }
 
 /*
 功能: AllianceNotify 接收独立联盟服主动通知（帮助减时 / 科技升级 / 入盟踢出），投递至玩家邮箱
 */
-func (gameRpcImpl *GameRpcImpl) AllianceNotify(_ context.Context, ask *rpcpb.GameAllianceNotifyAsk) (*rpcpb.GameAllianceNotifyAnswer, error) {
+func (gameRpcImpl *GameRpcImpl) AllianceNotify(_ context.Context, gameAllianceNotifyAsk *rpcpb.GameAllianceNotifyAsk) (*rpcpb.GameAllianceNotifyAnswer, error) {
 	// 1. 校验目标玩家 ID 合法性
-	if ask.GetPlayerId() <= 0 {
+	if gameAllianceNotifyAsk.GetPlayerId() <= 0 {
 		return &rpcpb.GameAllianceNotifyAnswer{Ok: false}, nil
 	}
 	// 2. 将联盟服通知异步投递至对应 PlayerActor 邮箱串行生效
 	_ = actor.PostProto(
-		playeractor.PlayerActorID{PlayerID: ask.GetPlayerId()},
+		playeractor.PlayerActorID{PlayerID: gameAllianceNotifyAsk.GetPlayerId()},
 		&rpcpb.PlayerAllianceNotifyInternalAsk{
-			EventType:       ask.GetEventType(),
-			AllianceId:      ask.GetAllianceId(),
-			AllianceTag:     ask.GetAllianceTag(),
-			QueueId:         ask.GetQueueId(),
-			HelpCount:       ask.GetHelpCount(),
-			TechLevels:      ask.GetTechLevels(),
-			Notice:          ask.GetNotice(),
-			AlliancePushRaw: ask.GetAlliancePushRaw(),
+			EventType:       gameAllianceNotifyAsk.GetEventType(),
+			AllianceId:      gameAllianceNotifyAsk.GetAllianceId(),
+			AllianceTag:     gameAllianceNotifyAsk.GetAllianceTag(),
+			QueueId:         gameAllianceNotifyAsk.GetQueueId(),
+			HelpCount:       gameAllianceNotifyAsk.GetHelpCount(),
+			TechLevels:      gameAllianceNotifyAsk.GetTechLevels(),
+			Notice:          gameAllianceNotifyAsk.GetNotice(),
+			AlliancePushRaw: gameAllianceNotifyAsk.GetAlliancePushRaw(),
 		},
 	)
 	return &rpcpb.GameAllianceNotifyAnswer{Ok: true}, nil
@@ -127,20 +127,20 @@ func (gameRpcImpl *GameRpcImpl) AllianceNotify(_ context.Context, ask *rpcpb.Gam
 /*
 功能: SyncClockOffset 同步全局分布式逻辑时钟偏移，并向本服全部在线客户端广播最新时钟
 */
-func (gameRpcImpl *GameRpcImpl) SyncClockOffset(_ context.Context, ask *rpcpb.GameSyncClockOffsetAsk) (*rpcpb.GameSyncClockOffsetAnswer, error) {
+func (gameRpcImpl *GameRpcImpl) SyncClockOffset(_ context.Context, gameSyncClockOffsetAsk *rpcpb.GameSyncClockOffsetAsk) (*rpcpb.GameSyncClockOffsetAnswer, error) {
 	// 1. 更新本进程全局逻辑时钟偏移量
-	clock.SetOffsetMillis(ask.GetOffsetMs())
-	nowMs := clock.NowMillis()
+	clock.SetOffsetMillis(gameSyncClockOffsetAsk.GetOffsetMs())
+	nowMillis := clock.NowMillis()
 	// 2. 序列化时钟同步推送并广播给本服全部在线客户端
-	if raw, err := proto.Marshal(&clientpb.ClockSyncPush{
-		ServerTimeMs: nowMs,
+	if payloadBytes, err := proto.Marshal(&clientpb.ClockSyncPush{
+		ServerTimeMs: nowMillis,
 		OffsetMs:     clock.OffsetMillis(),
 	}); err == nil {
-		gameRpcImpl.playerService.BroadcastRawToOnlinePlayers(int32(clientpb.MsgId_CLOCK_SYNC_PUSH), raw)
+		gameRpcImpl.playerService.BroadcastRawToOnlinePlayers(int32(clientpb.MsgId_CLOCK_SYNC_PUSH), payloadBytes)
 	}
 	return &rpcpb.GameSyncClockOffsetAnswer{
 		Ok:           true,
-		ServerTimeMs: nowMs,
+		ServerTimeMs: nowMillis,
 	}, nil
 }
 
@@ -149,15 +149,15 @@ func (gameRpcImpl *GameRpcImpl) SyncClockOffset(_ context.Context, ask *rpcpb.Ga
 */
 func (gameRpcImpl *GameRpcImpl) GetNodeStats(_ context.Context, _ *rpcpb.GameGetNodeStatsAsk) (*rpcpb.GameGetNodeStatsAnswer, error) {
 	// 1. 统计本服数据库中的大地图实体总数与活跃行军部队数
-	var objCount, troopCount int32
+	var mapObjectCount, troopCount int32
 	if mongo.Db.DbSlgMapObj != nil {
-		if n, err := mongo.Db.DbSlgMapObj.Count(mongo.All[db.DbSlgMapObj]()); err == nil {
-			objCount = int32(n)
+		if count, err := mongo.Db.DbSlgMapObj.Count(mongo.All[db.DbSlgMapObj]()); err == nil {
+			mapObjectCount = int32(count)
 		}
 	}
 	if mongo.Db.DbSlgTroop != nil {
-		if n, err := mongo.Db.DbSlgTroop.Count(mongo.All[db.DbSlgTroop]()); err == nil {
-			troopCount = int32(n)
+		if count, err := mongo.Db.DbSlgTroop.Count(mongo.All[db.DbSlgTroop]()); err == nil {
+			troopCount = int32(count)
 		}
 	}
 	// 2. 汇总节点基础信息、在线人数、活跃战局与集结数量并返回
@@ -165,7 +165,7 @@ func (gameRpcImpl *GameRpcImpl) GetNodeStats(_ context.Context, _ *rpcpb.GameGet
 		ServerId:      gameRpcImpl.appConfig.Node.EffectiveServerID(),
 		ServerMode:    gameRpcImpl.appConfig.Node.ServerMode,
 		OnlinePlayers: gameRpcImpl.playerService.OnlineCount(),
-		MapObjCount:   objCount,
+		MapObjCount:   mapObjectCount,
 		ActiveTroops:  troopCount,
 		ActiveBattles: gameRpcImpl.slgBattleService.ActiveBattleCount(),
 		ActiveRallies: gameRpcImpl.slgRallyService.ActiveRallyCount(),
@@ -176,13 +176,13 @@ func (gameRpcImpl *GameRpcImpl) GetNodeStats(_ context.Context, _ *rpcpb.GameGet
 /*
 功能: GmGrantPlayer GM 给本服指定玩家发放资源/道具/兵力/体力（在线直接进 PlayerActor 邮箱实时推送，离线直写本服 db_player）
 */
-func (gameRpcImpl *GameRpcImpl) GmGrantPlayer(_ context.Context, ask *rpcpb.GameGmGrantPlayerAsk) (*rpcpb.GameGmGrantPlayerAnswer, error) {
-	playerID := ask.GetPlayerId()
-	if playerID <= 0 && strings.TrimSpace(ask.GetAccount()) != "" && mongo.Db.DbPlayer != nil {
+func (gameRpcImpl *GameRpcImpl) GmGrantPlayer(_ context.Context, gameGmGrantPlayerAsk *rpcpb.GameGmGrantPlayerAsk) (*rpcpb.GameGmGrantPlayerAnswer, error) {
+	playerID := gameGmGrantPlayerAsk.GetPlayerId()
+	if playerID <= 0 && strings.TrimSpace(gameGmGrantPlayerAsk.GetAccount()) != "" && mongo.Db.DbPlayer != nil {
 		dbPlayerSchema := mongo.Schema[db.DbPlayer]()
-		doc, err := mongo.Db.DbPlayer.FindFirst(mongo.Eq(dbPlayerSchema, &dbPlayerSchema.Account, strings.TrimSpace(ask.GetAccount())))
-		if err == nil && doc != nil {
-			playerID = doc.PlayerID
+		playerDoc, err := mongo.Db.DbPlayer.FindFirst(mongo.Eq(dbPlayerSchema, &dbPlayerSchema.Account, strings.TrimSpace(gameGmGrantPlayerAsk.GetAccount())))
+		if err == nil && playerDoc != nil {
+			playerID = playerDoc.PlayerID
 		}
 	}
 	if playerID <= 0 {
@@ -190,15 +190,15 @@ func (gameRpcImpl *GameRpcImpl) GmGrantPlayer(_ context.Context, ask *rpcpb.Game
 	}
 
 	// 1. 尝试显式调用在线 PlayerActor 邮箱实时发奖
-	ans, err := actor.CallProto[*rpcpb.PlayerGmGrantInternalAnswer](
+	playerGmGrantAnswer, err := actor.CallProto[*rpcpb.PlayerGmGrantInternalAnswer](
 		playeractor.PlayerActorID{PlayerID: playerID},
 		&rpcpb.PlayerGmGrantInternalAsk{
-			Items:      ask.GetItems(),
-			Troops:     ask.GetTroops(),
-			AddStamina: ask.GetAddStamina(),
+			Items:      gameGmGrantPlayerAsk.GetItems(),
+			Troops:     gameGmGrantPlayerAsk.GetTroops(),
+			AddStamina: gameGmGrantPlayerAsk.GetAddStamina(),
 		},
 	)
-	if err == nil && ans != nil && ans.GetOk() {
+	if err == nil && playerGmGrantAnswer != nil && playerGmGrantAnswer.GetOk() {
 		return &rpcpb.GameGmGrantPlayerAnswer{Ok: true, Message: fmt.Sprintf("granted online player %d", playerID)}, nil
 	}
 
@@ -206,27 +206,27 @@ func (gameRpcImpl *GameRpcImpl) GmGrantPlayer(_ context.Context, ask *rpcpb.Game
 	if mongo.Db.DbPlayer == nil {
 		return &rpcpb.GameGmGrantPlayerAnswer{Ok: false, Message: "db unavailable"}, nil
 	}
-	doc, err := mongo.Db.DbPlayer.FindOne(playerID)
-	if err != nil || doc == nil {
+	playerDoc, err := mongo.Db.DbPlayer.FindOne(playerID)
+	if err != nil || playerDoc == nil {
 		return &rpcpb.GameGmGrantPlayerAnswer{Ok: false, Message: "player doc not found"}, nil
 	}
-	player := model.WrapPlayerDoc(doc)
-	for itemID, cnt := range ask.GetItems() {
-		if cnt > 0 {
-			player.AddItem(itemID, cnt)
+	playerModel := model.WrapPlayerDoc(playerDoc)
+	for itemID, count := range gameGmGrantPlayerAsk.GetItems() {
+		if count > 0 {
+			playerModel.AddItem(itemID, count)
 		}
 	}
-	for unitID, cnt := range ask.GetTroops() {
-		if cnt > 0 {
-			player.Doc.SlgData.IdleTroops[unitID] += cnt
+	for unitID, count := range gameGmGrantPlayerAsk.GetTroops() {
+		if count > 0 {
+			playerModel.Doc.SlgData.IdleTroops[unitID] += count
 		}
 	}
-	if ask.GetAddStamina() > 0 {
-		player.Doc.SlgData.Stamina += ask.GetAddStamina()
+	if gameGmGrantPlayerAsk.GetAddStamina() > 0 {
+		playerModel.Doc.SlgData.Stamina += gameGmGrantPlayerAsk.GetAddStamina()
 	}
-	player.RecalcAllAttrs()
-	player.Doc.UpdatedAt = clock.NowMillis()
-	if err := mongo.Db.DbPlayer.Replace(player.Doc.PlayerID, player.Doc); err != nil {
+	playerModel.RecalcAllAttrs()
+	playerModel.Doc.UpdatedAt = clock.NowMillis()
+	if err := mongo.Db.DbPlayer.Replace(playerModel.Doc.PlayerID, playerModel.Doc); err != nil {
 		return &rpcpb.GameGmGrantPlayerAnswer{Ok: false, Message: err.Error()}, nil
 	}
 	return &rpcpb.GameGmGrantPlayerAnswer{Ok: true, Message: fmt.Sprintf("granted offline player %d", playerID)}, nil

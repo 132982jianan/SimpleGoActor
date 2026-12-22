@@ -88,36 +88,36 @@ func (rankService *RankService) Stop() error {
 /*
 功能: HandleUpsertServerRankScore Actor 邮箱回调：更新或插入本服榜单分值
 */
-func (rankService *RankService) HandleUpsertServerRankScore(rankActor *rankactor.ServerRankActor, ask *rpcpb.ServerRankUpsertAsk) (*rpcpb.ServerRankUpsertAnswer, error) {
-	return rankService.rankManager.HandleUpsertServerRankScore(rankActor, ask)
+func (rankService *RankService) HandleUpsertServerRankScore(serverRankActor *rankactor.ServerRankActor, serverRankUpsertAsk *rpcpb.ServerRankUpsertAsk) (*rpcpb.ServerRankUpsertAnswer, error) {
+	return rankService.rankManager.HandleUpsertServerRankScore(serverRankActor, serverRankUpsertAsk)
 }
 
 /*
 功能: HandleDeleteServerRankEntity Actor 邮箱回调：从本服榜单摘除实体
 */
-func (rankService *RankService) HandleDeleteServerRankEntity(rankActor *rankactor.ServerRankActor, ask *rpcpb.ServerRankDeleteAsk) (*rpcpb.ServerRankDeleteAnswer, error) {
-	return rankService.rankManager.HandleDeleteServerRankEntity(rankActor, ask)
+func (rankService *RankService) HandleDeleteServerRankEntity(serverRankActor *rankactor.ServerRankActor, serverRankDeleteAsk *rpcpb.ServerRankDeleteAsk) (*rpcpb.ServerRankDeleteAnswer, error) {
+	return rankService.rankManager.HandleDeleteServerRankEntity(serverRankActor, serverRankDeleteAsk)
 }
 
 /*
 功能: HandleQueryServerRankBoard Actor 邮箱回调：查询本服榜单 Top-N 与自身名次
 */
-func (rankService *RankService) HandleQueryServerRankBoard(rankActor *rankactor.ServerRankActor, ask *rpcpb.ServerRankQueryAsk) (*rpcpb.ServerRankQueryAnswer, error) {
-	return rankService.rankManager.HandleQueryServerRankBoard(rankActor, ask)
+func (rankService *RankService) HandleQueryServerRankBoard(serverRankActor *rankactor.ServerRankActor, serverRankQueryAsk *rpcpb.ServerRankQueryAsk) (*rpcpb.ServerRankQueryAnswer, error) {
+	return rankService.rankManager.HandleQueryServerRankBoard(serverRankActor, serverRankQueryAsk)
 }
 
 /*
 功能: HandleFlushServerRankBoards Actor 邮箱回调：定时持久化本服脏排行榜快照
 */
-func (rankService *RankService) HandleFlushServerRankBoards(rankActor *rankactor.ServerRankActor, ask *rpcpb.ServerRankFlushAsk) (*rpcpb.ServerRankFlushAnswer, error) {
-	return rankService.rankManager.HandleFlushServerRankBoards(rankActor, ask)
+func (rankService *RankService) HandleFlushServerRankBoards(serverRankActor *rankactor.ServerRankActor, serverRankFlushAsk *rpcpb.ServerRankFlushAsk) (*rpcpb.ServerRankFlushAnswer, error) {
+	return rankService.rankManager.HandleFlushServerRankBoards(serverRankActor, serverRankFlushAsk)
 }
 
 /*
 功能: HandleShutdownServerRank 优雅停服时刷盘本服排行榜并关闭 ServerRankActor
 */
-func (rankService *RankService) HandleShutdownServerRank(rankActor *rankactor.ServerRankActor, _ *rpcpb.ServerRankShutdownAsk) (*rpcpb.ServerRankShutdownAnswer, error) {
-	return rankService.rankManager.HandleShutdownServerRank(rankActor)
+func (rankService *RankService) HandleShutdownServerRank(serverRankActor *rankactor.ServerRankActor, _ *rpcpb.ServerRankShutdownAsk) (*rpcpb.ServerRankShutdownAnswer, error) {
+	return rankService.rankManager.HandleShutdownServerRank(serverRankActor)
 }
 
 /*
@@ -160,21 +160,21 @@ func (rankService *RankService) QueryRank(rankType clientpb.RankType, topN int32
 	if rankType == clientpb.RankType_RANK_TYPE_KVK_PLAYER_SCORE ||
 		rankType == clientpb.RankType_RANK_TYPE_KVK_ALLIANCE_SCORE ||
 		rankType == clientpb.RankType_RANK_TYPE_KVK_SECTOR_SCORE {
-		ans, err := rpc.CallCenter(rpcpb.CenterRpcServiceClient.CrossRankQuery, &rpcpb.CenterCrossRankQueryAsk{
+		centerCrossRankQueryAnswer, err := rpc.CallCenter(rpcpb.CenterRpcServiceClient.CrossRankQuery, &rpcpb.CenterCrossRankQueryAsk{
 			RankType: int32(rankType),
 			TopN:     topN,
 			EntityId: entityID,
 		})
-		if err != nil || ans == nil || ans.GetErrorCode() != 0 {
+		if err != nil || centerCrossRankQueryAnswer == nil || centerCrossRankQueryAnswer.GetErrorCode() != 0 {
 			return &clientpb.RankListResp{Code: clientpb.ErrorCode_ERROR_CODE_SERVICE_UNAVAILABLE, RankType: rankType}
 		}
-		var resp clientpb.RankListResp
-		_ = proto.Unmarshal(ans.GetPayloadRaw(), &resp)
-		return &resp
+		var rankListResp clientpb.RankListResp
+		_ = proto.Unmarshal(centerCrossRankQueryAnswer.GetPayloadRaw(), &rankListResp)
+		return &rankListResp
 	}
 
 	// 3. 本服常规榜单直接调用进程内 ServerRankActor 内存跳表查询
-	ans, err := actor.CallProto[*rpcpb.ServerRankQueryAnswer](
+	serverRankQueryAnswer, err := actor.CallProto[*rpcpb.ServerRankQueryAnswer](
 		rankService.actorID(),
 		&rpcpb.ServerRankQueryAsk{
 			RankType: int32(rankType),
@@ -182,10 +182,10 @@ func (rankService *RankService) QueryRank(rankType clientpb.RankType, topN int32
 			EntityId: entityID,
 		},
 	)
-	if err != nil || ans == nil || !ans.GetOk() {
+	if err != nil || serverRankQueryAnswer == nil || !serverRankQueryAnswer.GetOk() {
 		return &clientpb.RankListResp{Code: clientpb.ErrorCode_RANK_TYPE_INVALID, RankType: rankType}
 	}
-	var resp clientpb.RankListResp
-	_ = proto.Unmarshal(ans.GetPayloadRaw(), &resp)
-	return &resp
+	var rankListResp clientpb.RankListResp
+	_ = proto.Unmarshal(serverRankQueryAnswer.GetPayloadRaw(), &rankListResp)
+	return &rankListResp
 }

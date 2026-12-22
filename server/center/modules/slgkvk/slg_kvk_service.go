@@ -72,29 +72,29 @@ func (slgKvkService *SlgKvkService) Stop() error {
 /*
 功能: HandleQueryKvkSeasonInfo Actor 邮箱回调：查询 KvK 赛季信息
 */
-func (slgKvkService *SlgKvkService) HandleQueryKvkSeasonInfo(kvkActor *kvkactor.SlgKvkSupervisorActor, ask *rpcpb.KvkActorGetInfoAsk) (*rpcpb.KvkActorGetInfoAnswer, error) {
-	return slgKvkService.slgKvkManager.HandleQueryKvkSeasonInfo(kvkActor, ask)
+func (slgKvkService *SlgKvkService) HandleQueryKvkSeasonInfo(slgKvkSupervisorActor *kvkactor.SlgKvkSupervisorActor, kvkActorGetInfoAsk *rpcpb.KvkActorGetInfoAsk) (*rpcpb.KvkActorGetInfoAnswer, error) {
+	return slgKvkService.slgKvkManager.HandleQueryKvkSeasonInfo(slgKvkSupervisorActor, kvkActorGetInfoAsk)
 }
 
 /*
 功能: HandleAdvanceKvkPhase Actor 邮箱回调：GM 推进或切换 KvK 赛季阶段
 */
-func (slgKvkService *SlgKvkService) HandleAdvanceKvkPhase(kvkActor *kvkactor.SlgKvkSupervisorActor, ask *rpcpb.KvkActorAdvanceAsk) (*rpcpb.KvkActorAdvanceAnswer, error) {
-	return slgKvkService.slgKvkManager.HandleAdvanceKvkPhase(kvkActor, ask)
+func (slgKvkService *SlgKvkService) HandleAdvanceKvkPhase(slgKvkSupervisorActor *kvkactor.SlgKvkSupervisorActor, kvkActorAdvanceAsk *rpcpb.KvkActorAdvanceAsk) (*rpcpb.KvkActorAdvanceAnswer, error) {
+	return slgKvkService.slgKvkManager.HandleAdvanceKvkPhase(slgKvkSupervisorActor, kvkActorAdvanceAsk)
 }
 
 /*
 功能: HandleTickKvkSchedule Actor 邮箱回调：2 秒周期逻辑时钟驱动赛程切换
 */
-func (slgKvkService *SlgKvkService) HandleTickKvkSchedule(kvkActor *kvkactor.SlgKvkSupervisorActor, ask *rpcpb.KvkActorTickAsk) (*rpcpb.KvkActorTickAnswer, error) {
-	return slgKvkService.slgKvkManager.HandleTickKvkSchedule(kvkActor, ask)
+func (slgKvkService *SlgKvkService) HandleTickKvkSchedule(slgKvkSupervisorActor *kvkactor.SlgKvkSupervisorActor, kvkActorTickAsk *rpcpb.KvkActorTickAsk) (*rpcpb.KvkActorTickAnswer, error) {
+	return slgKvkService.slgKvkManager.HandleTickKvkSchedule(slgKvkSupervisorActor, kvkActorTickAsk)
 }
 
 /*
 功能: HandleShutdownKvkSupervisor Actor 邮箱回调：停服持久化并关闭 KvK 协调者 Actor
 */
-func (slgKvkService *SlgKvkService) HandleShutdownKvkSupervisor(kvkActor *kvkactor.SlgKvkSupervisorActor, _ *rpcpb.CenterKvkShutdownAsk) (*rpcpb.CenterKvkShutdownAnswer, error) {
-	return slgKvkService.slgKvkManager.HandleShutdownKvkSupervisor(kvkActor)
+func (slgKvkService *SlgKvkService) HandleShutdownKvkSupervisor(slgKvkSupervisorActor *kvkactor.SlgKvkSupervisorActor, _ *rpcpb.CenterKvkShutdownAsk) (*rpcpb.CenterKvkShutdownAnswer, error) {
+	return slgKvkService.slgKvkManager.HandleShutdownKvkSupervisor(slgKvkSupervisorActor)
 }
 
 /*
@@ -102,25 +102,25 @@ func (slgKvkService *SlgKvkService) HandleShutdownKvkSupervisor(kvkActor *kvkact
 */
 func (slgKvkService *SlgKvkService) HandleGetInfo(playerID int64) (*rpcpb.CenterKvkGetInfoAnswer, error) {
 	// 1. 向 KvK 协调者 Actor 查询当前赛季状态与个人积分快照
-	ans, err := actor.CallProto[*rpcpb.KvkActorGetInfoAnswer](
+	kvkActorGetInfoAnswer, err := actor.CallProto[*rpcpb.KvkActorGetInfoAnswer](
 		kvkactor.SlgKvkSupervisorActorID{},
 		&rpcpb.KvkActorGetInfoAsk{PlayerId: playerID},
 	)
-	if err != nil || ans == nil {
+	if err != nil || kvkActorGetInfoAnswer == nil {
 		return &rpcpb.CenterKvkGetInfoAnswer{}, err
 	}
 
 	// 2. 反序列化客户端载荷并组装跨服 RPC 响应返回
-	var info clientpb.SlgKvkInfoResp
-	_ = proto.Unmarshal(ans.GetPayloadRaw(), &info)
+	var slgKvkInfoResp clientpb.SlgKvkInfoResp
+	_ = proto.Unmarshal(kvkActorGetInfoAnswer.GetPayloadRaw(), &slgKvkInfoResp)
 	return &rpcpb.CenterKvkGetInfoAnswer{
-		SeasonId:        info.GetSeasonId(),
-		SeasonName:      info.GetSeasonName(),
-		Phase:           info.GetPhase(),
-		PhaseEndTimeMs:  info.GetPhaseEndTimeMs(),
-		KvkServerId:     info.GetKvkServerId(),
-		MyKvkScore:      info.GetMyKvkScore(),
-		SectorScoresRaw: ans.GetPayloadRaw(),
+		SeasonId:        slgKvkInfoResp.GetSeasonId(),
+		SeasonName:      slgKvkInfoResp.GetSeasonName(),
+		Phase:           slgKvkInfoResp.GetPhase(),
+		PhaseEndTimeMs:  slgKvkInfoResp.GetPhaseEndTimeMs(),
+		KvkServerId:     slgKvkInfoResp.GetKvkServerId(),
+		MyKvkScore:      slgKvkInfoResp.GetMyKvkScore(),
+		SectorScoresRaw: kvkActorGetInfoAnswer.GetPayloadRaw(),
 	}, nil
 }
 
@@ -129,19 +129,19 @@ func (slgKvkService *SlgKvkService) HandleGetInfo(playerID int64) (*rpcpb.Center
 */
 func (slgKvkService *SlgKvkService) HandleAdminAdvancePhase(targetPhase int32) (*rpcpb.CenterKvkAdminAdvanceAnswer, error) {
 	// 1. 向 KvK 协调者 Actor 投递阶段推进指令
-	ans, err := actor.CallProto[*rpcpb.KvkActorAdvanceAnswer](
+	kvkActorAdvanceAnswer, err := actor.CallProto[*rpcpb.KvkActorAdvanceAnswer](
 		kvkactor.SlgKvkSupervisorActorID{},
 		&rpcpb.KvkActorAdvanceAsk{TargetPhase: targetPhase},
 	)
-	if err != nil || ans == nil {
+	if err != nil || kvkActorAdvanceAnswer == nil {
 		return &rpcpb.CenterKvkAdminAdvanceAnswer{Ok: false}, err
 	}
 
 	// 2. 封装切换后的阶段信息与提示文案返回
 	return &rpcpb.CenterKvkAdminAdvanceAnswer{
-		Ok:             ans.GetOk(),
-		Phase:          ans.GetPhase(),
-		PhaseEndTimeMs: ans.GetPhaseEndTimeMs(),
-		Message:        ans.GetMessage(),
+		Ok:             kvkActorAdvanceAnswer.GetOk(),
+		Phase:          kvkActorAdvanceAnswer.GetPhase(),
+		PhaseEndTimeMs: kvkActorAdvanceAnswer.GetPhaseEndTimeMs(),
+		Message:        kvkActorAdvanceAnswer.GetMessage(),
 	}, nil
 }

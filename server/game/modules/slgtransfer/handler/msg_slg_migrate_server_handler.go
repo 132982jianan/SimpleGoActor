@@ -16,6 +16,6 @@ type MsgSlgMigrateServerHandler struct {
 /*
 功能: Handle 执行玩家永久迁服（冻结原服、快照搬迁并下发切服票据）
 */
-func (msgSlgMigrateServerHandler *MsgSlgMigrateServerHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgMigrateServerReq) {
-	msgSlgMigrateServerHandler.slgTransferService.HandleMigrateServer(playerActor, request)
+func (msgSlgMigrateServerHandler *MsgSlgMigrateServerHandler) Handle(playerActor *playeractor.PlayerActor, slgMigrateServerReq *clientpb.SlgMigrateServerReq) {
+	msgSlgMigrateServerHandler.slgTransferService.HandleMigrateServer(playerActor, slgMigrateServerReq)
 }

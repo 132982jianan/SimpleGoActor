@@ -16,6 +16,6 @@ type MsgAllianceFlagBuildHandler struct {
 /*
 功能: Handle 预占配额后在大地图放置联盟领地旗帜或要塞
 */
-func (msgAllianceFlagBuildHandler *MsgAllianceFlagBuildHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.AllianceFlagBuildReq) {
-	msgAllianceFlagBuildHandler.allianceService.HandleFlagBuild(playerActor, request)
+func (msgAllianceFlagBuildHandler *MsgAllianceFlagBuildHandler) Handle(playerActor *playeractor.PlayerActor, allianceFlagBuildReq *clientpb.AllianceFlagBuildReq) {
+	msgAllianceFlagBuildHandler.allianceService.HandleFlagBuild(playerActor, allianceFlagBuildReq)
 }

@@ -40,50 +40,50 @@ func (allianceMgrService *AllianceMgrService) Stop() error {
 /*
 功能: HandleListSectorAlliances Actor 邮箱回调：按关键字查询本服联盟列表
 */
-func (allianceMgrService *AllianceMgrService) HandleListSectorAlliances(allianceMgrActor *mgractor.AllianceMgrActor, ask *rpcpb.AllianceMgrListAsk) (*rpcpb.AllianceMgrListAnswer, error) {
-	return allianceMgrService.allianceMgrManager.HandleListSectorAlliances(allianceMgrActor, ask)
+func (allianceMgrService *AllianceMgrService) HandleListSectorAlliances(allianceMgrActor *mgractor.AllianceMgrActor, allianceMgrListAsk *rpcpb.AllianceMgrListAsk) (*rpcpb.AllianceMgrListAnswer, error) {
+	return allianceMgrService.allianceMgrManager.HandleListSectorAlliances(allianceMgrActor, allianceMgrListAsk)
 }
 
 /*
 功能: HandleReserveCreateAlliance Actor 邮箱回调：校验并预占建盟名称、简称与联盟 ID
 */
-func (allianceMgrService *AllianceMgrService) HandleReserveCreateAlliance(allianceMgrActor *mgractor.AllianceMgrActor, ask *rpcpb.AllianceMgrCreateAsk) (*rpcpb.AllianceMgrCreateAnswer, error) {
-	return allianceMgrService.allianceMgrManager.HandleReserveCreateAlliance(allianceMgrActor, ask)
+func (allianceMgrService *AllianceMgrService) HandleReserveCreateAlliance(allianceMgrActor *mgractor.AllianceMgrActor, allianceMgrCreateAsk *rpcpb.AllianceMgrCreateAsk) (*rpcpb.AllianceMgrCreateAnswer, error) {
+	return allianceMgrService.allianceMgrManager.HandleReserveCreateAlliance(allianceMgrActor, allianceMgrCreateAsk)
 }
 
 /*
 功能: HandleLookupPlayerAlliance Actor 邮箱回调：反查玩家所属联盟 ID
 */
-func (allianceMgrService *AllianceMgrService) HandleLookupPlayerAlliance(allianceMgrActor *mgractor.AllianceMgrActor, ask *rpcpb.AllianceMgrLookupPlayerAsk) (*rpcpb.AllianceMgrLookupPlayerAnswer, error) {
-	return allianceMgrService.allianceMgrManager.HandleLookupPlayerAlliance(allianceMgrActor, ask)
+func (allianceMgrService *AllianceMgrService) HandleLookupPlayerAlliance(allianceMgrActor *mgractor.AllianceMgrActor, allianceMgrLookupPlayerAsk *rpcpb.AllianceMgrLookupPlayerAsk) (*rpcpb.AllianceMgrLookupPlayerAnswer, error) {
+	return allianceMgrService.allianceMgrManager.HandleLookupPlayerAlliance(allianceMgrActor, allianceMgrLookupPlayerAsk)
 }
 
 /*
 功能: HandleBindPlayerAlliance Actor 邮箱回调：绑定玩家归属联盟索引
 */
-func (allianceMgrService *AllianceMgrService) HandleBindPlayerAlliance(allianceMgrActor *mgractor.AllianceMgrActor, ask *rpcpb.AllianceMgrBindPlayerAsk) (*rpcpb.AllianceMgrBindPlayerAnswer, error) {
-	return allianceMgrService.allianceMgrManager.HandleBindPlayerAlliance(allianceMgrActor, ask)
+func (allianceMgrService *AllianceMgrService) HandleBindPlayerAlliance(allianceMgrActor *mgractor.AllianceMgrActor, allianceMgrBindPlayerAsk *rpcpb.AllianceMgrBindPlayerAsk) (*rpcpb.AllianceMgrBindPlayerAnswer, error) {
+	return allianceMgrService.allianceMgrManager.HandleBindPlayerAlliance(allianceMgrActor, allianceMgrBindPlayerAsk)
 }
 
 /*
 功能: HandleUnbindPlayerAlliance Actor 邮箱回调：解绑玩家归属联盟索引
 */
-func (allianceMgrService *AllianceMgrService) HandleUnbindPlayerAlliance(allianceMgrActor *mgractor.AllianceMgrActor, ask *rpcpb.AllianceMgrUnbindPlayerAsk) (*rpcpb.AllianceMgrUnbindPlayerAnswer, error) {
-	return allianceMgrService.allianceMgrManager.HandleUnbindPlayerAlliance(allianceMgrActor, ask)
+func (allianceMgrService *AllianceMgrService) HandleUnbindPlayerAlliance(allianceMgrActor *mgractor.AllianceMgrActor, allianceMgrUnbindPlayerAsk *rpcpb.AllianceMgrUnbindPlayerAsk) (*rpcpb.AllianceMgrUnbindPlayerAnswer, error) {
+	return allianceMgrService.allianceMgrManager.HandleUnbindPlayerAlliance(allianceMgrActor, allianceMgrUnbindPlayerAsk)
 }
 
 /*
 功能: HandleUpdateAllianceSummary Actor 邮箱回调：更新联盟摘要缓存
 */
-func (allianceMgrService *AllianceMgrService) HandleUpdateAllianceSummary(allianceMgrActor *mgractor.AllianceMgrActor, ask *rpcpb.AllianceMgrUpdateSummaryAsk) (*rpcpb.AllianceMgrUpdateSummaryAnswer, error) {
-	return allianceMgrService.allianceMgrManager.HandleUpdateAllianceSummary(allianceMgrActor, ask)
+func (allianceMgrService *AllianceMgrService) HandleUpdateAllianceSummary(allianceMgrActor *mgractor.AllianceMgrActor, allianceMgrUpdateSummaryAsk *rpcpb.AllianceMgrUpdateSummaryAsk) (*rpcpb.AllianceMgrUpdateSummaryAnswer, error) {
+	return allianceMgrService.allianceMgrManager.HandleUpdateAllianceSummary(allianceMgrActor, allianceMgrUpdateSummaryAsk)
 }
 
 /*
 功能: HandleDeleteAllianceIndex Actor 邮箱回调：解散联盟释放名称与摘要索引
 */
-func (allianceMgrService *AllianceMgrService) HandleDeleteAllianceIndex(allianceMgrActor *mgractor.AllianceMgrActor, ask *rpcpb.AllianceMgrDeleteAllianceAsk) (*rpcpb.AllianceMgrDeleteAllianceAnswer, error) {
-	return allianceMgrService.allianceMgrManager.HandleDeleteAllianceIndex(allianceMgrActor, ask)
+func (allianceMgrService *AllianceMgrService) HandleDeleteAllianceIndex(allianceMgrActor *mgractor.AllianceMgrActor, allianceMgrDeleteAllianceAsk *rpcpb.AllianceMgrDeleteAllianceAsk) (*rpcpb.AllianceMgrDeleteAllianceAnswer, error) {
+	return allianceMgrService.allianceMgrManager.HandleDeleteAllianceIndex(allianceMgrActor, allianceMgrDeleteAllianceAsk)
 }
 
 /*
@@ -106,45 +106,45 @@ func normalizeSectorID(sectorID int32) int32 {
 /*
 功能: HandleListAlliances 查询指定区服的联盟列表
 */
-func (allianceMgrService *AllianceMgrService) HandleListAlliances(req *rpcpb.AllianceRpcListAsk) (*rpcpb.AllianceRpcListAnswer, error) {
-	sectorID := normalizeSectorID(req.GetSectorId())
-	ans, err := actor.CallProto[*rpcpb.AllianceMgrListAnswer](
+func (allianceMgrService *AllianceMgrService) HandleListAlliances(allianceRpcListAsk *rpcpb.AllianceRpcListAsk) (*rpcpb.AllianceRpcListAnswer, error) {
+	sectorID := normalizeSectorID(allianceRpcListAsk.GetSectorId())
+	allianceMgrListAnswer, err := actor.CallProto[*rpcpb.AllianceMgrListAnswer](
 		mgractor.AllianceMgrActorID{SectorID: sectorID},
-		&rpcpb.AllianceMgrListAsk{Keyword: req.GetKeyword()},
+		&rpcpb.AllianceMgrListAsk{Keyword: allianceRpcListAsk.GetKeyword()},
 	)
-	if err != nil || ans == nil {
+	if err != nil || allianceMgrListAnswer == nil {
 		return &rpcpb.AllianceRpcListAnswer{ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)}, nil
 	}
-	return &rpcpb.AllianceRpcListAnswer{ErrorCode: ans.GetErrorCode(), PayloadRaw: ans.GetPayloadRaw()}, nil
+	return &rpcpb.AllianceRpcListAnswer{ErrorCode: allianceMgrListAnswer.GetErrorCode(), PayloadRaw: allianceMgrListAnswer.GetPayloadRaw()}, nil
 }
 
 /*
 功能: ReserveCreateAlliance 校验建盟重名与简称并预分配新联盟ID
 */
-func (allianceMgrService *AllianceMgrService) ReserveCreateAlliance(req *rpcpb.AllianceRpcCreateAsk) (int64, string, string, int32) {
+func (allianceMgrService *AllianceMgrService) ReserveCreateAlliance(allianceRpcCreateAsk *rpcpb.AllianceRpcCreateAsk) (int64, string, string, int32) {
 	// 1. 规范化区服ID并调用本服 AllianceMgrActor 预占名称与新联盟ID
-	sectorID := normalizeSectorID(req.GetSectorId())
-	ans, err := actor.CallProto[*rpcpb.AllianceMgrCreateAnswer](
+	sectorID := normalizeSectorID(allianceRpcCreateAsk.GetSectorId())
+	allianceMgrCreateAnswer, err := actor.CallProto[*rpcpb.AllianceMgrCreateAnswer](
 		mgractor.AllianceMgrActorID{SectorID: sectorID},
 		&rpcpb.AllianceMgrCreateAsk{
 			SectorId: sectorID,
-			PlayerId: req.GetPlayerId(),
-			Nickname: req.GetNickname(),
-			Power:    req.GetPower(),
-			Name:     req.GetName(),
-			Tag:      req.GetTag(),
-			Notice:   req.GetNotice(),
+			PlayerId: allianceRpcCreateAsk.GetPlayerId(),
+			Nickname: allianceRpcCreateAsk.GetNickname(),
+			Power:    allianceRpcCreateAsk.GetPower(),
+			Name:     allianceRpcCreateAsk.GetName(),
+			Tag:      allianceRpcCreateAsk.GetTag(),
+			Notice:   allianceRpcCreateAsk.GetNotice(),
 		},
 	)
 
 	// 2. 校验预占结果并返回分配的联盟ID、名称与简称
-	if err != nil || ans == nil {
+	if err != nil || allianceMgrCreateAnswer == nil {
 		return 0, "", "", int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)
 	}
-	if !ans.GetOk() {
-		return 0, "", "", ans.GetErrorCode()
+	if !allianceMgrCreateAnswer.GetOk() {
+		return 0, "", "", allianceMgrCreateAnswer.GetErrorCode()
 	}
-	return ans.GetAllianceId(), ans.GetName(), ans.GetTag(), int32(clientpb.ErrorCode_ERROR_CODE_OK)
+	return allianceMgrCreateAnswer.GetAllianceId(), allianceMgrCreateAnswer.GetName(), allianceMgrCreateAnswer.GetTag(), int32(clientpb.ErrorCode_ERROR_CODE_OK)
 }
 
 /*
@@ -152,12 +152,12 @@ func (allianceMgrService *AllianceMgrService) ReserveCreateAlliance(req *rpcpb.A
 */
 func (allianceMgrService *AllianceMgrService) LookupPlayerAllianceID(sectorID int32, playerID int64) int64 {
 	sectorID = normalizeSectorID(sectorID)
-	ans, err := actor.CallProto[*rpcpb.AllianceMgrLookupPlayerAnswer](
+	allianceMgrLookupPlayerAnswer, err := actor.CallProto[*rpcpb.AllianceMgrLookupPlayerAnswer](
 		mgractor.AllianceMgrActorID{SectorID: sectorID},
 		&rpcpb.AllianceMgrLookupPlayerAsk{PlayerId: playerID},
 	)
-	if err != nil || ans == nil || !ans.GetOk() {
+	if err != nil || allianceMgrLookupPlayerAnswer == nil || !allianceMgrLookupPlayerAnswer.GetOk() {
 		return 0
 	}
-	return ans.GetAllianceId()
+	return allianceMgrLookupPlayerAnswer.GetAllianceId()
 }

@@ -16,6 +16,6 @@ type MsgAllianceListHandler struct {
 /*
 功能: Handle 按区服查询本服联盟列表
 */
-func (msgAllianceListHandler *MsgAllianceListHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.AllianceListReq) {
-	msgAllianceListHandler.allianceService.HandleList(playerActor, request)
+func (msgAllianceListHandler *MsgAllianceListHandler) Handle(playerActor *playeractor.PlayerActor, allianceListReq *clientpb.AllianceListReq) {
+	msgAllianceListHandler.allianceService.HandleList(playerActor, allianceListReq)
 }

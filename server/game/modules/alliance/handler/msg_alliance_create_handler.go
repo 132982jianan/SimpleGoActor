@@ -16,6 +16,6 @@ type MsgAllianceCreateHandler struct {
 /*
 功能: Handle 在本服创建新联盟并绑定成员与科技加成
 */
-func (msgAllianceCreateHandler *MsgAllianceCreateHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.AllianceCreateReq) {
-	msgAllianceCreateHandler.allianceService.HandleCreate(playerActor, request)
+func (msgAllianceCreateHandler *MsgAllianceCreateHandler) Handle(playerActor *playeractor.PlayerActor, allianceCreateReq *clientpb.AllianceCreateReq) {
+	msgAllianceCreateHandler.allianceService.HandleCreate(playerActor, allianceCreateReq)
 }

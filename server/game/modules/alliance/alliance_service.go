@@ -17,8 +17,8 @@ type AllianceService struct {
 /*
 功能: HandleList 查询本服联盟列表
 */
-func (allianceService *AllianceService) HandleList(playerActor *playeractor.PlayerActor, req *clientpb.AllianceListReq) {
-	allianceService.allianceMemberManager.HandleList(playerActor, req)
+func (allianceService *AllianceService) HandleList(playerActor *playeractor.PlayerActor, allianceListReq *clientpb.AllianceListReq) {
+	allianceService.allianceMemberManager.HandleList(playerActor, allianceListReq)
 }
 
 /*
@@ -31,36 +31,36 @@ func (allianceService *AllianceService) HandleInfo(playerActor *playeractor.Play
 /*
 功能: HandleCreate 创建本服新联盟并更新玩家联盟归属与属性
 */
-func (allianceService *AllianceService) HandleCreate(playerActor *playeractor.PlayerActor, req *clientpb.AllianceCreateReq) {
-	allianceService.allianceMemberManager.HandleCreate(playerActor, req)
+func (allianceService *AllianceService) HandleCreate(playerActor *playeractor.PlayerActor, allianceCreateReq *clientpb.AllianceCreateReq) {
+	allianceService.allianceMemberManager.HandleCreate(playerActor, allianceCreateReq)
 }
 
 /*
 功能: HandleApply 申请加入目标联盟
 */
-func (allianceService *AllianceService) HandleApply(playerActor *playeractor.PlayerActor, req *clientpb.AllianceApplyReq) {
-	allianceService.allianceMemberManager.HandleApply(playerActor, req)
+func (allianceService *AllianceService) HandleApply(playerActor *playeractor.PlayerActor, allianceApplyReq *clientpb.AllianceApplyReq) {
+	allianceService.allianceMemberManager.HandleApply(playerActor, allianceApplyReq)
 }
 
 /*
 功能: HandleApprove 审批入盟申请
 */
-func (allianceService *AllianceService) HandleApprove(playerActor *playeractor.PlayerActor, req *clientpb.AllianceApproveReq) {
-	allianceService.allianceMemberManager.HandleApprove(playerActor, req)
+func (allianceService *AllianceService) HandleApprove(playerActor *playeractor.PlayerActor, allianceApproveReq *clientpb.AllianceApproveReq) {
+	allianceService.allianceMemberManager.HandleApprove(playerActor, allianceApproveReq)
 }
 
 /*
 功能: HandleLeaveOrKick 主动退出联盟或踢出指定成员
 */
-func (allianceService *AllianceService) HandleLeaveOrKick(playerActor *playeractor.PlayerActor, req *clientpb.AllianceLeaveOrKickReq) {
-	allianceService.allianceMemberManager.HandleLeaveOrKick(playerActor, req)
+func (allianceService *AllianceService) HandleLeaveOrKick(playerActor *playeractor.PlayerActor, allianceLeaveOrKickReq *clientpb.AllianceLeaveOrKickReq) {
+	allianceService.allianceMemberManager.HandleLeaveOrKick(playerActor, allianceLeaveOrKickReq)
 }
 
 /*
 功能: HandleSetRank 设置联盟成员职级或官职
 */
-func (allianceService *AllianceService) HandleSetRank(playerActor *playeractor.PlayerActor, req *clientpb.AllianceSetRankReq) {
-	allianceService.allianceMemberManager.HandleSetRank(playerActor, req)
+func (allianceService *AllianceService) HandleSetRank(playerActor *playeractor.PlayerActor, allianceSetRankReq *clientpb.AllianceSetRankReq) {
+	allianceService.allianceMemberManager.HandleSetRank(playerActor, allianceSetRankReq)
 }
 
 /*
@@ -73,8 +73,8 @@ func (allianceService *AllianceService) HandleHelpList(playerActor *playeractor.
 /*
 功能: HandleHelpRequest 发起己方进行中队列的联盟求助
 */
-func (allianceService *AllianceService) HandleHelpRequest(playerActor *playeractor.PlayerActor, req *clientpb.AllianceHelpRequestReq) {
-	allianceService.allianceFeatureManager.HandleHelpRequest(playerActor, req)
+func (allianceService *AllianceService) HandleHelpRequest(playerActor *playeractor.PlayerActor, allianceHelpRequestReq *clientpb.AllianceHelpRequestReq) {
+	allianceService.allianceFeatureManager.HandleHelpRequest(playerActor, allianceHelpRequestReq)
 }
 
 /*
@@ -87,13 +87,13 @@ func (allianceService *AllianceService) HandleHelpClick(playerActor *playeractor
 /*
 功能: HandleTechDonate 消耗资源捐献联盟科技并在升级时即时重算属性
 */
-func (allianceService *AllianceService) HandleTechDonate(playerActor *playeractor.PlayerActor, req *clientpb.AllianceTechDonateReq) {
-	allianceService.allianceFeatureManager.HandleTechDonate(playerActor, req)
+func (allianceService *AllianceService) HandleTechDonate(playerActor *playeractor.PlayerActor, allianceTechDonateReq *clientpb.AllianceTechDonateReq) {
+	allianceService.allianceFeatureManager.HandleTechDonate(playerActor, allianceTechDonateReq)
 }
 
 /*
 功能: HandleFlagBuild 预占配额后在大地图放置联盟领地旗帜或要塞
 */
-func (allianceService *AllianceService) HandleFlagBuild(playerActor *playeractor.PlayerActor, req *clientpb.AllianceFlagBuildReq) {
-	allianceService.allianceFeatureManager.HandleFlagBuild(playerActor, req)
+func (allianceService *AllianceService) HandleFlagBuild(playerActor *playeractor.PlayerActor, allianceFlagBuildReq *clientpb.AllianceFlagBuildReq) {
+	allianceService.allianceFeatureManager.HandleFlagBuild(playerActor, allianceFlagBuildReq)
 }

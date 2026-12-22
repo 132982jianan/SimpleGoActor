@@ -22,48 +22,48 @@ type RankManager struct{}
 /*
 功能: ensureLocalBoard 确保指定本服榜类型的内存跳表与元数据映射已初始化
 */
-func ensureLocalBoard(state *rankactor.ServerRankActorState, rankType int32) *rankmodel.LocalRankBoard {
+func ensureLocalBoard(rankState *rankactor.ServerRankActorState, rankType int32) *rankmodel.LocalRankBoard {
 	// 1. 懒初始化顶层榜单映射表
-	if state.Boards == nil {
-		state.Boards = make(map[int32]*rankmodel.LocalRankBoard)
+	if rankState.Boards == nil {
+		rankState.Boards = make(map[int32]*rankmodel.LocalRankBoard)
 	}
 	// 2. 获取或新建指定榜单类型的内存跳表与元数据表
-	board, ok := state.Boards[rankType]
+	rankBoard, ok := rankState.Boards[rankType]
 	if !ok {
-		board = &rankmodel.LocalRankBoard{
+		rankBoard = &rankmodel.LocalRankBoard{
 			List: skiplist.New[int64](),
 			Meta: make(map[int64]*rank.SlgRankEntry),
 		}
-		state.Boards[rankType] = board
+		rankState.Boards[rankType] = rankBoard
 	}
-	return board
+	return rankBoard
 }
 
 /*
 功能: ensureLoaded 若 Actor 内存状态尚未加载则从 MongoDB 懒加载持久化数据
 */
-func (rankManager *RankManager) ensureLoaded(state *rankactor.ServerRankActorState) {
+func (rankManager *RankManager) ensureLoaded(rankState *rankactor.ServerRankActorState) {
 	// 1. 若已完成初始化加载则直接跳过，否则初始化内存容器
-	if state.Loaded {
+	if rankState.Loaded {
 		return
 	}
-	state.Loaded = true
-	state.Boards = make(map[int32]*rankmodel.LocalRankBoard)
+	rankState.Loaded = true
+	rankState.Boards = make(map[int32]*rankmodel.LocalRankBoard)
 	if mongo.Db.DbSlgRank == nil {
 		return
 	}
 	// 2. 从本服 MongoDB 加载全部榜单文档并重建内存跳表与元数据索引
-	docs, err := mongo.Db.DbSlgRank.FindMany(mongo.All[db.DbSlgRank](), mongo.NoSort[db.DbSlgRank](), 20)
+	rankDocs, err := mongo.Db.DbSlgRank.FindMany(mongo.All[db.DbSlgRank](), mongo.NoSort[db.DbSlgRank](), 20)
 	if err != nil {
 		return
 	}
-	for _, doc := range docs {
-		board := ensureLocalBoard(state, doc.RankType)
-		for i := range doc.Entries {
-			entry := doc.Entries[i]
-			copied := entry
-			board.Meta[entry.EntityID] = &copied
-			board.List.Upsert(entry.EntityID, entry.Score, entry.UpdatedAt)
+	for _, rankDoc := range rankDocs {
+		rankBoard := ensureLocalBoard(rankState, rankDoc.RankType)
+		for i := range rankDoc.Entries {
+			entry := rankDoc.Entries[i]
+			copiedEntry := entry
+			rankBoard.Meta[entry.EntityID] = &copiedEntry
+			rankBoard.List.Upsert(entry.EntityID, entry.Score, entry.UpdatedAt)
 		}
 	}
 }
@@ -71,30 +71,30 @@ func (rankManager *RankManager) ensureLoaded(state *rankactor.ServerRankActorSta
 /*
 功能: flushAll 将内存中全部脏排行榜快照批量持久化落盘至 MongoDB
 */
-func (rankManager *RankManager) flushAll(state *rankactor.ServerRankActorState, force bool) {
+func (rankManager *RankManager) flushAll(rankState *rankactor.ServerRankActorState, force bool) {
 	// 1. 校验数据库句柄与榜单状态表可用性
-	if mongo.Db.DbSlgRank == nil || state.Boards == nil {
+	if mongo.Db.DbSlgRank == nil || rankState.Boards == nil {
 		return
 	}
 	// 2. 遍历各内存榜单，将脏榜（或强制刷盘时的全量榜单）按跳表顺序落盘至 MongoDB
-	nowMs := clock.NowMillis()
-	for rankType, board := range state.Boards {
-		if !force && !board.Dirty {
+	nowMillis := clock.NowMillis()
+	for rankType, rankBoard := range rankState.Boards {
+		if !force && !rankBoard.Dirty {
 			continue
 		}
-		all := board.List.All()
-		entries := make([]rank.SlgRankEntry, 0, len(all))
-		for _, item := range all {
-			if meta := board.Meta[item.Key]; meta != nil {
+		allItems := rankBoard.List.All()
+		entries := make([]rank.SlgRankEntry, 0, len(allItems))
+		for _, item := range allItems {
+			if meta := rankBoard.Meta[item.Key]; meta != nil {
 				entries = append(entries, *meta)
 			}
 		}
 		_ = mongo.Db.DbSlgRank.Replace(rankType, &db.DbSlgRank{
 			RankType:  rankType,
 			Entries:   entries,
-			UpdatedAt: nowMs,
+			UpdatedAt: nowMillis,
 		})
-		board.Dirty = false
+		rankBoard.Dirty = false
 	}
 }
 
@@ -102,27 +102,27 @@ func (rankManager *RankManager) flushAll(state *rankactor.ServerRankActorState, 
 功能: HandleUpsertServerRankScore 更新或插入本服排行榜实体积分与展示元数据
 */
 func (rankManager *RankManager) HandleUpsertServerRankScore(
-	rankActor *rankactor.ServerRankActor,
-	ask *rpcpb.ServerRankUpsertAsk,
+	serverRankActor *rankactor.ServerRankActor,
+	serverRankUpsertAsk *rpcpb.ServerRankUpsertAsk,
 ) (*rpcpb.ServerRankUpsertAnswer, error) {
 	// 1. 懒加载榜单并校验实体 ID 有效性
-	rankManager.ensureLoaded(rankActor.State)
-	if ask.GetEntityId() <= 0 {
+	rankManager.ensureLoaded(serverRankActor.State)
+	if serverRankUpsertAsk.GetEntityId() <= 0 {
 		return &rpcpb.ServerRankUpsertAnswer{Ok: true}, nil
 	}
 	// 2. 更新实体展示元数据、写入跳表分值并标记榜单为脏
-	nowMs := clock.NowMillis()
-	board := ensureLocalBoard(rankActor.State, ask.GetRankType())
-	board.Meta[ask.GetEntityId()] = &rank.SlgRankEntry{
-		EntityID:  ask.GetEntityId(),
-		Name:      ask.GetName(),
-		Tag:       ask.GetTag(),
-		SectorID:  ask.GetSectorId(),
-		Score:     ask.GetScore(),
-		UpdatedAt: nowMs,
+	nowMillis := clock.NowMillis()
+	rankBoard := ensureLocalBoard(serverRankActor.State, serverRankUpsertAsk.GetRankType())
+	rankBoard.Meta[serverRankUpsertAsk.GetEntityId()] = &rank.SlgRankEntry{
+		EntityID:  serverRankUpsertAsk.GetEntityId(),
+		Name:      serverRankUpsertAsk.GetName(),
+		Tag:       serverRankUpsertAsk.GetTag(),
+		SectorID:  serverRankUpsertAsk.GetSectorId(),
+		Score:     serverRankUpsertAsk.GetScore(),
+		UpdatedAt: nowMillis,
 	}
-	board.List.Upsert(ask.GetEntityId(), ask.GetScore(), nowMs)
-	board.Dirty = true
+	rankBoard.List.Upsert(serverRankUpsertAsk.GetEntityId(), serverRankUpsertAsk.GetScore(), nowMillis)
+	rankBoard.Dirty = true
 	return &rpcpb.ServerRankUpsertAnswer{Ok: true}, nil
 }
 
@@ -130,25 +130,25 @@ func (rankManager *RankManager) HandleUpsertServerRankScore(
 功能: HandleDeleteServerRankEntity 从本服指定榜单或全部榜单摘除已迁出或失效实体
 */
 func (rankManager *RankManager) HandleDeleteServerRankEntity(
-	rankActor *rankactor.ServerRankActor,
-	ask *rpcpb.ServerRankDeleteAsk,
+	serverRankActor *rankactor.ServerRankActor,
+	serverRankDeleteAsk *rpcpb.ServerRankDeleteAsk,
 ) (*rpcpb.ServerRankDeleteAnswer, error) {
 	// 1. 确保本服榜单已从数据库懒加载完毕
-	rankManager.ensureLoaded(rankActor.State)
-	state := rankActor.State
+	rankManager.ensureLoaded(serverRankActor.State)
+	rankState := serverRankActor.State
 	// 2. 按是否指定榜单类型执行全榜摘除或单榜摘除，并清理元数据与标记脏态
-	if ask.GetRankType() <= 0 {
-		for _, board := range state.Boards {
-			if board.List.Delete(ask.GetEntityId()) {
-				delete(board.Meta, ask.GetEntityId())
-				board.Dirty = true
+	if serverRankDeleteAsk.GetRankType() <= 0 {
+		for _, rankBoard := range rankState.Boards {
+			if rankBoard.List.Delete(serverRankDeleteAsk.GetEntityId()) {
+				delete(rankBoard.Meta, serverRankDeleteAsk.GetEntityId())
+				rankBoard.Dirty = true
 			}
 		}
 	} else {
-		board := ensureLocalBoard(state, ask.GetRankType())
-		if board.List.Delete(ask.GetEntityId()) {
-			delete(board.Meta, ask.GetEntityId())
-			board.Dirty = true
+		rankBoard := ensureLocalBoard(rankState, serverRankDeleteAsk.GetRankType())
+		if rankBoard.List.Delete(serverRankDeleteAsk.GetEntityId()) {
+			delete(rankBoard.Meta, serverRankDeleteAsk.GetEntityId())
+			rankBoard.Dirty = true
 		}
 	}
 	return &rpcpb.ServerRankDeleteAnswer{Ok: true}, nil
@@ -158,22 +158,22 @@ func (rankManager *RankManager) HandleDeleteServerRankEntity(
 功能: HandleQueryServerRankBoard 查询本服指定榜单 Top-N 与自身当前名次
 */
 func (rankManager *RankManager) HandleQueryServerRankBoard(
-	rankActor *rankactor.ServerRankActor,
-	ask *rpcpb.ServerRankQueryAsk,
+	serverRankActor *rankactor.ServerRankActor,
+	serverRankQueryAsk *rpcpb.ServerRankQueryAsk,
 ) (*rpcpb.ServerRankQueryAnswer, error) {
 	// 1. 懒加载榜单并从内存跳表读取 Top-N 列表
-	rankManager.ensureLoaded(rankActor.State)
-	topN := int(ask.GetTopN())
+	rankManager.ensureLoaded(serverRankActor.State)
+	topN := int(serverRankQueryAsk.GetTopN())
 	if topN <= 0 || topN > 100 {
 		topN = 50
 	}
-	board := ensureLocalBoard(rankActor.State, ask.GetRankType())
-	top := board.List.TopN(topN)
-	entries := make([]*clientpb.RankEntry, 0, len(top))
-	for idx, item := range top {
-		meta := board.Meta[item.Key]
+	rankBoard := ensureLocalBoard(serverRankActor.State, serverRankQueryAsk.GetRankType())
+	topItems := rankBoard.List.TopN(topN)
+	entries := make([]*clientpb.RankEntry, 0, len(topItems))
+	for index, item := range topItems {
+		meta := rankBoard.Meta[item.Key]
 		entry := &clientpb.RankEntry{
-			Rank:      int32(idx + 1),
+			Rank:      int32(index + 1),
 			EntityId:  item.Key,
 			Score:     item.Score,
 			UpdatedAt: item.UpdatedAt,
@@ -188,12 +188,12 @@ func (rankManager *RankManager) HandleQueryServerRankBoard(
 
 	// 2. 若指定查询实体则额外获取其自身排名条目
 	var myEntry *clientpb.RankEntry
-	if ask.GetEntityId() > 0 {
-		if rankPos, item, ok := board.List.GetRank(ask.GetEntityId()); ok {
-			meta := board.Meta[ask.GetEntityId()]
+	if serverRankQueryAsk.GetEntityId() > 0 {
+		if rankPosition, item, ok := rankBoard.List.GetRank(serverRankQueryAsk.GetEntityId()); ok {
+			meta := rankBoard.Meta[serverRankQueryAsk.GetEntityId()]
 			myEntry = &clientpb.RankEntry{
-				Rank:      int32(rankPos),
-				EntityId:  ask.GetEntityId(),
+				Rank:      int32(rankPosition),
+				EntityId:  serverRankQueryAsk.GetEntityId(),
 				Score:     item.Score,
 				UpdatedAt: item.UpdatedAt,
 			}
@@ -206,34 +206,34 @@ func (rankManager *RankManager) HandleQueryServerRankBoard(
 	}
 
 	// 3. 序列化客户端排行榜响应并返回
-	raw, _ := proto.Marshal(&clientpb.RankListResp{
+	payloadBytes, _ := proto.Marshal(&clientpb.RankListResp{
 		Code:     clientpb.ErrorCode_ERROR_CODE_OK,
-		RankType: clientpb.RankType(ask.GetRankType()),
+		RankType: clientpb.RankType(serverRankQueryAsk.GetRankType()),
 		Entries:  entries,
 		MyEntry:  myEntry,
 	})
-	return &rpcpb.ServerRankQueryAnswer{Ok: true, PayloadRaw: raw}, nil
+	return &rpcpb.ServerRankQueryAnswer{Ok: true, PayloadRaw: payloadBytes}, nil
 }
 
 /*
 功能: HandleFlushServerRankBoards 30 秒周期将脏本服排行榜快照持久化至 MongoDB
 */
 func (rankManager *RankManager) HandleFlushServerRankBoards(
-	rankActor *rankactor.ServerRankActor,
+	serverRankActor *rankactor.ServerRankActor,
 	_ *rpcpb.ServerRankFlushAsk,
 ) (*rpcpb.ServerRankFlushAnswer, error) {
-	rankManager.ensureLoaded(rankActor.State)
-	rankManager.flushAll(rankActor.State, false)
+	rankManager.ensureLoaded(serverRankActor.State)
+	rankManager.flushAll(serverRankActor.State, false)
 	return &rpcpb.ServerRankFlushAnswer{Ok: true}, nil
 }
 
 /*
 功能: HandleShutdownServerRank 停服全量刷盘并关闭 ServerRankActor
 */
-func (rankManager *RankManager) HandleShutdownServerRank(rankActor *rankactor.ServerRankActor) (*rpcpb.ServerRankShutdownAnswer, error) {
-	if rankActor.State != nil {
-		rankManager.flushAll(rankActor.State, true)
+func (rankManager *RankManager) HandleShutdownServerRank(serverRankActor *rankactor.ServerRankActor) (*rpcpb.ServerRankShutdownAnswer, error) {
+	if serverRankActor.State != nil {
+		rankManager.flushAll(serverRankActor.State, true)
 	}
-	rankActor.Close()
+	serverRankActor.Close()
 	return &rpcpb.ServerRankShutdownAnswer{Ok: true}, nil
 }

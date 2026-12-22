@@ -101,11 +101,11 @@ func UpdateAllianceReplaceSpec(rawSpec string) (AllianceRoutingSnapshot, error) 
 func CallGame[Req any, Resp any](
 	serverID int32,
 	method func(rpcpb.GameRpcServiceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
-	req Req,
+	rpcRequest Req,
 ) (Resp, error) {
 	return CallNode(defaultCluster(), etcd.NodeKindGame, serverID, rpcpb.NewGameRpcServiceClient,
-		func(ctx context.Context, stub rpcpb.GameRpcServiceClient) (Resp, error) {
-			return method(stub, ctx, req)
+		func(callContext context.Context, gameRpcClient rpcpb.GameRpcServiceClient) (Resp, error) {
+			return method(gameRpcClient, callContext, rpcRequest)
 		},
 	)
 }
@@ -116,14 +116,14 @@ func CallGame[Req any, Resp any](
 func PostGame[Req any, Resp any](
 	serverID int32,
 	method func(rpcpb.GameRpcServiceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
-	req Req,
+	rpcRequest Req,
 ) {
 	if !HasDefaultCluster() {
 		return
 	}
 	PostNode(defaultCluster(), "PostGame", etcd.NodeKindGame, serverID, rpcpb.NewGameRpcServiceClient,
-		func(ctx context.Context, stub rpcpb.GameRpcServiceClient) error {
-			_, err := method(stub, ctx, req)
+		func(callContext context.Context, gameRpcClient rpcpb.GameRpcServiceClient) error {
+			_, err := method(gameRpcClient, callContext, rpcRequest)
 			return err
 		},
 	)
@@ -134,10 +134,10 @@ func PostGame[Req any, Resp any](
 */
 func BroadcastGames[Req any, Resp any](
 	method func(rpcpb.GameRpcServiceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
-	req Req,
+	rpcRequest Req,
 ) {
 	for _, gameNode := range ListHealthyNodes(etcd.NodeKindGame) {
-		PostGame(gameNode.RoutingID(), method, req)
+		PostGame(gameNode.RoutingID(), method, rpcRequest)
 	}
 }
 
@@ -147,16 +147,16 @@ func BroadcastGames[Req any, Resp any](
 func CallAlliance[Req any, Resp any](
 	sectorID int32,
 	method func(rpcpb.AllianceRpcServiceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
-	req Req,
+	rpcRequest Req,
 ) (Resp, error) {
-	var zero Resp
+	var zeroResponse Resp
 	nodeID, err := PickAllianceNodeID(sectorID)
 	if err != nil {
-		return zero, err
+		return zeroResponse, err
 	}
 	return CallNode(defaultCluster(), etcd.NodeKindAlliance, nodeID, rpcpb.NewAllianceRpcServiceClient,
-		func(ctx context.Context, stub rpcpb.AllianceRpcServiceClient) (Resp, error) {
-			return method(stub, ctx, req)
+		func(callContext context.Context, allianceRpcClient rpcpb.AllianceRpcServiceClient) (Resp, error) {
+			return method(allianceRpcClient, callContext, rpcRequest)
 		},
 	)
 }
@@ -167,7 +167,7 @@ func CallAlliance[Req any, Resp any](
 func PostAlliance[Req any, Resp any](
 	sectorID int32,
 	method func(rpcpb.AllianceRpcServiceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
-	req Req,
+	rpcRequest Req,
 ) {
 	if !HasDefaultCluster() {
 		return
@@ -177,8 +177,8 @@ func PostAlliance[Req any, Resp any](
 		return
 	}
 	PostNode(defaultCluster(), "PostAlliance", etcd.NodeKindAlliance, nodeID, rpcpb.NewAllianceRpcServiceClient,
-		func(ctx context.Context, stub rpcpb.AllianceRpcServiceClient) error {
-			_, err := method(stub, ctx, req)
+		func(callContext context.Context, allianceRpcClient rpcpb.AllianceRpcServiceClient) error {
+			_, err := method(allianceRpcClient, callContext, rpcRequest)
 			return err
 		},
 	)
@@ -189,15 +189,15 @@ func PostAlliance[Req any, Resp any](
 */
 func BroadcastAlliances[Req any, Resp any](
 	method func(rpcpb.AllianceRpcServiceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
-	req Req,
+	rpcRequest Req,
 ) {
 	if !HasDefaultCluster() {
 		return
 	}
 	for _, allianceNode := range ListHealthyNodes(etcd.NodeKindAlliance) {
 		PostNode(defaultCluster(), "BroadcastAlliances", etcd.NodeKindAlliance, allianceNode.NodeID, rpcpb.NewAllianceRpcServiceClient,
-			func(ctx context.Context, stub rpcpb.AllianceRpcServiceClient) error {
-				_, err := method(stub, ctx, req)
+			func(callContext context.Context, allianceRpcClient rpcpb.AllianceRpcServiceClient) error {
+				_, err := method(allianceRpcClient, callContext, rpcRequest)
 				return err
 			},
 		)
@@ -209,11 +209,11 @@ func BroadcastAlliances[Req any, Resp any](
 */
 func CallCenter[Req any, Resp any](
 	method func(rpcpb.CenterRpcServiceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
-	req Req,
+	rpcRequest Req,
 ) (Resp, error) {
 	return CallAny(defaultCluster(), etcd.NodeKindCenter, rpcpb.NewCenterRpcServiceClient,
-		func(ctx context.Context, stub rpcpb.CenterRpcServiceClient) (Resp, error) {
-			return method(stub, ctx, req)
+		func(callContext context.Context, centerRpcClient rpcpb.CenterRpcServiceClient) (Resp, error) {
+			return method(centerRpcClient, callContext, rpcRequest)
 		},
 	)
 }
@@ -223,14 +223,14 @@ func CallCenter[Req any, Resp any](
 */
 func PostCenter[Req any, Resp any](
 	method func(rpcpb.CenterRpcServiceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
-	req Req,
+	rpcRequest Req,
 ) {
 	if !HasDefaultCluster() {
 		return
 	}
 	PostAny(defaultCluster(), "PostCenter", etcd.NodeKindCenter, rpcpb.NewCenterRpcServiceClient,
-		func(ctx context.Context, stub rpcpb.CenterRpcServiceClient) error {
-			_, err := method(stub, ctx, req)
+		func(callContext context.Context, centerRpcClient rpcpb.CenterRpcServiceClient) error {
+			_, err := method(centerRpcClient, callContext, rpcRequest)
 			return err
 		},
 	)

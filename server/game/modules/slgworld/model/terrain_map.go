@@ -46,98 +46,98 @@ func SharedTerrainMap() *SlgTerrainMap {
 */
 func NewTerrainMap(mapSize int32, regionGrid int32) *SlgTerrainMap {
 	totalCells := int(mapSize) * int(mapSize)
-	tm := &SlgTerrainMap{
+	terrainMap := &SlgTerrainMap{
 		Size:       mapSize,
 		RegionGrid: regionGrid,
 		RegionSize: mapSize / regionGrid,
 		blocked:    make([]uint64, (totalCells+63)/64),
 	}
 
-	cx := float64(mapSize) / 2.0
-	cy := float64(mapSize) / 2.0
+	centerX := float64(mapSize) / 2.0
+	centerY := float64(mapSize) / 2.0
 
 	// 1. 构建内外两圈天然水系与山脉带，并在四向正交方向留出宽阔石桥咽喉关隘（宽 12 格）
 	for y := int32(0); y < mapSize; y++ {
 		for x := int32(0); x < mapSize; x++ {
-			dx := float64(x) - cx
-			dy := float64(y) - cy
-			dist := math.Hypot(dx, dy)
+			deltaX := float64(x) - centerX
+			deltaY := float64(y) - centerY
+			distance := math.Hypot(deltaX, deltaY)
 
 			// 地图边缘 3 格山脉边界
 			if x < 3 || y < 3 || x >= mapSize-3 || y >= mapSize-3 {
-				tm.setBlocked(x, y, true)
+				terrainMap.setBlocked(x, y, true)
 				continue
 			}
 
 			// 内河圈（半径 118~122，包裹 Zone 3 核心王座区）
-			if dist >= 118 && dist <= 122 {
-				if math.Abs(dx) > 8 && math.Abs(dy) > 8 {
-					tm.setBlocked(x, y, true)
+			if distance >= 118 && distance <= 122 {
+				if math.Abs(deltaX) > 8 && math.Abs(deltaY) > 8 {
+					terrainMap.setBlocked(x, y, true)
 				}
 				continue
 			}
 
 			// 外环山岭带（半径 210~214，分隔 Zone 1 安全区与 Zone 2 争夺区）
-			if dist >= 210 && dist <= 214 {
-				if math.Abs(dx) > 10 && math.Abs(dy) > 10 {
-					tm.setBlocked(x, y, true)
+			if distance >= 210 && distance <= 214 {
+				if math.Abs(deltaX) > 10 && math.Abs(deltaY) > 10 {
+					terrainMap.setBlocked(x, y, true)
 				}
 				continue
 			}
 
 			// 若干点缀性山丘障碍（确定性哈希分布，避开中心广场与道路）
-			if dist > 45 && math.Abs(dx) > 16 && math.Abs(dy) > 16 {
+			if distance > 45 && math.Abs(deltaX) > 16 && math.Abs(deltaY) > 16 {
 				if ((x/18*31+y/18*17)%29 == 0) && (x%18 >= 7 && x%18 <= 9) && (y%18 >= 7 && y%18 <= 9) {
-					tm.setBlocked(x, y, true)
+					terrainMap.setBlocked(x, y, true)
 				}
 			}
 		}
 	}
 
 	// 2. 确定中心 4×4 帝国王座 + 4 座跨河石桥关隘 + 4 座增益圣坛
-	mid := mapSize / 2
+	midTile := mapSize / 2
 	wonderType := int32(clientpb.SlgMapObjType_SLG_MAP_OBJ_WONDER)
 	passGateType := int32(clientpb.SlgMapObjType_SLG_MAP_OBJ_PASS_GATE)
 	altarType := int32(clientpb.SlgMapObjType_SLG_MAP_OBJ_ALTAR)
-	tm.Strategics = []StrategicPoint{
-		{ObjType: wonderType, ConfigID: 1201, Name: "帝国王座奇观", X: mid - 2, Y: mid - 2, Footprint: 4},
-		{ObjType: passGateType, ConfigID: 1001, Name: "北境石桥关隘", X: mid - 1, Y: mid - 120, Footprint: 2},
-		{ObjType: passGateType, ConfigID: 1001, Name: "南境石桥关隘", X: mid - 1, Y: mid + 118, Footprint: 2},
-		{ObjType: passGateType, ConfigID: 1001, Name: "西境石桥关隘", X: mid - 120, Y: mid - 1, Footprint: 2},
-		{ObjType: passGateType, ConfigID: 1001, Name: "东境石桥关隘", X: mid + 118, Y: mid - 1, Footprint: 2},
-		{ObjType: altarType, ConfigID: 1101, Name: "烈焰圣坛", X: mid - 60, Y: mid - 60, Footprint: 2},
-		{ObjType: altarType, ConfigID: 1101, Name: "风暴圣坛", X: mid + 58, Y: mid - 60, Footprint: 2},
-		{ObjType: altarType, ConfigID: 1101, Name: "圣光圣坛", X: mid - 60, Y: mid + 58, Footprint: 2},
-		{ObjType: altarType, ConfigID: 1101, Name: "大地圣坛", X: mid + 58, Y: mid + 58, Footprint: 2},
+	terrainMap.Strategics = []StrategicPoint{
+		{ObjType: wonderType, ConfigID: 1201, Name: "帝国王座奇观", X: midTile - 2, Y: midTile - 2, Footprint: 4},
+		{ObjType: passGateType, ConfigID: 1001, Name: "北境石桥关隘", X: midTile - 1, Y: midTile - 120, Footprint: 2},
+		{ObjType: passGateType, ConfigID: 1001, Name: "南境石桥关隘", X: midTile - 1, Y: midTile + 118, Footprint: 2},
+		{ObjType: passGateType, ConfigID: 1001, Name: "西境石桥关隘", X: midTile - 120, Y: midTile - 1, Footprint: 2},
+		{ObjType: passGateType, ConfigID: 1001, Name: "东境石桥关隘", X: midTile + 118, Y: midTile - 1, Footprint: 2},
+		{ObjType: altarType, ConfigID: 1101, Name: "烈焰圣坛", X: midTile - 60, Y: midTile - 60, Footprint: 2},
+		{ObjType: altarType, ConfigID: 1101, Name: "风暴圣坛", X: midTile + 58, Y: midTile - 60, Footprint: 2},
+		{ObjType: altarType, ConfigID: 1101, Name: "圣光圣坛", X: midTile - 60, Y: midTile + 58, Footprint: 2},
+		{ObjType: altarType, ConfigID: 1101, Name: "大地圣坛", X: midTile + 58, Y: midTile + 58, Footprint: 2},
 	}
 
 	// 确保所有战略据点周边 3 格通畅
-	for _, sp := range tm.Strategics {
-		for dy := int32(-3); dy <= sp.Footprint+2; dy++ {
-			for dx := int32(-3); dx <= sp.Footprint+2; dx++ {
-				if tm.InBounds(sp.X+dx, sp.Y+dy) {
-					tm.setBlocked(sp.X+dx, sp.Y+dy, false)
+	for _, strategicPoint := range terrainMap.Strategics {
+		for offsetY := int32(-3); offsetY <= strategicPoint.Footprint+2; offsetY++ {
+			for offsetX := int32(-3); offsetX <= strategicPoint.Footprint+2; offsetX++ {
+				if terrainMap.InBounds(strategicPoint.X+offsetX, strategicPoint.Y+offsetY) {
+					terrainMap.setBlocked(strategicPoint.X+offsetX, strategicPoint.Y+offsetY, false)
 				}
 			}
 		}
 	}
-	return tm
+	return terrainMap
 }
 
 /*
 功能: setBlocked 将地形网格指定坐标标记为障碍物不可通行
 */
-func (slgTerrainMap *SlgTerrainMap) setBlocked(x, y int32, val bool) {
+func (slgTerrainMap *SlgTerrainMap) setBlocked(x, y int32, blocked bool) {
 	if !slgTerrainMap.InBounds(x, y) {
 		return
 	}
-	idx := int(y)*int(slgTerrainMap.Size) + int(x)
-	word := idx >> 6
-	bit := uint64(1) << uint(idx&63)
-	if val {
-		slgTerrainMap.blocked[word] |= bit
+	tileIndex := int(y)*int(slgTerrainMap.Size) + int(x)
+	wordIndex := tileIndex >> 6
+	bitMask := uint64(1) << uint(tileIndex&63)
+	if blocked {
+		slgTerrainMap.blocked[wordIndex] |= bitMask
 	} else {
-		slgTerrainMap.blocked[word] &^= bit
+		slgTerrainMap.blocked[wordIndex] &^= bitMask
 	}
 }
 
@@ -155,8 +155,8 @@ func (slgTerrainMap *SlgTerrainMap) IsBlocked(x, y int32) bool {
 	if !slgTerrainMap.InBounds(x, y) {
 		return true
 	}
-	idx := int(y)*int(slgTerrainMap.Size) + int(x)
-	return (slgTerrainMap.blocked[idx>>6] & (uint64(1) << uint(idx&63))) != 0
+	tileIndex := int(y)*int(slgTerrainMap.Size) + int(x)
+	return (slgTerrainMap.blocked[tileIndex>>6] & (uint64(1) << uint(tileIndex&63))) != 0
 }
 
 /*
@@ -166,9 +166,9 @@ func (slgTerrainMap *SlgTerrainMap) IsFootprintPassable(x, y, footprint int32) b
 	if footprint <= 0 {
 		footprint = 1
 	}
-	for dy := int32(0); dy < footprint; dy++ {
-		for dx := int32(0); dx < footprint; dx++ {
-			if slgTerrainMap.IsBlocked(x+dx, y+dy) {
+	for offsetY := int32(0); offsetY < footprint; offsetY++ {
+		for offsetX := int32(0); offsetX < footprint; offsetX++ {
+			if slgTerrainMap.IsBlocked(x+offsetX, y+offsetY) {
 				return false
 			}
 		}
@@ -180,13 +180,13 @@ func (slgTerrainMap *SlgTerrainMap) IsFootprintPassable(x, y, footprint int32) b
 功能: ZoneOf 返回坐标所属三层同心生态带（1=外环安全区 2=中环争夺区 3=核心王座区）
 */
 func (slgTerrainMap *SlgTerrainMap) ZoneOf(x, y int32) int32 {
-	cx := float64(slgTerrainMap.Size) / 2.0
-	cy := float64(slgTerrainMap.Size) / 2.0
-	dist := math.Hypot(float64(x)-cx, float64(y)-cy)
-	if dist <= 120 {
+	centerX := float64(slgTerrainMap.Size) / 2.0
+	centerY := float64(slgTerrainMap.Size) / 2.0
+	distance := math.Hypot(float64(x)-centerX, float64(y)-centerY)
+	if distance <= 120 {
 		return 3
 	}
-	if dist <= 212 {
+	if distance <= 212 {
 		return 2
 	}
 	return 1
@@ -196,19 +196,19 @@ func (slgTerrainMap *SlgTerrainMap) ZoneOf(x, y int32) int32 {
 功能: RegionOf 返回坐标所属 Region 分块坐标 (rx, ry)（0..5）
 */
 func (slgTerrainMap *SlgTerrainMap) RegionOf(x, y int32) (int32, int32) {
-	rx := x / slgTerrainMap.RegionSize
-	ry := y / slgTerrainMap.RegionSize
-	if rx < 0 {
-		rx = 0
+	regionX := x / slgTerrainMap.RegionSize
+	regionY := y / slgTerrainMap.RegionSize
+	if regionX < 0 {
+		regionX = 0
 	}
-	if rx >= slgTerrainMap.RegionGrid {
-		rx = slgTerrainMap.RegionGrid - 1
+	if regionX >= slgTerrainMap.RegionGrid {
+		regionX = slgTerrainMap.RegionGrid - 1
 	}
-	if ry < 0 {
-		ry = 0
+	if regionY < 0 {
+		regionY = 0
 	}
-	if ry >= slgTerrainMap.RegionGrid {
-		ry = slgTerrainMap.RegionGrid - 1
+	if regionY >= slgTerrainMap.RegionGrid {
+		regionY = slgTerrainMap.RegionGrid - 1
 	}
-	return rx, ry
+	return regionX, regionY
 }

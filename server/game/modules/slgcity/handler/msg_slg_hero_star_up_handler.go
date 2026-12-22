@@ -16,6 +16,6 @@ type MsgSlgHeroStarUpHandler struct {
 /*
 功能: Handle 消耗英雄信物提升星级并重算属性战力
 */
-func (msgSlgHeroStarUpHandler *MsgSlgHeroStarUpHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgHeroStarUpReq) {
-	msgSlgHeroStarUpHandler.slgCityService.HandleHeroStarUp(playerActor, request)
+func (msgSlgHeroStarUpHandler *MsgSlgHeroStarUpHandler) Handle(playerActor *playeractor.PlayerActor, slgHeroStarUpReq *clientpb.SlgHeroStarUpReq) {
+	msgSlgHeroStarUpHandler.slgCityService.HandleHeroStarUp(playerActor, slgHeroStarUpReq)
 }

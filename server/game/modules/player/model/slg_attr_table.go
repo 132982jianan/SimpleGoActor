@@ -36,16 +36,16 @@ func NewSlgAttrTable() *SlgAttrTable {
 /*
 功能: SetSource 精准设置某个 (sourceType, sourceKey) 对应的全部属性（自动清除该 key 旧属性零残留）
 */
-func (slgAttrTable *SlgAttrTable) SetSource(sourceType int32, sourceKey string, attrs map[int32]int64) {
+func (slgAttrTable *SlgAttrTable) SetSource(sourceType int32, sourceKey string, attributes map[int32]int64) {
 	// 1. 先移除该 (sourceType, sourceKey) 在所有 attrType 中的旧值
-	for _, srcMap := range slgAttrTable.data {
-		if keyMap, ok := srcMap[sourceType]; ok {
+	for _, sourceMap := range slgAttrTable.data {
+		if keyMap, ok := sourceMap[sourceType]; ok {
 			delete(keyMap, sourceKey)
 		}
 	}
 	// 2. 写入新值
-	for attrType, val := range attrs {
-		if val == 0 {
+	for attrType, value := range attributes {
+		if value == 0 {
 			continue
 		}
 		if slgAttrTable.data[attrType] == nil {
@@ -54,7 +54,7 @@ func (slgAttrTable *SlgAttrTable) SetSource(sourceType int32, sourceKey string, 
 		if slgAttrTable.data[attrType][sourceType] == nil {
 			slgAttrTable.data[attrType][sourceType] = make(map[string]int64)
 		}
-		slgAttrTable.data[attrType][sourceType][sourceKey] = val
+		slgAttrTable.data[attrType][sourceType][sourceKey] = value
 	}
 }
 
@@ -62,8 +62,8 @@ func (slgAttrTable *SlgAttrTable) SetSource(sourceType int32, sourceKey string, 
 功能: ClearSourceType 整体清空某一来源类型（如退盟时瞬间清空全部 AllianceTech 来源零残留）
 */
 func (slgAttrTable *SlgAttrTable) ClearSourceType(sourceType int32) {
-	for _, srcMap := range slgAttrTable.data {
-		delete(srcMap, sourceType)
+	for _, sourceMap := range slgAttrTable.data {
+		delete(sourceMap, sourceType)
 	}
 }
 
@@ -71,11 +71,11 @@ func (slgAttrTable *SlgAttrTable) ClearSourceType(sourceType int32) {
 功能: Sum 返回指定属性类型的全来源聚合总值
 */
 func (slgAttrTable *SlgAttrTable) Sum(attrType int32) int64 {
-	srcMap := slgAttrTable.data[attrType]
+	sourceMap := slgAttrTable.data[attrType]
 	var total int64
-	for _, keyMap := range srcMap {
-		for _, v := range keyMap {
-			total += v
+	for _, keyMap := range sourceMap {
+		for _, value := range keyMap {
+			total += value
 		}
 	}
 	return total
@@ -85,13 +85,13 @@ func (slgAttrTable *SlgAttrTable) Sum(attrType int32) int64 {
 功能: SumBySource 返回指定属性类型在特定来源下的分项值
 */
 func (slgAttrTable *SlgAttrTable) SumBySource(attrType int32, sourceType int32) int64 {
-	srcMap := slgAttrTable.data[attrType]
-	if srcMap == nil {
+	sourceMap := slgAttrTable.data[attrType]
+	if sourceMap == nil {
 		return 0
 	}
 	var total int64
-	for _, v := range srcMap[sourceType] {
-		total += v
+	for _, value := range sourceMap[sourceType] {
+		total += value
 	}
 	return total
 }
@@ -120,25 +120,25 @@ func (slgAttrTable *SlgAttrTable) ToBattleSnapshot() world.SlgBattleAttrSnapshot
 */
 func (slgAttrTable *SlgAttrTable) ToAttrPanelProto(totalPower int64, warehouseProtectCap int64) *clientpb.SlgAttrPanel {
 	attrTypes := make([]int32, 0, len(slgAttrTable.data))
-	for at := range slgAttrTable.data {
-		attrTypes = append(attrTypes, at)
+	for attrType := range slgAttrTable.data {
+		attrTypes = append(attrTypes, attrType)
 	}
 	sort.Slice(attrTypes, func(i, j int) bool { return attrTypes[i] < attrTypes[j] })
 
 	entries := make([]*clientpb.SlgAttrSourceEntry, 0, len(attrTypes))
-	for _, at := range attrTypes {
-		total := slgAttrTable.Sum(at)
+	for _, attrType := range attrTypes {
+		total := slgAttrTable.Sum(attrType)
 		if total == 0 {
 			continue
 		}
 		entries = append(entries, &clientpb.SlgAttrSourceEntry{
-			AttrType:     at,
+			AttrType:     attrType,
 			TotalValue:   total,
-			FromBuild:    slgAttrTable.SumBySource(at, AttrSourceBuilding),
-			FromTech:     slgAttrTable.SumBySource(at, AttrSourceTech),
-			FromHero:     slgAttrTable.SumBySource(at, AttrSourceHero),
-			FromAlliance: slgAttrTable.SumBySource(at, AttrSourceAllianceTech),
-			FromBuff:     slgAttrTable.SumBySource(at, AttrSourceItemBuff) + slgAttrTable.SumBySource(at, AttrSourceKingdomBuff),
+			FromBuild:    slgAttrTable.SumBySource(attrType, AttrSourceBuilding),
+			FromTech:     slgAttrTable.SumBySource(attrType, AttrSourceTech),
+			FromHero:     slgAttrTable.SumBySource(attrType, AttrSourceHero),
+			FromAlliance: slgAttrTable.SumBySource(attrType, AttrSourceAllianceTech),
+			FromBuff:     slgAttrTable.SumBySource(attrType, AttrSourceItemBuff) + slgAttrTable.SumBySource(attrType, AttrSourceKingdomBuff),
 		})
 	}
 
@@ -149,14 +149,14 @@ func (slgAttrTable *SlgAttrTable) ToAttrPanelProto(totalPower int64, warehousePr
 	if marchLimit > 5 {
 		marchLimit = 5
 	}
-	hospitalCap := int32(slgAttrTable.Sum(7))
-	if hospitalCap < 2000 {
-		hospitalCap = 2000
+	hospitalCapacity := int32(slgAttrTable.Sum(7))
+	if hospitalCapacity < 2000 {
+		hospitalCapacity = 2000
 	}
 	return &clientpb.SlgAttrPanel{
 		TotalPower:          totalPower,
 		MarchQueueLimit:     marchLimit,
-		HospitalCap:         hospitalCap,
+		HospitalCap:         hospitalCapacity,
 		WarehouseProtectCap: warehouseProtectCap,
 		Entries:             entries,
 	}

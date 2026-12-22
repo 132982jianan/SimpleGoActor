@@ -23,6 +23,6 @@ func (bagService *BagService) HandleBagInfo(playerActor *playeractor.PlayerActor
 /*
 功能: HandleItemUse 使用背包道具（支持资源宝箱、体力药水、和平护盾等）
 */
-func (bagService *BagService) HandleItemUse(playerActor *playeractor.PlayerActor, req *clientpb.ItemUseReq) {
-	bagService.bagManager.HandleItemUse(playerActor, req)
+func (bagService *BagService) HandleItemUse(playerActor *playeractor.PlayerActor, itemUseReq *clientpb.ItemUseReq) {
+	bagService.bagManager.HandleItemUse(playerActor, itemUseReq)
 }

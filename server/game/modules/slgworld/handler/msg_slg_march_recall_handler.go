@@ -16,6 +16,6 @@ type MsgSlgMarchRecallHandler struct {
 /*
 功能: Handle 召回野外行军、采集或交战中脱战撤回主城
 */
-func (msgSlgMarchRecallHandler *MsgSlgMarchRecallHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgMarchRecallReq) {
-	msgSlgMarchRecallHandler.slgWorldService.HandleMarchRecall(playerActor, request)
+func (msgSlgMarchRecallHandler *MsgSlgMarchRecallHandler) Handle(playerActor *playeractor.PlayerActor, slgMarchRecallReq *clientpb.SlgMarchRecallReq) {
+	msgSlgMarchRecallHandler.slgWorldService.HandleMarchRecall(playerActor, slgMarchRecallReq)
 }

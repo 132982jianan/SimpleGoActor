@@ -15,22 +15,22 @@ type GmService struct {
 /*
 功能: HandleClockAdvance 推进或重置全集群逻辑时钟
 */
-func (gmService *GmService) HandleClockAdvance(request *model.GmClockAdvanceRequest) (*model.GmClockAdvanceResponse, error) {
-	return gmService.gmManager.HandleClockAdvance(request)
+func (gmService *GmService) HandleClockAdvance(gmClockAdvanceRequest *model.GmClockAdvanceRequest) (*model.GmClockAdvanceResponse, error) {
+	return gmService.gmManager.HandleClockAdvance(gmClockAdvanceRequest)
 }
 
 /*
 功能: HandleKvkAdvance 推进或切换 KvK 赛程阶段
 */
-func (gmService *GmService) HandleKvkAdvance(request *model.GmKvkAdvanceRequest) (*model.GmKvkAdvanceResponse, error) {
-	return gmService.gmManager.HandleKvkAdvance(request)
+func (gmService *GmService) HandleKvkAdvance(gmKvkAdvanceRequest *model.GmKvkAdvanceRequest) (*model.GmKvkAdvanceResponse, error) {
+	return gmService.gmManager.HandleKvkAdvance(gmKvkAdvanceRequest)
 }
 
 /*
 功能: HandlePlayerGrant 给指定账号或玩家发放资源、道具、兵力与体力
 */
-func (gmService *GmService) HandlePlayerGrant(request *model.GmPlayerGrantRequest) (*model.GmPlayerGrantResponse, error) {
-	return gmService.gmManager.HandlePlayerGrant(request)
+func (gmService *GmService) HandlePlayerGrant(gmPlayerGrantRequest *model.GmPlayerGrantRequest) (*model.GmPlayerGrantResponse, error) {
+	return gmService.gmManager.HandlePlayerGrant(gmPlayerGrantRequest)
 }
 
 /*
@@ -43,6 +43,6 @@ func (gmService *GmService) HandleClusterStatus() *model.GmClusterStatusResponse
 /*
 功能: HandleAllianceReplace 更新 etcd 联盟服热备路由覆写表（对齐 LF replace_server）
 */
-func (gmService *GmService) HandleAllianceReplace(request *model.GmAllianceReplaceRequest) (*model.GmAllianceReplaceResponse, error) {
-	return gmService.gmManager.HandleAllianceReplace(request)
+func (gmService *GmService) HandleAllianceReplace(gmAllianceReplaceRequest *model.GmAllianceReplaceRequest) (*model.GmAllianceReplaceResponse, error) {
+	return gmService.gmManager.HandleAllianceReplace(gmAllianceReplaceRequest)
 }

@@ -16,6 +16,6 @@ type MsgSlgMarchRedirectHandler struct {
 /*
 功能: Handle 支持行军中途改道或 1Hz 战斗中拉扯走位与切换集火目标
 */
-func (msgSlgMarchRedirectHandler *MsgSlgMarchRedirectHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgMarchRedirectReq) {
-	msgSlgMarchRedirectHandler.slgWorldService.HandleMarchRedirect(playerActor, request)
+func (msgSlgMarchRedirectHandler *MsgSlgMarchRedirectHandler) Handle(playerActor *playeractor.PlayerActor, slgMarchRedirectReq *clientpb.SlgMarchRedirectReq) {
+	msgSlgMarchRedirectHandler.slgWorldService.HandleMarchRedirect(playerActor, slgMarchRedirectReq)
 }

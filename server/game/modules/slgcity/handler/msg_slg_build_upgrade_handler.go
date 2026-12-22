@@ -16,6 +16,6 @@ type MsgSlgBuildUpgradeHandler struct {
 /*
 功能: Handle 校验前置等级与资源后开启建筑升级队列
 */
-func (msgSlgBuildUpgradeHandler *MsgSlgBuildUpgradeHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgBuildUpgradeReq) {
-	msgSlgBuildUpgradeHandler.slgCityService.HandleBuildUpgrade(playerActor, request)
+func (msgSlgBuildUpgradeHandler *MsgSlgBuildUpgradeHandler) Handle(playerActor *playeractor.PlayerActor, slgBuildUpgradeReq *clientpb.SlgBuildUpgradeReq) {
+	msgSlgBuildUpgradeHandler.slgCityService.HandleBuildUpgrade(playerActor, slgBuildUpgradeReq)
 }

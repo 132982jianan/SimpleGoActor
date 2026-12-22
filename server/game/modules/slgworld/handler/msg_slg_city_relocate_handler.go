@@ -16,6 +16,6 @@ type MsgSlgCityRelocateHandler struct {
 /*
 功能: Handle 消耗迁城道具执行本服随机、定点或新手主城搬迁
 */
-func (msgSlgCityRelocateHandler *MsgSlgCityRelocateHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgCityRelocateReq) {
-	msgSlgCityRelocateHandler.slgWorldService.HandleCityRelocate(playerActor, request)
+func (msgSlgCityRelocateHandler *MsgSlgCityRelocateHandler) Handle(playerActor *playeractor.PlayerActor, slgCityRelocateReq *clientpb.SlgCityRelocateReq) {
+	msgSlgCityRelocateHandler.slgWorldService.HandleCityRelocate(playerActor, slgCityRelocateReq)
 }

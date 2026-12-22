@@ -31,18 +31,18 @@ type PlayerModel struct {
 功能: NewDefaultPlayerModel 为首次进入该服的新领主构建完整 SLG 初始档案
 */
 func NewDefaultPlayerModel(playerID int64, account string, nickname string, homeSectorID int32, currentServerID int32) *PlayerModel {
-	nowMs := clock.NowMillis()
-	globalCfg := config.Global()
+	nowMillis := clock.NowMillis()
+	globalConfig := config.Global()
 	if nickname == "" {
 		nickname = fmt.Sprintf("领主_%d", playerID%10000)
 	}
 
 	buildings := make(map[int32]int32, 14)
 	collectAt := make(map[int32]int64, 4)
-	for bType := int32(1); bType <= 14; bType++ {
-		buildings[bType] = 1
-		if bType >= 2 && bType <= 5 {
-			collectAt[bType] = nowMs
+	for buildingType := int32(1); buildingType <= 14; buildingType++ {
+		buildings[buildingType] = 1
+		if buildingType >= 2 && buildingType <= 5 {
+			collectAt[buildingType] = nowMillis
 		}
 	}
 
@@ -54,10 +54,10 @@ func NewDefaultPlayerModel(playerID int64, account string, nickname string, home
 
 	// 初始四资源 + 实用新手加速/迁城/护盾/移民令/跨服令/英雄经验书与信物
 	items := map[int32]int64{
-		ItemFood:  globalCfg.SlgInitFood,
-		ItemWood:  globalCfg.SlgInitWood,
-		ItemStone: globalCfg.SlgInitStone,
-		ItemGold:  globalCfg.SlgInitGold,
+		ItemFood:  globalConfig.SlgInitFood,
+		ItemWood:  globalConfig.SlgInitWood,
+		ItemStone: globalConfig.SlgInitStone,
+		ItemGold:  globalConfig.SlgInitGold,
 		50001:     10, // 5m 通用加速
 		50002:     5,  // 15m 通用加速
 		50003:     2,  // 60m 通用加速
@@ -92,7 +92,7 @@ func NewDefaultPlayerModel(playerID int64, account string, nickname string, home
 		},
 	}
 
-	doc := &db.DbPlayer{
+	playerDoc := &db.DbPlayer{
 		PlayerID:        playerID,
 		Account:         account,
 		Nickname:        nickname,
@@ -109,70 +109,70 @@ func NewDefaultPlayerModel(playerID int64, account string, nickname string, home
 			Heroes:             heroes,
 			Presets:            presets,
 			Bookmarks:          []dbplayer.SlgBookmark{},
-			Stamina:            globalCfg.SlgStaminaMax,
-			StaminaUpdatedAtMs: nowMs,
+			Stamina:            globalConfig.SlgStaminaMax,
+			StaminaUpdatedAtMs: nowMillis,
 			WallHP:             10000,
 			MaxWallHP:          10000,
 			AllianceTechLevels: map[int32]int32{},
 		},
-		CreatedAt: nowMs,
-		UpdatedAt: nowMs,
+		CreatedAt: nowMillis,
+		UpdatedAt: nowMillis,
 	}
 
-	player := &PlayerModel{Doc: doc, AttrTable: NewSlgAttrTable()}
-	player.RecalcAllAttrs()
-	return player
+	playerModel := &PlayerModel{Doc: playerDoc, AttrTable: NewSlgAttrTable()}
+	playerModel.RecalcAllAttrs()
+	return playerModel
 }
 
 /*
 功能: WrapPlayerDoc 将持久化 DbPlayer 包装为内存 PlayerModel 并重建 SlgAttrTable
 */
-func WrapPlayerDoc(doc *db.DbPlayer) *PlayerModel {
-	if doc.Items == nil {
-		doc.Items = make(map[int32]int64)
+func WrapPlayerDoc(playerDoc *db.DbPlayer) *PlayerModel {
+	if playerDoc.Items == nil {
+		playerDoc.Items = make(map[int32]int64)
 	}
-	if doc.SlgData.Buildings == nil {
-		doc.SlgData.Buildings = make(map[int32]int32)
+	if playerDoc.SlgData.Buildings == nil {
+		playerDoc.SlgData.Buildings = make(map[int32]int32)
 	}
-	if doc.SlgData.BuildingCollectAt == nil {
-		doc.SlgData.BuildingCollectAt = make(map[int32]int64)
+	if playerDoc.SlgData.BuildingCollectAt == nil {
+		playerDoc.SlgData.BuildingCollectAt = make(map[int32]int64)
 	}
-	if doc.SlgData.TechLevels == nil {
-		doc.SlgData.TechLevels = make(map[int32]int32)
+	if playerDoc.SlgData.TechLevels == nil {
+		playerDoc.SlgData.TechLevels = make(map[int32]int32)
 	}
-	if doc.SlgData.IdleTroops == nil {
-		doc.SlgData.IdleTroops = make(map[int32]int32)
+	if playerDoc.SlgData.IdleTroops == nil {
+		playerDoc.SlgData.IdleTroops = make(map[int32]int32)
 	}
-	if doc.SlgData.WoundedTroops == nil {
-		doc.SlgData.WoundedTroops = make(map[int32]int32)
+	if playerDoc.SlgData.WoundedTroops == nil {
+		playerDoc.SlgData.WoundedTroops = make(map[int32]int32)
 	}
-	if doc.SlgData.Heroes == nil {
-		doc.SlgData.Heroes = make(map[int32]*dbplayer.SlgHero)
+	if playerDoc.SlgData.Heroes == nil {
+		playerDoc.SlgData.Heroes = make(map[int32]*dbplayer.SlgHero)
 	}
-	if doc.SlgData.AllianceTechLevels == nil {
-		doc.SlgData.AllianceTechLevels = make(map[int32]int32)
+	if playerDoc.SlgData.AllianceTechLevels == nil {
+		playerDoc.SlgData.AllianceTechLevels = make(map[int32]int32)
 	}
-	player := &PlayerModel{Doc: doc, AttrTable: NewSlgAttrTable()}
-	player.RecalcAllAttrs()
-	return player
+	playerModel := &PlayerModel{Doc: playerDoc, AttrTable: NewSlgAttrTable()}
+	playerModel.RecalcAllAttrs()
+	return playerModel
 }
 
 /*
 功能: BuildingCfg 查找指定建筑类型与等级的 Luban 配置
 */
-func BuildingCfg(bType int32, level int32) *xls.SlgBuildingConfig {
-	return config.Tables().TbSlgBuildingConfig.Get(bType*100 + level)
+func BuildingCfg(buildingType int32, level int32) *xls.SlgBuildingConfig {
+	return config.Tables().TbSlgBuildingConfig.Get(buildingType*100 + level)
 }
 
 /*
 功能: CastleLevel 返回主城大厅当前等级
 */
 func (playerModel *PlayerModel) CastleLevel() int32 {
-	lv := playerModel.Doc.SlgData.Buildings[1]
-	if lv <= 0 {
+	level := playerModel.Doc.SlgData.Buildings[1]
+	if level <= 0 {
 		return 1
 	}
-	return lv
+	return level
 }
 
 /*
@@ -199,16 +199,16 @@ func (playerModel *PlayerModel) AddItem(itemID int32, delta int64) int64 {
 	if delta == 0 {
 		return playerModel.Doc.Items[itemID]
 	}
-	next := playerModel.Doc.Items[itemID] + delta
-	if next < 0 {
-		next = 0
+	nextCount := playerModel.Doc.Items[itemID] + delta
+	if nextCount < 0 {
+		nextCount = 0
 	}
-	if next == 0 {
+	if nextCount == 0 {
 		delete(playerModel.Doc.Items, itemID)
 	} else {
-		playerModel.Doc.Items[itemID] = next
+		playerModel.Doc.Items[itemID] = nextCount
 	}
-	return next
+	return nextCount
 }
 
 /*
@@ -252,94 +252,94 @@ func (playerModel *PlayerModel) ConsumeResources(food, wood, stone, gold int64) 
 /*
 功能: RefreshStamina 按 GameClock 恢复行军体力
 */
-func (playerModel *PlayerModel) RefreshStamina(nowMs int64) {
-	globalCfg := config.Global()
-	maxStamina := globalCfg.SlgStaminaMax
+func (playerModel *PlayerModel) RefreshStamina(nowMillis int64) {
+	globalConfig := config.Global()
+	maxStamina := globalConfig.SlgStaminaMax
 	if maxStamina <= 0 {
 		maxStamina = 200
 	}
-	recoverSec := int64(globalCfg.SlgStaminaRecoverSec)
-	if recoverSec <= 0 {
-		recoverSec = 180
+	recoverSeconds := int64(globalConfig.SlgStaminaRecoverSec)
+	if recoverSeconds <= 0 {
+		recoverSeconds = 180
 	}
 	if playerModel.Doc.SlgData.Stamina >= maxStamina {
-		playerModel.Doc.SlgData.StaminaUpdatedAtMs = nowMs
+		playerModel.Doc.SlgData.StaminaUpdatedAtMs = nowMillis
 		return
 	}
 	if playerModel.Doc.SlgData.StaminaUpdatedAtMs <= 0 {
-		playerModel.Doc.SlgData.StaminaUpdatedAtMs = nowMs
+		playerModel.Doc.SlgData.StaminaUpdatedAtMs = nowMillis
 		return
 	}
-	elapsedMs := nowMs - playerModel.Doc.SlgData.StaminaUpdatedAtMs
-	if elapsedMs <= 0 {
+	elapsedMillis := nowMillis - playerModel.Doc.SlgData.StaminaUpdatedAtMs
+	if elapsedMillis <= 0 {
 		return
 	}
-	gained := int32(elapsedMs / (recoverSec * 1000))
-	if gained > 0 {
-		playerModel.Doc.SlgData.Stamina += gained
+	gainedStamina := int32(elapsedMillis / (recoverSeconds * 1000))
+	if gainedStamina > 0 {
+		playerModel.Doc.SlgData.Stamina += gainedStamina
 		if playerModel.Doc.SlgData.Stamina > maxStamina {
 			playerModel.Doc.SlgData.Stamina = maxStamina
 		}
-		playerModel.Doc.SlgData.StaminaUpdatedAtMs += int64(gained) * recoverSec * 1000
+		playerModel.Doc.SlgData.StaminaUpdatedAtMs += int64(gainedStamina) * recoverSeconds * 1000
 	}
 }
 
 /*
 功能: PendingResourceForBuilding 计算指定资源建筑离线累计产出（上限 12 小时）
 */
-func (playerModel *PlayerModel) PendingResourceForBuilding(bType int32, nowMs int64) int64 {
-	if bType < 2 || bType > 5 {
+func (playerModel *PlayerModel) PendingResourceForBuilding(buildingType int32, nowMillis int64) int64 {
+	if buildingType < 2 || buildingType > 5 {
 		return 0
 	}
-	lv := playerModel.Doc.SlgData.Buildings[bType]
-	if lv <= 0 {
+	level := playerModel.Doc.SlgData.Buildings[buildingType]
+	if level <= 0 {
 		return 0
 	}
-	cfg := BuildingCfg(bType, lv)
-	if cfg == nil || cfg.AttrValue <= 0 {
+	buildingConfig := BuildingCfg(buildingType, level)
+	if buildingConfig == nil || buildingConfig.AttrValue <= 0 {
 		return 0
 	}
-	lastAt := playerModel.Doc.SlgData.BuildingCollectAt[bType]
-	if lastAt <= 0 {
-		playerModel.Doc.SlgData.BuildingCollectAt[bType] = nowMs
+	lastCollectAtMillis := playerModel.Doc.SlgData.BuildingCollectAt[buildingType]
+	if lastCollectAtMillis <= 0 {
+		playerModel.Doc.SlgData.BuildingCollectAt[buildingType] = nowMillis
 		return 0
 	}
-	elapsedMs := nowMs - lastAt
-	if elapsedMs <= 0 {
+	elapsedMillis := nowMillis - lastCollectAtMillis
+	if elapsedMillis <= 0 {
 		return 0
 	}
-	const maxOfflineMs = 12 * 3600 * 1000
-	if elapsedMs > maxOfflineMs {
-		elapsedMs = maxOfflineMs
+	const maxOfflineMillis = 12 * 3600 * 1000
+	if elapsedMillis > maxOfflineMillis {
+		elapsedMillis = maxOfflineMillis
 	}
-	hourlyProd := float64(cfg.AttrValue)
-	return int64(hourlyProd * float64(elapsedMs) / float64(3600*1000))
+	hourlyProduction := float64(buildingConfig.AttrValue)
+	return int64(hourlyProduction * float64(elapsedMillis) / float64(3600*1000))
 }
 
 /*
 功能: HeroLeadCapacity 计算单名英雄的统帅带兵上限
 */
 func HeroLeadCapacity(hero *dbplayer.SlgHero) int32 {
-	cfg := config.Tables().TbSlgHeroConfig.Get(hero.HeroID)
-	if cfg == nil {
+	heroConfig := config.Tables().TbSlgHeroConfig.Get(hero.HeroID)
+	if heroConfig == nil {
 		return 2000
 	}
-	return cfg.BaseLeadCap + (hero.Level-1)*cfg.LeadCapPerLv + (hero.Star-1)*cfg.LeadCapPerStar
+	return heroConfig.BaseLeadCap + (hero.Level-1)*heroConfig.LeadCapPerLv + (hero.Star-1)*heroConfig.LeadCapPerStar
 }
 
 /*
 功能: WarehouseProtectCap 返回仓库资源保护上限
 */
 func (playerModel *PlayerModel) WarehouseProtectCap() int64 {
-	lv := playerModel.Doc.SlgData.Buildings[12]
-	if lv <= 0 {
-		lv = 1
+	level := playerModel.Doc.SlgData.Buildings[12]
+	if level <= 0 {
+		level = 1
 	}
-	cfg := BuildingCfg(12, lv)
-	if cfg == nil || cfg.ProtectCap <= 0 {
+	buildingConfig := BuildingCfg(12, level)
+	if buildingConfig == nil || buildingConfig.ProtectCap <= 0 {
 		return 20000
 	}
-	return cfg.ProtectCap
+	return buildingConfig.ProtectCap
 }
 
 /*
@@ -350,54 +350,54 @@ func (playerModel *PlayerModel) RecalcAllAttrs() int64 {
 	var totalPower int64
 
 	// 1. 内城建筑来源
-	for bType, lv := range playerModel.Doc.SlgData.Buildings {
-		cfg := BuildingCfg(bType, lv)
-		if cfg == nil {
+	for buildingType, level := range playerModel.Doc.SlgData.Buildings {
+		buildingConfig := BuildingCfg(buildingType, level)
+		if buildingConfig == nil {
 			continue
 		}
-		totalPower += int64(cfg.Power)
-		if cfg.AttrType > 0 && cfg.AttrValue != 0 {
-			playerModel.AttrTable.SetSource(AttrSourceBuilding, fmt.Sprintf("b:%d", bType), map[int32]int64{
-				int32(cfg.AttrType): cfg.AttrValue,
+		totalPower += int64(buildingConfig.Power)
+		if buildingConfig.AttrType > 0 && buildingConfig.AttrValue != 0 {
+			playerModel.AttrTable.SetSource(AttrSourceBuilding, fmt.Sprintf("b:%d", buildingType), map[int32]int64{
+				int32(buildingConfig.AttrType): buildingConfig.AttrValue,
 			})
 		}
-		if bType == 13 && cfg.WallHp > 0 {
-			playerModel.Doc.SlgData.MaxWallHP = cfg.WallHp
-			if playerModel.Doc.SlgData.WallHP <= 0 || playerModel.Doc.SlgData.WallHP > cfg.WallHp {
-				playerModel.Doc.SlgData.WallHP = cfg.WallHp
+		if buildingType == 13 && buildingConfig.WallHp > 0 {
+			playerModel.Doc.SlgData.MaxWallHP = buildingConfig.WallHp
+			if playerModel.Doc.SlgData.WallHP <= 0 || playerModel.Doc.SlgData.WallHP > buildingConfig.WallHp {
+				playerModel.Doc.SlgData.WallHP = buildingConfig.WallHp
 			}
 		}
 	}
 
 	// 2. 学院科技来源
-	for techID, lv := range playerModel.Doc.SlgData.TechLevels {
-		if lv <= 0 {
+	for techID, level := range playerModel.Doc.SlgData.TechLevels {
+		if level <= 0 {
 			continue
 		}
-		cfg := config.Tables().TbSlgTechConfig.Get(techID)
-		if cfg == nil {
+		techConfig := config.Tables().TbSlgTechConfig.Get(techID)
+		if techConfig == nil {
 			continue
 		}
-		totalPower += cfg.PowerPerLv * int64(lv)
-		if cfg.AttrType > 0 && cfg.AttrValuePerLv != 0 {
+		totalPower += techConfig.PowerPerLv * int64(level)
+		if techConfig.AttrType > 0 && techConfig.AttrValuePerLv != 0 {
 			playerModel.AttrTable.SetSource(AttrSourceTech, fmt.Sprintf("t:%d", techID), map[int32]int64{
-				int32(cfg.AttrType): cfg.AttrValuePerLv * int64(lv),
+				int32(techConfig.AttrType): techConfig.AttrValuePerLv * int64(level),
 			})
 		}
 	}
 
 	// 3. 奇幻英雄来源
 	for heroID, hero := range playerModel.Doc.SlgData.Heroes {
-		cfg := config.Tables().TbSlgHeroConfig.Get(heroID)
-		if cfg == nil {
+		heroConfig := config.Tables().TbSlgHeroConfig.Get(heroID)
+		if heroConfig == nil {
 			continue
 		}
 		heroPower := int64(800 + hero.Level*120 + hero.Star*500 + (hero.ActiveSkillLv+hero.PassiveSkillLv)*180)
 		totalPower += heroPower
 		playerModel.AttrTable.SetSource(AttrSourceHero, fmt.Sprintf("h:%d", heroID), map[int32]int64{
-			1: int64(cfg.BaseAtk + (hero.Level-1)*6 + (hero.Star-1)*18),
-			2: int64(cfg.BaseDef + (hero.Level-1)*5 + (hero.Star-1)*15),
-			3: int64(cfg.BaseHp + (hero.Level-1)*8 + (hero.Star-1)*20),
+			1: int64(heroConfig.BaseAtk + (hero.Level-1)*6 + (hero.Star-1)*18),
+			2: int64(heroConfig.BaseDef + (hero.Level-1)*5 + (hero.Star-1)*15),
+			3: int64(heroConfig.BaseHp + (hero.Level-1)*8 + (hero.Star-1)*20),
 		})
 	}
 
@@ -409,9 +409,9 @@ func (playerModel *PlayerModel) RecalcAllAttrs() int64 {
 		if count <= 0 {
 			continue
 		}
-		uCfg := config.Tables().TbSlgUnitConfig.Get(unitID)
-		if uCfg != nil {
-			totalPower += int64(uCfg.Power) * int64(count)
+		unitConfig := config.Tables().TbSlgUnitConfig.Get(unitID)
+		if unitConfig != nil {
+			totalPower += int64(unitConfig.Power) * int64(count)
 		}
 	}
 
@@ -427,16 +427,16 @@ func (playerModel *PlayerModel) RecalcAllianceTechAttrs() {
 	if playerModel.Doc.AllianceID <= 0 {
 		return
 	}
-	for techID, lv := range playerModel.Doc.SlgData.AllianceTechLevels {
-		if lv <= 0 {
+	for techID, level := range playerModel.Doc.SlgData.AllianceTechLevels {
+		if level <= 0 {
 			continue
 		}
-		cfg := config.Tables().TbSlgTechConfig.Get(techID)
-		if cfg == nil || cfg.AttrType <= 0 {
+		techConfig := config.Tables().TbSlgTechConfig.Get(techID)
+		if techConfig == nil || techConfig.AttrType <= 0 {
 			continue
 		}
 		playerModel.AttrTable.SetSource(AttrSourceAllianceTech, fmt.Sprintf("at:%d", techID), map[int32]int64{
-			int32(cfg.AttrType): cfg.AttrValuePerLv * int64(lv),
+			int32(techConfig.AttrType): techConfig.AttrValuePerLv * int64(level),
 		})
 	}
 }
@@ -462,95 +462,95 @@ func (playerModel *PlayerModel) ToBriefProto() *clientpb.PlayerBrief {
 功能: ToCitySnapshotProto 构建完整内城快照 Protobuf
 */
 func (playerModel *PlayerModel) ToCitySnapshotProto(isKvkServer bool) *clientpb.SlgCitySnapshot {
-	nowMs := clock.NowMillis()
-	playerModel.RefreshStamina(nowMs)
+	nowMillis := clock.NowMillis()
+	playerModel.RefreshStamina(nowMillis)
 
-	cityObjID, cityX, cityY := playerModel.ActiveCityCoords(isKvkServer)
+	cityObjectID, cityX, cityY := playerModel.ActiveCityCoords(isKvkServer)
 
 	buildings := make([]*clientpb.SlgBuildingInfo, 0, 14)
-	for bType := int32(1); bType <= 14; bType++ {
-		lv := playerModel.Doc.SlgData.Buildings[bType]
-		if lv <= 0 {
-			lv = 1
+	for buildingType := int32(1); buildingType <= 14; buildingType++ {
+		level := playerModel.Doc.SlgData.Buildings[buildingType]
+		if level <= 0 {
+			level = 1
 		}
 		buildings = append(buildings, &clientpb.SlgBuildingInfo{
-			BuildingType:    bType,
-			Level:           lv,
-			PendingResource: playerModel.PendingResourceForBuilding(bType, nowMs),
+			BuildingType:    buildingType,
+			Level:           level,
+			PendingResource: playerModel.PendingResourceForBuilding(buildingType, nowMillis),
 		})
 	}
 
 	queues := make([]*clientpb.SlgQueueInfo, 0, len(playerModel.Doc.SlgData.Queues))
-	for _, q := range playerModel.Doc.SlgData.Queues {
+	for _, queue := range playerModel.Doc.SlgData.Queues {
 		queues = append(queues, &clientpb.SlgQueueInfo{
-			QueueId:       q.QueueID,
-			QueueType:     q.QueueType,
-			TargetId:      q.TargetID,
-			TargetLevel:   q.TargetLevel,
-			StartTimeMs:   q.StartTimeMs,
-			FinishTimeMs:  q.FinishTimeMs,
-			HelpCount:     q.HelpCount,
-			MaxHelpCount:  q.MaxHelpCount,
-			HelpRequested: q.HelpRequested,
+			QueueId:       queue.QueueID,
+			QueueType:     queue.QueueType,
+			TargetId:      queue.TargetID,
+			TargetLevel:   queue.TargetLevel,
+			StartTimeMs:   queue.StartTimeMs,
+			FinishTimeMs:  queue.FinishTimeMs,
+			HelpCount:     queue.HelpCount,
+			MaxHelpCount:  queue.MaxHelpCount,
+			HelpRequested: queue.HelpRequested,
 		})
 	}
 
 	heroIDs := make([]int32, 0, len(playerModel.Doc.SlgData.Heroes))
-	for id := range playerModel.Doc.SlgData.Heroes {
-		heroIDs = append(heroIDs, id)
+	for heroID := range playerModel.Doc.SlgData.Heroes {
+		heroIDs = append(heroIDs, heroID)
 	}
 	sort.Slice(heroIDs, func(i, j int) bool { return heroIDs[i] < heroIDs[j] })
 	heroes := make([]*clientpb.SlgHeroInfo, 0, len(heroIDs))
-	for _, id := range heroIDs {
-		h := playerModel.Doc.SlgData.Heroes[id]
+	for _, heroID := range heroIDs {
+		hero := playerModel.Doc.SlgData.Heroes[heroID]
 		heroes = append(heroes, &clientpb.SlgHeroInfo{
-			HeroId:          h.HeroID,
-			Level:           h.Level,
-			Exp:             h.Exp,
-			Star:            h.Star,
-			ActiveSkillLv:   h.ActiveSkillLv,
-			PassiveSkillLv:  h.PassiveSkillLv,
-			LeadCapacity:    HeroLeadCapacity(h),
-			DeployedTroopId: h.DeployedTroopID,
+			HeroId:          hero.HeroID,
+			Level:           hero.Level,
+			Exp:             hero.Exp,
+			Star:            hero.Star,
+			ActiveSkillLv:   hero.ActiveSkillLv,
+			PassiveSkillLv:  hero.PassiveSkillLv,
+			LeadCapacity:    HeroLeadCapacity(hero),
+			DeployedTroopId: hero.DeployedTroopID,
 		})
 	}
 
 	presets := make([]*clientpb.SlgFormationPreset, 0, len(playerModel.Doc.SlgData.Presets))
-	for _, p := range playerModel.Doc.SlgData.Presets {
-		unitsCopy := make(map[int32]int32, len(p.Units))
-		for k, v := range p.Units {
-			unitsCopy[k] = v
+	for _, preset := range playerModel.Doc.SlgData.Presets {
+		unitsCopy := make(map[int32]int32, len(preset.Units))
+		for unitID, count := range preset.Units {
+			unitsCopy[unitID] = count
 		}
-		heroCopy := append([]int32(nil), p.HeroIDs...)
+		heroCopy := append([]int32(nil), preset.HeroIDs...)
 		presets = append(presets, &clientpb.SlgFormationPreset{
-			SlotIndex:        p.SlotIndex,
-			Name:             p.Name,
+			SlotIndex:        preset.SlotIndex,
+			Name:             preset.Name,
 			HeroIds:          heroCopy,
 			UnitId_2CountMap: unitsCopy,
 		})
 	}
 
 	techCopy := make(map[int32]int32, len(playerModel.Doc.SlgData.TechLevels))
-	for k, v := range playerModel.Doc.SlgData.TechLevels {
-		techCopy[k] = v
+	for techID, level := range playerModel.Doc.SlgData.TechLevels {
+		techCopy[techID] = level
 	}
 	idleCopy := make(map[int32]int32, len(playerModel.Doc.SlgData.IdleTroops))
-	for k, v := range playerModel.Doc.SlgData.IdleTroops {
-		if v > 0 {
-			idleCopy[k] = v
+	for unitID, count := range playerModel.Doc.SlgData.IdleTroops {
+		if count > 0 {
+			idleCopy[unitID] = count
 		}
 	}
 	woundedCopy := make(map[int32]int32, len(playerModel.Doc.SlgData.WoundedTroops))
-	for k, v := range playerModel.Doc.SlgData.WoundedTroops {
-		if v > 0 {
-			woundedCopy[k] = v
+	for unitID, count := range playerModel.Doc.SlgData.WoundedTroops {
+		if count > 0 {
+			woundedCopy[unitID] = count
 		}
 	}
 
 	return &clientpb.SlgCitySnapshot{
 		HomeSectorId:    playerModel.Doc.HomeSectorID,
 		CurrentServerId: playerModel.Doc.CurrentServerID,
-		CityObjId:       cityObjID,
+		CityObjId:       cityObjectID,
 		CityX:           cityX,
 		CityY:           cityY,
 		Food:            playerModel.ItemCount(ItemFood),
@@ -571,6 +571,6 @@ func (playerModel *PlayerModel) ToCitySnapshotProto(isKvkServer bool) *clientpb.
 		Heroes:          heroes,
 		Presets:         presets,
 		Attrs:           playerModel.AttrTable.ToAttrPanelProto(playerModel.Doc.SlgData.Power, playerModel.WarehouseProtectCap()),
-		ServerTimeMs:    nowMs,
+		ServerTimeMs:    nowMillis,
 	}
 }

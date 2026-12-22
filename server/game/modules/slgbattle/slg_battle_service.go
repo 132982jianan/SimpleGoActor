@@ -85,10 +85,10 @@ func (slgBattleService *SlgBattleService) ActiveBattleCount() int32 {
 功能: PostStartBattle 异步开启一场新实时战斗（由 Region 严格 PostProto 调用，绝不阻塞 Region）
 */
 func (slgBattleService *SlgBattleService) PostStartBattle(payload manager.BattleCreatePayload) {
-	raw, _ := json.Marshal(payload)
+	payloadBytes, _ := json.Marshal(payload)
 	_ = actor.PostProto(
 		battleactor.SlgBattleActorID{BattleID: payload.BattleID},
-		&rpcpb.SlgBattleCreateAsk{PayloadJson: raw},
+		&rpcpb.SlgBattleCreateAsk{PayloadJson: payloadBytes},
 	)
 }
 
@@ -96,53 +96,53 @@ func (slgBattleService *SlgBattleService) PostStartBattle(payload manager.Battle
 功能: PostReinforceBattle 异步将增援/围殴部队加入进行中的实时战斗
 */
 func (slgBattleService *SlgBattleService) PostReinforceBattle(battleID int64, participant *battlemodel.BattleParticipant) {
-	raw, _ := json.Marshal(participant)
+	participantBytes, _ := json.Marshal(participant)
 	_ = actor.PostProto(
 		battleactor.SlgBattleActorID{BattleID: battleID},
-		&rpcpb.SlgBattleReinforceAsk{ParticipantJson: raw},
+		&rpcpb.SlgBattleReinforceAsk{ParticipantJson: participantBytes},
 	)
 }
 
 /*
 功能: HandleCreateBattleInstance Actor 邮箱回调：创建新战局
 */
-func (slgBattleService *SlgBattleService) HandleCreateBattleInstance(slgBattleActor *battleactor.SlgBattleActor, ask *rpcpb.SlgBattleCreateAsk) (*rpcpb.SlgBattleCreateAnswer, error) {
-	return slgBattleService.slgBattleManager.HandleCreateBattleInstance(slgBattleActor, ask)
+func (slgBattleService *SlgBattleService) HandleCreateBattleInstance(slgBattleActor *battleactor.SlgBattleActor, slgBattleCreateAsk *rpcpb.SlgBattleCreateAsk) (*rpcpb.SlgBattleCreateAnswer, error) {
+	return slgBattleService.slgBattleManager.HandleCreateBattleInstance(slgBattleActor, slgBattleCreateAsk)
 }
 
 /*
 功能: HandleReinforceBattleUnit Actor 邮箱回调：增援入团新部队
 */
-func (slgBattleService *SlgBattleService) HandleReinforceBattleUnit(slgBattleActor *battleactor.SlgBattleActor, ask *rpcpb.SlgBattleReinforceAsk) (*rpcpb.SlgBattleReinforceAnswer, error) {
-	return slgBattleService.slgBattleManager.HandleReinforceBattleUnit(slgBattleActor, ask)
+func (slgBattleService *SlgBattleService) HandleReinforceBattleUnit(slgBattleActor *battleactor.SlgBattleActor, slgBattleReinforceAsk *rpcpb.SlgBattleReinforceAsk) (*rpcpb.SlgBattleReinforceAnswer, error) {
+	return slgBattleService.slgBattleManager.HandleReinforceBattleUnit(slgBattleActor, slgBattleReinforceAsk)
 }
 
 /*
 功能: HandleRedirectBattleUnit Actor 邮箱回调：战中换目标或拉扯走位
 */
-func (slgBattleService *SlgBattleService) HandleRedirectBattleUnit(slgBattleActor *battleactor.SlgBattleActor, ask *rpcpb.SlgBattleRedirectAsk) (*rpcpb.SlgBattleRedirectAnswer, error) {
-	return slgBattleService.slgBattleManager.HandleRedirectBattleUnit(slgBattleActor, ask)
+func (slgBattleService *SlgBattleService) HandleRedirectBattleUnit(slgBattleActor *battleactor.SlgBattleActor, slgBattleRedirectAsk *rpcpb.SlgBattleRedirectAsk) (*rpcpb.SlgBattleRedirectAnswer, error) {
+	return slgBattleService.slgBattleManager.HandleRedirectBattleUnit(slgBattleActor, slgBattleRedirectAsk)
 }
 
 /*
 功能: HandleRetreatBattleUnit Actor 邮箱回调：部队脱战撤军
 */
-func (slgBattleService *SlgBattleService) HandleRetreatBattleUnit(slgBattleActor *battleactor.SlgBattleActor, ask *rpcpb.SlgBattleRetreatAsk) (*rpcpb.SlgBattleRetreatAnswer, error) {
-	return slgBattleService.slgBattleManager.HandleRetreatBattleUnit(slgBattleActor, ask)
+func (slgBattleService *SlgBattleService) HandleRetreatBattleUnit(slgBattleActor *battleactor.SlgBattleActor, slgBattleRetreatAsk *rpcpb.SlgBattleRetreatAsk) (*rpcpb.SlgBattleRetreatAnswer, error) {
+	return slgBattleService.slgBattleManager.HandleRetreatBattleUnit(slgBattleActor, slgBattleRetreatAsk)
 }
 
 /*
 功能: HandleTickBattleHalfStep Actor 邮箱回调：2Hz 空间追击 + 1Hz 权威回合结算
 */
-func (slgBattleService *SlgBattleService) HandleTickBattleHalfStep(slgBattleActor *battleactor.SlgBattleActor, ask *rpcpb.SlgBattleHalfTickAsk) (*rpcpb.SlgBattleHalfTickAnswer, error) {
-	return slgBattleService.slgBattleManager.HandleTickBattleHalfStep(slgBattleActor, ask)
+func (slgBattleService *SlgBattleService) HandleTickBattleHalfStep(slgBattleActor *battleactor.SlgBattleActor, slgBattleHalfTickAsk *rpcpb.SlgBattleHalfTickAsk) (*rpcpb.SlgBattleHalfTickAnswer, error) {
+	return slgBattleService.slgBattleManager.HandleTickBattleHalfStep(slgBattleActor, slgBattleHalfTickAsk)
 }
 
 /*
 功能: HandleForceEndBattle Actor 邮箱回调：强制脱战中止战局
 */
-func (slgBattleService *SlgBattleService) HandleForceEndBattle(slgBattleActor *battleactor.SlgBattleActor, ask *rpcpb.SlgBattleForceEndStopAsk) (*rpcpb.SlgBattleForceEndStopAnswer, error) {
-	return slgBattleService.slgBattleManager.HandleForceEndBattle(slgBattleActor, ask)
+func (slgBattleService *SlgBattleService) HandleForceEndBattle(slgBattleActor *battleactor.SlgBattleActor, slgBattleForceEndStopAsk *rpcpb.SlgBattleForceEndStopAsk) (*rpcpb.SlgBattleForceEndStopAnswer, error) {
+	return slgBattleService.slgBattleManager.HandleForceEndBattle(slgBattleActor, slgBattleForceEndStopAsk)
 }
 
 /*

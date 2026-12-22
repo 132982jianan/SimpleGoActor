@@ -68,50 +68,50 @@ func (actorManager *ActorManager) PostInject(_ *di.Container) error {
 /*
 功能: ensureGroup 按 ActorID 类型获取或延迟创建对应的 ActorGroupRuntime
 */
-func (actorManager *ActorManager) ensureGroup(idType reflect.Type, factory func() actorGroupRuntime) {
+func (actorManager *ActorManager) ensureGroup(actorIDType reflect.Type, groupFactory func() actorGroupRuntime) {
 	actorManager.mu.Lock()
 	defer actorManager.mu.Unlock()
 	if actorManager.idType2GroupMap == nil {
 		actorManager.idType2GroupMap = make(map[reflect.Type]actorGroupRuntime)
 	}
-	if _, exists := actorManager.idType2GroupMap[idType]; !exists {
-		actorManager.idType2GroupMap[idType] = factory()
+	if _, exists := actorManager.idType2GroupMap[actorIDType]; !exists {
+		actorManager.idType2GroupMap[actorIDType] = groupFactory()
 	}
 }
 
 /*
 功能: registerDescriptor 将解析好的 Actor 消息处理器描述符注册至路由表
 */
-func (actorManager *ActorManager) registerDescriptor(key handlerKey, descriptor *handlerDescriptor) {
+func (actorManager *ActorManager) registerDescriptor(routeKey handlerKey, descriptor *handlerDescriptor) {
 	actorManager.mu.Lock()
 	defer actorManager.mu.Unlock()
 	if actorManager.handlerKey2DescMap == nil {
 		actorManager.handlerKey2DescMap = make(map[handlerKey]*handlerDescriptor)
 	}
-	if _, exists := actorManager.handlerKey2DescMap[key]; exists {
-		panic(fmt.Sprintf("duplicate actor handler registration: actorID=%v ask=%v", key.actorIDType, key.askType))
+	if _, exists := actorManager.handlerKey2DescMap[routeKey]; exists {
+		panic(fmt.Sprintf("duplicate actor handler registration: actorID=%v ask=%v", routeKey.actorIDType, routeKey.askType))
 	}
-	actorManager.handlerKey2DescMap[key] = descriptor
+	actorManager.handlerKey2DescMap[routeKey] = descriptor
 }
 
 /*
 功能: resolve 按类型或接口在 DI 容器中查找唯一匹配的已注册 Bean
 */
-func (actorManager *ActorManager) resolve(idType reflect.Type, ask proto.Message) (actorGroupRuntime, *handlerDescriptor, error) {
+func (actorManager *ActorManager) resolve(actorIDType reflect.Type, askMessage proto.Message) (actorGroupRuntime, *handlerDescriptor, error) {
 	// 1. 校验请求消息非空并提取消息反射类型
-	if ask == nil {
+	if askMessage == nil {
 		return nil, nil, fmt.Errorf("actor ask message cannot be nil")
 	}
-	askType := reflect.TypeOf(ask)
+	askType := reflect.TypeOf(askMessage)
 
 	// 2. 加读锁查找对应的 ActorGroupRuntime 与消息处理器描述符
 	actorManager.mu.RLock()
-	actorGroup := actorManager.idType2GroupMap[idType]
-	descriptor := actorManager.handlerKey2DescMap[handlerKey{actorIDType: idType, askType: askType}]
+	actorGroup := actorManager.idType2GroupMap[actorIDType]
+	descriptor := actorManager.handlerKey2DescMap[handlerKey{actorIDType: actorIDType, askType: askType}]
 	actorManager.mu.RUnlock()
 
 	if actorGroup == nil || descriptor == nil {
-		return nil, nil, fmt.Errorf("%w: actorID=%v ask=%v", ErrHandlerNotRegistered, idType, askType)
+		return nil, nil, fmt.Errorf("%w: actorID=%v ask=%v", ErrHandlerNotRegistered, actorIDType, askType)
 	}
 	return actorGroup, descriptor, nil
 }
@@ -121,10 +121,10 @@ func (actorManager *ActorManager) resolve(idType reflect.Type, ask proto.Message
 */
 func CallProto[Answer proto.Message](
 	actorID ActorKey,
-	ask proto.Message,
+	askMessage proto.Message,
 	initialState ...any,
 ) (Answer, error) {
-	return CallProtoWith[Answer](defaultActorManager(), actorID, ask, initialState...)
+	return CallProtoWith[Answer](defaultActorManager(), actorID, askMessage, initialState...)
 }
 
 /*
@@ -133,37 +133,37 @@ func CallProto[Answer proto.Message](
 func CallProtoWith[Answer proto.Message](
 	actorManager *ActorManager,
 	actorID ActorKey,
-	ask proto.Message,
+	askMessage proto.Message,
 	initialState ...any,
 ) (Answer, error) {
-	var zero Answer
+	var zeroAnswer Answer
 	if actorManager == nil || actorID == nil {
-		return zero, fmt.Errorf("actor manager or id is nil")
+		return zeroAnswer, fmt.Errorf("actor manager or id is nil")
 	}
-	idType := reflect.TypeOf(actorID)
-	actorGroup, descriptor, err := actorManager.resolve(idType, ask)
+	actorIDType := reflect.TypeOf(actorID)
+	actorGroup, descriptor, err := actorManager.resolve(actorIDType, askMessage)
 	if err != nil {
-		return zero, err
+		return zeroAnswer, err
 	}
 
-	var initState any
+	var resolvedInitialState any
 	if len(initialState) > 0 {
 		if !descriptor.allowSpawn {
-			return zero, fmt.Errorf("initialState is only allowed for ProtoSpawn / ProtoRequestSpawn")
+			return zeroAnswer, fmt.Errorf("initialState is only allowed for ProtoSpawn / ProtoRequestSpawn")
 		}
-		initState = initialState[0]
+		resolvedInitialState = initialState[0]
 	}
 
-	rawAnswer, err := actorGroup.dispatchCall(actorID, ask, descriptor, initState)
+	rawAnswer, err := actorGroup.dispatchCall(actorID, askMessage, descriptor, resolvedInitialState)
 	if err != nil {
-		return zero, err
+		return zeroAnswer, err
 	}
 	if rawAnswer == nil {
-		return zero, nil
+		return zeroAnswer, nil
 	}
 	typedAnswer, ok := rawAnswer.(Answer)
 	if !ok {
-		return zero, fmt.Errorf("actor answer type mismatch: want %T, got %T", zero, rawAnswer)
+		return zeroAnswer, fmt.Errorf("actor answer type mismatch: want %T, got %T", zeroAnswer, rawAnswer)
 	}
 	return typedAnswer, nil
 }
@@ -171,81 +171,81 @@ func CallProtoWith[Answer proto.Message](
 /*
 功能: PostProto 向默认 ActorManager 中的目标 Actor 异步非阻塞投递 Ask 消息
 */
-func PostProto(actorID ActorKey, ask proto.Message, initialState ...any) error {
-	return defaultActorManager().PostProto(actorID, ask, initialState...)
+func PostProto(actorID ActorKey, askMessage proto.Message, initialState ...any) error {
+	return defaultActorManager().PostProto(actorID, askMessage, initialState...)
 }
 
 /*
 功能: PostProto 向当前 ActorManager 中的目标 Actor 异步非阻塞投递 Ask 消息
 */
-func (actorManager *ActorManager) PostProto(actorID ActorKey, ask proto.Message, initialState ...any) error {
+func (actorManager *ActorManager) PostProto(actorID ActorKey, askMessage proto.Message, initialState ...any) error {
 	// 1. 校验 ActorID 并解析路由对应的 ActorGroup 与处理器描述符
 	if actorID == nil {
 		return fmt.Errorf("actor id is nil")
 	}
-	idType := reflect.TypeOf(actorID)
-	actorGroup, descriptor, err := actorManager.resolve(idType, ask)
+	actorIDType := reflect.TypeOf(actorID)
+	actorGroup, descriptor, err := actorManager.resolve(actorIDType, askMessage)
 	if err != nil {
 		return err
 	}
 
 	// 2. 校验可选初始状态约束并向目标 Actor 异步非阻塞投递消息
-	var initState any
+	var resolvedInitialState any
 	if len(initialState) > 0 {
 		if !descriptor.allowSpawn {
 			return fmt.Errorf("initialState is only allowed for ProtoSpawn / ProtoRequestSpawn")
 		}
-		initState = initialState[0]
+		resolvedInitialState = initialState[0]
 	}
-	return actorGroup.dispatchPost(actorID, ask, descriptor, initState)
+	return actorGroup.dispatchPost(actorID, askMessage, descriptor, resolvedInitialState)
 }
 
 /*
 功能: BroadcastProto 向默认 ActorManager 中指定 ActorID 类型的全部存活 Actor 异步广播 Ask 消息
 */
-func BroadcastProto[ID ActorID](ask proto.Message) error {
-	return BroadcastProtoWith[ID](defaultActorManager(), ask)
+func BroadcastProto[ID ActorID](askMessage proto.Message) error {
+	return BroadcastProtoWith[ID](defaultActorManager(), askMessage)
 }
 
 /*
 功能: BroadcastProtoWith 向指定 ActorManager 中指定 ActorID 类型的全部存活 Actor 异步广播 Ask 消息
 */
-func BroadcastProtoWith[ID ActorID](actorManager *ActorManager, ask proto.Message) error {
+func BroadcastProtoWith[ID ActorID](actorManager *ActorManager, askMessage proto.Message) error {
 	if actorManager == nil {
 		return fmt.Errorf("actor manager is nil")
 	}
-	idType := reflect.TypeOf((*ID)(nil)).Elem()
-	actorGroup, descriptor, err := actorManager.resolve(idType, ask)
+	actorIDType := reflect.TypeOf((*ID)(nil)).Elem()
+	actorGroup, descriptor, err := actorManager.resolve(actorIDType, askMessage)
 	if err != nil {
 		return err
 	}
-	actorGroup.broadcastPost(ask, descriptor)
+	actorGroup.broadcastPost(askMessage, descriptor)
 	return nil
 }
 
 /*
 功能: FinalizeProto 优雅停服默认 ActorManager 中指定类型的 ActorGroup：先拒绝新建，广播停服消息，等待全部实例退出
 */
-func FinalizeProto[ID ActorID](shutdownAsk proto.Message) error {
-	return FinalizeProtoWith[ID](defaultActorManager(), shutdownAsk)
+func FinalizeProto[ID ActorID](shutdownAskMessage proto.Message) error {
+	return FinalizeProtoWith[ID](defaultActorManager(), shutdownAskMessage)
 }
 
 /*
 功能: FinalizeProtoWith 优雅停服指定 ActorManager 中指定类型的 ActorGroup
 */
-func FinalizeProtoWith[ID ActorID](actorManager *ActorManager, shutdownAsk proto.Message) error {
+func FinalizeProtoWith[ID ActorID](actorManager *ActorManager, shutdownAskMessage proto.Message) error {
 	if actorManager == nil {
 		return fmt.Errorf("actor manager is nil")
 	}
-	idType := reflect.TypeOf((*ID)(nil)).Elem()
+	actorIDType := reflect.TypeOf((*ID)(nil)).Elem()
 
 	actorManager.mu.RLock()
-	actorGroup := actorManager.idType2GroupMap[idType]
+	actorGroup := actorManager.idType2GroupMap[actorIDType]
 	var descriptor *handlerDescriptor
-	if shutdownAsk != nil {
+	if shutdownAskMessage != nil {
 		descriptor = actorManager.handlerKey2DescMap[handlerKey{
-			actorIDType: idType,
-			askType:     reflect.TypeOf(shutdownAsk),
+			actorIDType: actorIDType,
+			askType:     reflect.TypeOf(shutdownAskMessage),
 		}]
 	}
 	actorManager.mu.RUnlock()
@@ -253,7 +253,7 @@ func FinalizeProtoWith[ID ActorID](actorManager *ActorManager, shutdownAsk proto
 	if actorGroup == nil {
 		return nil
 	}
-	return actorGroup.finalize(shutdownAsk, descriptor)
+	return actorGroup.finalize(shutdownAskMessage, descriptor)
 }
 
 /*
@@ -270,9 +270,9 @@ func ActiveCountWith[ID ActorID](actorManager *ActorManager) int {
 	if actorManager == nil {
 		return 0
 	}
-	idType := reflect.TypeOf((*ID)(nil)).Elem()
+	actorIDType := reflect.TypeOf((*ID)(nil)).Elem()
 	actorManager.mu.RLock()
-	actorGroup := actorManager.idType2GroupMap[idType]
+	actorGroup := actorManager.idType2GroupMap[actorIDType]
 	actorManager.mu.RUnlock()
 	if actorGroup == nil {
 		return 0

@@ -40,15 +40,15 @@ func (chatService *ChatService) Stop() error {
 /*
 功能: HandleBroadcastCrossChat Actor 邮箱回调：发送跨服战区或跨服联盟聊天消息
 */
-func (chatService *ChatService) HandleBroadcastCrossChat(chatActor *chatactor.ChatActor, ask *rpcpb.ChatActorSendAsk) (*rpcpb.ChatActorSendAnswer, error) {
-	return chatService.chatManager.HandleBroadcastCrossChat(chatActor, ask)
+func (chatService *ChatService) HandleBroadcastCrossChat(chatActor *chatactor.ChatActor, chatActorSendAsk *rpcpb.ChatActorSendAsk) (*rpcpb.ChatActorSendAnswer, error) {
+	return chatService.chatManager.HandleBroadcastCrossChat(chatActor, chatActorSendAsk)
 }
 
 /*
 功能: HandleQueryCrossChatHistory Actor 邮箱回调：查询跨服战区或跨服联盟聊天历史
 */
-func (chatService *ChatService) HandleQueryCrossChatHistory(chatActor *chatactor.ChatActor, ask *rpcpb.ChatActorHistoryAsk) (*rpcpb.ChatActorHistoryAnswer, error) {
-	return chatService.chatManager.HandleQueryCrossChatHistory(chatActor, ask)
+func (chatService *ChatService) HandleQueryCrossChatHistory(chatActor *chatactor.ChatActor, chatActorHistoryAsk *rpcpb.ChatActorHistoryAsk) (*rpcpb.ChatActorHistoryAnswer, error) {
+	return chatService.chatManager.HandleQueryCrossChatHistory(chatActor, chatActorHistoryAsk)
 }
 
 /*
@@ -61,42 +61,42 @@ func (chatService *ChatService) HandleShutdownCrossChat(chatActor *chatactor.Cha
 /*
 功能: HandleSend 发送跨服战区或跨服联盟聊天消息
 */
-func (chatService *ChatService) HandleSend(req *rpcpb.CenterCrossChatSendAsk) (*rpcpb.CenterCrossChatSendAnswer, error) {
+func (chatService *ChatService) HandleSend(centerCrossChatSendAsk *rpcpb.CenterCrossChatSendAsk) (*rpcpb.CenterCrossChatSendAnswer, error) {
 	// 1. 将跨服战区或跨服联盟聊天请求投递至 ChatActor 串行处理
-	ans, err := actor.CallProto[*rpcpb.ChatActorSendAnswer](
+	chatActorSendAnswer, err := actor.CallProto[*rpcpb.ChatActorSendAnswer](
 		chatactor.ChatActorID{},
 		&rpcpb.ChatActorSendAsk{
-			Channel:         req.GetChannel(),
-			AllianceId:      req.GetAllianceId(),
-			SenderId:        req.GetSenderId(),
-			SenderName:      req.GetSenderName(),
-			SenderSector:    req.GetSenderSector(),
-			AllianceTag:     req.GetAllianceTag(),
-			Content:         req.GetContent(),
-			TargetMemberIds: req.GetTargetMemberIds(),
+			Channel:         centerCrossChatSendAsk.GetChannel(),
+			AllianceId:      centerCrossChatSendAsk.GetAllianceId(),
+			SenderId:        centerCrossChatSendAsk.GetSenderId(),
+			SenderName:      centerCrossChatSendAsk.GetSenderName(),
+			SenderSector:    centerCrossChatSendAsk.GetSenderSector(),
+			AllianceTag:     centerCrossChatSendAsk.GetAllianceTag(),
+			Content:         centerCrossChatSendAsk.GetContent(),
+			TargetMemberIds: centerCrossChatSendAsk.GetTargetMemberIds(),
 		},
 	)
 
 	// 2. 校验处理结果并返回客户端响应载荷
-	if err != nil || ans == nil {
+	if err != nil || chatActorSendAnswer == nil {
 		return &rpcpb.CenterCrossChatSendAnswer{ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)}, nil
 	}
-	return &rpcpb.CenterCrossChatSendAnswer{ErrorCode: ans.GetErrorCode(), PayloadRaw: ans.GetPayloadRaw()}, nil
+	return &rpcpb.CenterCrossChatSendAnswer{ErrorCode: chatActorSendAnswer.GetErrorCode(), PayloadRaw: chatActorSendAnswer.GetPayloadRaw()}, nil
 }
 
 /*
 功能: HandleHistory 查询跨服战区或联盟聊天历史记录
 */
-func (chatService *ChatService) HandleHistory(req *rpcpb.CenterCrossChatHistoryAsk) (*rpcpb.CenterCrossChatHistoryAnswer, error) {
-	ans, err := actor.CallProto[*rpcpb.ChatActorHistoryAnswer](
+func (chatService *ChatService) HandleHistory(centerCrossChatHistoryAsk *rpcpb.CenterCrossChatHistoryAsk) (*rpcpb.CenterCrossChatHistoryAnswer, error) {
+	chatActorHistoryAnswer, err := actor.CallProto[*rpcpb.ChatActorHistoryAnswer](
 		chatactor.ChatActorID{},
 		&rpcpb.ChatActorHistoryAsk{
-			Channel:    req.GetChannel(),
-			AllianceId: req.GetAllianceId(),
+			Channel:    centerCrossChatHistoryAsk.GetChannel(),
+			AllianceId: centerCrossChatHistoryAsk.GetAllianceId(),
 		},
 	)
-	if err != nil || ans == nil {
+	if err != nil || chatActorHistoryAnswer == nil {
 		return &rpcpb.CenterCrossChatHistoryAnswer{ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)}, nil
 	}
-	return &rpcpb.CenterCrossChatHistoryAnswer{ErrorCode: ans.GetErrorCode(), PayloadRaw: ans.GetPayloadRaw()}, nil
+	return &rpcpb.CenterCrossChatHistoryAnswer{ErrorCode: chatActorHistoryAnswer.GetErrorCode(), PayloadRaw: chatActorHistoryAnswer.GetPayloadRaw()}, nil
 }

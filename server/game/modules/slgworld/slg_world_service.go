@@ -135,7 +135,7 @@ func (slgWorldService *SlgWorldService) EnsurePlayerCity(
 	homeSectorID int32, castleLevel int32, power int64, existingCityObjID int64,
 ) (int64, int32, int32, bool) {
 	// 1. 同步调用 SlgMapActor 执行幂等建城或已有主城校验
-	ans, err := actor.CallProto[*rpcpb.SlgMapEnsureCityAnswer](slgWorldService.actorID(), &rpcpb.SlgMapEnsureCityAsk{
+	slgMapEnsureCityAnswer, err := actor.CallProto[*rpcpb.SlgMapEnsureCityAnswer](slgWorldService.actorID(), &rpcpb.SlgMapEnsureCityAsk{
 		PlayerId:     playerID,
 		Nickname:     nickname,
 		AllianceId:   allianceID,
@@ -146,10 +146,10 @@ func (slgWorldService *SlgWorldService) EnsurePlayerCity(
 		ExistingObj:  existingCityObjID,
 	})
 	// 2. 校验结果并返回最终权威主城实体 ID 与坐标
-	if err != nil || ans == nil || !ans.GetOk() {
+	if err != nil || slgMapEnsureCityAnswer == nil || !slgMapEnsureCityAnswer.GetOk() {
 		return 0, 0, 0, false
 	}
-	return ans.GetCityObjId(), ans.GetX(), ans.GetY(), true
+	return slgMapEnsureCityAnswer.GetCityObjId(), slgMapEnsureCityAnswer.GetX(), slgMapEnsureCityAnswer.GetY(), true
 }
 
 /*
@@ -178,40 +178,40 @@ func (slgWorldService *SlgWorldService) SyncPlayerCityMeta(
 功能: RemoveCityForTransfer 迁服迁出时从原服大地图彻底摘除玩家主城对象与索引
 */
 func (slgWorldService *SlgWorldService) RemoveCityForTransfer(playerID int64, cityObjID int64, checkMarch bool) (bool, clientpb.ErrorCode) {
-	ans, err := actor.CallProto[*rpcpb.SlgMapRemoveCityAnswer](slgWorldService.actorID(), &rpcpb.SlgMapRemoveCityAsk{
+	slgMapRemoveCityAnswer, err := actor.CallProto[*rpcpb.SlgMapRemoveCityAnswer](slgWorldService.actorID(), &rpcpb.SlgMapRemoveCityAsk{
 		PlayerId:   playerID,
 		CityObjId:  cityObjID,
 		CheckMarch: checkMarch,
 	})
-	if err != nil || ans == nil {
+	if err != nil || slgMapRemoveCityAnswer == nil {
 		return false, clientpb.ErrorCode_ERROR_CODE_UNKNOWN
 	}
-	return ans.GetOk(), clientpb.ErrorCode(ans.GetErrorCode())
+	return slgMapRemoveCityAnswer.GetOk(), clientpb.ErrorCode(slgMapRemoveCityAnswer.GetErrorCode())
 }
 
 /*
 功能: SetCityCrossShadow 玩家进出 KvK 时在原服主城设置或解除跨服虚影保护标记
 */
 func (slgWorldService *SlgWorldService) SetCityCrossShadow(playerID int64, shadow bool) bool {
-	ans, err := actor.CallProto[*rpcpb.SlgMapSetShadowAnswer](slgWorldService.actorID(), &rpcpb.SlgMapSetShadowAsk{
+	slgMapSetShadowAnswer, err := actor.CallProto[*rpcpb.SlgMapSetShadowAnswer](slgWorldService.actorID(), &rpcpb.SlgMapSetShadowAsk{
 		PlayerId:    playerID,
 		CrossShadow: shadow,
 	})
-	return err == nil && ans != nil && ans.GetOk()
+	return err == nil && slgMapSetShadowAnswer != nil && slgMapSetShadowAnswer.GetOk()
 }
 
 /*
 功能: CountActiveTroops 统计指定玩家当前在大地图行军或驻守的在外部队总数
 */
 func (slgWorldService *SlgWorldService) CountActiveTroops(playerID int64) int32 {
-	ans, err := actor.CallProto[*rpcpb.SlgMapCountPlayerTroopsAnswer](
+	slgMapCountPlayerTroopsAnswer, err := actor.CallProto[*rpcpb.SlgMapCountPlayerTroopsAnswer](
 		slgWorldService.actorID(),
 		&rpcpb.SlgMapCountPlayerTroopsAsk{PlayerId: playerID},
 	)
-	if err != nil || ans == nil || !ans.GetOk() {
+	if err != nil || slgMapCountPlayerTroopsAnswer == nil || !slgMapCountPlayerTroopsAnswer.GetOk() {
 		return 0
 	}
-	return ans.GetCount()
+	return slgMapCountPlayerTroopsAnswer.GetCount()
 }
 
 /*
@@ -231,7 +231,7 @@ func (slgWorldService *SlgWorldService) PlaceAllianceFlag(
 	playerID int64, nickname string, allianceID int64, allianceTag string, homeSectorID int32, objType clientpb.SlgMapObjType, x, y int32,
 ) (int64, clientpb.ErrorCode) {
 	// 1. 同步调用 SlgMapActor 在指定坐标校验占地并放置联盟旗帜或要塞
-	ans, err := actor.CallProto[*rpcpb.SlgMapPlaceFlagAnswer](
+	slgMapPlaceFlagAnswer, err := actor.CallProto[*rpcpb.SlgMapPlaceFlagAnswer](
 		slgWorldService.actorID(),
 		&rpcpb.SlgMapPlaceFlagAsk{
 			PlayerId:     playerID,
@@ -245,13 +245,13 @@ func (slgWorldService *SlgWorldService) PlaceAllianceFlag(
 		},
 	)
 	// 2. 解析落位结果并返回新建实体 ID 或业务错误码
-	if err != nil || ans == nil {
+	if err != nil || slgMapPlaceFlagAnswer == nil {
 		return 0, clientpb.ErrorCode_ERROR_CODE_UNKNOWN
 	}
-	if !ans.GetOk() {
-		return 0, clientpb.ErrorCode(ans.GetErrorCode())
+	if !slgMapPlaceFlagAnswer.GetOk() {
+		return 0, clientpb.ErrorCode(slgMapPlaceFlagAnswer.GetErrorCode())
 	}
-	return ans.GetObjId(), clientpb.ErrorCode_ERROR_CODE_OK
+	return slgMapPlaceFlagAnswer.GetObjId(), clientpb.ErrorCode_ERROR_CODE_OK
 }
 
 ////////// 实现 battlemgr.BattleMapCallback 与 rallymgr.RallyLaunchCallback 接口 //////////
@@ -259,45 +259,45 @@ func (slgWorldService *SlgWorldService) PlaceAllianceFlag(
 /*
 功能: PostBroadcastBattleFrame 实现 BattleMapCallback，将实时战斗帧异步投递至 SlgMapActor 做九宫格广播
 */
-func (slgWorldService *SlgWorldService) PostBroadcastBattleFrame(frame *clientpb.SlgBattleFramePush) {
-	raw, err := proto.Marshal(frame)
+func (slgWorldService *SlgWorldService) PostBroadcastBattleFrame(battleFramePush *clientpb.SlgBattleFramePush) {
+	frameBytes, err := proto.Marshal(battleFramePush)
 	if err != nil {
 		return
 	}
 	_ = actor.PostProto(
 		slgWorldService.actorID(),
-		&rpcpb.SlgMapBroadcastBattleAsk{FrameRaw: raw},
+		&rpcpb.SlgMapBroadcastBattleAsk{FrameRaw: frameBytes},
 	)
 }
 
 /*
 功能: PostBattleFinished 实现 BattleMapCallback，将战毕结果异步回写给 SlgMapActor 结算伤亡、打飞与返城
 */
-func (slgWorldService *SlgWorldService) PostBattleFinished(result battlemgr.BattleFinishResult) {
-	raw, _ := json.Marshal(result)
+func (slgWorldService *SlgWorldService) PostBattleFinished(battleFinishResult battlemgr.BattleFinishResult) {
+	resultBytes, _ := json.Marshal(battleFinishResult)
 	_ = actor.PostProto(
 		slgWorldService.actorID(),
-		&rpcpb.SlgMapBattleFinishedAsk{ResultJson: raw},
+		&rpcpb.SlgMapBattleFinishedAsk{ResultJson: resultBytes},
 	)
 }
 
 /*
 功能: PostLaunchRallyArmy 实现 RallyLaunchCallback，将集结大军异步落位至 SlgMapActor
 */
-func (slgWorldService *SlgWorldService) PostLaunchRallyArmy(payload rallymgr.RallyLaunchPayload) {
+func (slgWorldService *SlgWorldService) PostLaunchRallyArmy(rallyLaunchPayload rallymgr.RallyLaunchPayload) {
 	// 1. 分配全局唯一部队雪花 ID 并构造集结发车大军文档
 	troopID, err := slgWorldService.idService.NextTroopID()
 	if err != nil {
 		return
 	}
-	troopDoc := manager.BuildTroopForRallyLaunch(payload, troopID)
+	troopDoc := manager.BuildTroopForRallyLaunch(rallyLaunchPayload, troopID)
 	// 2. 序列化部队快照并异步投递至 SlgMapActor 落位出征
-	raw, _ := json.Marshal(troopDoc)
+	troopBytes, _ := json.Marshal(troopDoc)
 	_ = actor.PostProto(
 		slgWorldService.actorID(),
 		&rpcpb.SlgMapSpawnTroopAsk{
-			PlayerId:  payload.LeaderPlayerID,
-			TroopJson: raw,
+			PlayerId:  rallyLaunchPayload.LeaderPlayerID,
+			TroopJson: troopBytes,
 		},
 	)
 }
@@ -307,78 +307,78 @@ func (slgWorldService *SlgWorldService) PostLaunchRallyArmy(payload rallymgr.Ral
 /*
 功能: HandleViewportSubscribe 更新玩家大地图视口范围订阅并返回可见 AOI 桶快照
 */
-func (slgWorldService *SlgWorldService) HandleViewportSubscribe(playerActor *playeractor.PlayerActor, req *clientpb.SlgViewportSubscribeReq) {
-	slgWorldService.slgWorldActionManager.HandleViewportSubscribe(playerActor, req)
+func (slgWorldService *SlgWorldService) HandleViewportSubscribe(playerActor *playeractor.PlayerActor, slgViewportSubscribeReq *clientpb.SlgViewportSubscribeReq) {
+	slgWorldService.slgWorldActionManager.HandleViewportSubscribe(playerActor, slgViewportSubscribeReq)
 }
 
 /*
 功能: HandleObjDetail 查询单个大地图实体的实时详情信息
 */
-func (slgWorldService *SlgWorldService) HandleObjDetail(playerActor *playeractor.PlayerActor, req *clientpb.SlgObjDetailReq) {
-	slgWorldService.slgWorldActionManager.HandleObjDetail(playerActor, req)
+func (slgWorldService *SlgWorldService) HandleObjDetail(playerActor *playeractor.PlayerActor, slgObjDetailReq *clientpb.SlgObjDetailReq) {
+	slgWorldService.slgWorldActionManager.HandleObjDetail(playerActor, slgObjDetailReq)
 }
 
 /*
 功能: HandleMapSearch 按实体类型与等级搜索全图距离玩家最近的野外目标
 */
-func (slgWorldService *SlgWorldService) HandleMapSearch(playerActor *playeractor.PlayerActor, req *clientpb.SlgMapSearchReq) {
-	slgWorldService.slgWorldActionManager.HandleMapSearch(playerActor, req)
+func (slgWorldService *SlgWorldService) HandleMapSearch(playerActor *playeractor.PlayerActor, slgMapSearchReq *clientpb.SlgMapSearchReq) {
+	slgWorldService.slgWorldActionManager.HandleMapSearch(playerActor, slgMapSearchReq)
 }
 
 /*
 功能: HandleMarchCreate 14 种行军出征统一入口（在 PlayerActor 邮箱内校验并预扣兵力/英雄/体力）
 */
-func (slgWorldService *SlgWorldService) HandleMarchCreate(playerActor *playeractor.PlayerActor, req *clientpb.SlgMarchCreateReq) {
-	slgWorldService.slgWorldMarchManager.HandleMarchCreate(playerActor, req)
+func (slgWorldService *SlgWorldService) HandleMarchCreate(playerActor *playeractor.PlayerActor, slgMarchCreateReq *clientpb.SlgMarchCreateReq) {
+	slgWorldService.slgWorldMarchManager.HandleMarchCreate(playerActor, slgMarchCreateReq)
 }
 
 /*
 功能: HandleMarchRedirect 自由行军中途改道或战中换目标走位
 */
-func (slgWorldService *SlgWorldService) HandleMarchRedirect(playerActor *playeractor.PlayerActor, req *clientpb.SlgMarchRedirectReq) {
-	slgWorldService.slgWorldMarchManager.HandleMarchRedirect(playerActor, req)
+func (slgWorldService *SlgWorldService) HandleMarchRedirect(playerActor *playeractor.PlayerActor, slgMarchRedirectReq *clientpb.SlgMarchRedirectReq) {
+	slgWorldService.slgWorldMarchManager.HandleMarchRedirect(playerActor, slgMarchRedirectReq)
 }
 
 /*
 功能: HandleMarchSpeedup 消耗加速卡缩短在外部队剩余行军耗时
 */
-func (slgWorldService *SlgWorldService) HandleMarchSpeedup(playerActor *playeractor.PlayerActor, req *clientpb.SlgMarchSpeedupReq) {
-	slgWorldService.slgWorldMarchManager.HandleMarchSpeedup(playerActor, req)
+func (slgWorldService *SlgWorldService) HandleMarchSpeedup(playerActor *playeractor.PlayerActor, slgMarchSpeedupReq *clientpb.SlgMarchSpeedupReq) {
+	slgWorldService.slgWorldMarchManager.HandleMarchSpeedup(playerActor, slgMarchSpeedupReq)
 }
 
 /*
 功能: HandleMarchRecall 中途召回单支在外部队返回主城
 */
-func (slgWorldService *SlgWorldService) HandleMarchRecall(playerActor *playeractor.PlayerActor, req *clientpb.SlgMarchRecallReq) {
-	slgWorldService.slgWorldMarchManager.HandleMarchRecall(playerActor, req)
+func (slgWorldService *SlgWorldService) HandleMarchRecall(playerActor *playeractor.PlayerActor, slgMarchRecallReq *clientpb.SlgMarchRecallReq) {
+	slgWorldService.slgWorldMarchManager.HandleMarchRecall(playerActor, slgMarchRecallReq)
 }
 
 /*
 功能: HandleScout 派遣高速斥候侦查目标城池或据点
 */
-func (slgWorldService *SlgWorldService) HandleScout(playerActor *playeractor.PlayerActor, req *clientpb.SlgScoutReq) {
-	slgWorldService.slgWorldMarchManager.HandleScout(playerActor, req)
+func (slgWorldService *SlgWorldService) HandleScout(playerActor *playeractor.PlayerActor, slgScoutReq *clientpb.SlgScoutReq) {
+	slgWorldService.slgWorldMarchManager.HandleScout(playerActor, slgScoutReq)
 }
 
 /*
 功能: HandleCityRelocate 处理玩家定点迁城或随机迁城请求
 */
-func (slgWorldService *SlgWorldService) HandleCityRelocate(playerActor *playeractor.PlayerActor, req *clientpb.SlgCityRelocateReq) {
-	slgWorldService.slgWorldActionManager.HandleCityRelocate(playerActor, req)
+func (slgWorldService *SlgWorldService) HandleCityRelocate(playerActor *playeractor.PlayerActor, slgCityRelocateReq *clientpb.SlgCityRelocateReq) {
+	slgWorldService.slgWorldActionManager.HandleCityRelocate(playerActor, slgCityRelocateReq)
 }
 
 /*
 功能: HandlePeaceShield 消耗护盾道具开启主城和平免战保护罩
 */
-func (slgWorldService *SlgWorldService) HandlePeaceShield(playerActor *playeractor.PlayerActor, req *clientpb.SlgPeaceShieldReq) {
-	slgWorldService.slgWorldActionManager.HandlePeaceShield(playerActor, req)
+func (slgWorldService *SlgWorldService) HandlePeaceShield(playerActor *playeractor.PlayerActor, slgPeaceShieldReq *clientpb.SlgPeaceShieldReq) {
+	slgWorldService.slgWorldActionManager.HandlePeaceShield(playerActor, slgPeaceShieldReq)
 }
 
 /*
 功能: HandleBookmarkOp 增删查玩家个人大地图坐标书签收藏
 */
-func (slgWorldService *SlgWorldService) HandleBookmarkOp(playerActor *playeractor.PlayerActor, req *clientpb.SlgBookmarkOpReq) {
-	slgWorldService.slgWorldActionManager.HandleBookmarkOp(playerActor, req)
+func (slgWorldService *SlgWorldService) HandleBookmarkOp(playerActor *playeractor.PlayerActor, slgBookmarkOpReq *clientpb.SlgBookmarkOpReq) {
+	slgWorldService.slgWorldActionManager.HandleBookmarkOp(playerActor, slgBookmarkOpReq)
 }
 
 /*
@@ -398,29 +398,29 @@ func (slgWorldService *SlgWorldService) HandleRallyList(playerActor *playeractor
 /*
 功能: HandleRallyCreate 创建联盟集结房间
 */
-func (slgWorldService *SlgWorldService) HandleRallyCreate(playerActor *playeractor.PlayerActor, req *clientpb.SlgRallyCreateReq) {
-	slgWorldService.slgWorldActionManager.HandleRallyCreate(playerActor, req)
+func (slgWorldService *SlgWorldService) HandleRallyCreate(playerActor *playeractor.PlayerActor, slgRallyCreateReq *clientpb.SlgRallyCreateReq) {
+	slgWorldService.slgWorldActionManager.HandleRallyCreate(playerActor, slgRallyCreateReq)
 }
 
 /*
 功能: HandleRallyJoin 派遣援军加入同盟集结房间
 */
-func (slgWorldService *SlgWorldService) HandleRallyJoin(playerActor *playeractor.PlayerActor, req *clientpb.SlgRallyJoinReq) {
-	slgWorldService.slgWorldActionManager.HandleRallyJoin(playerActor, req)
+func (slgWorldService *SlgWorldService) HandleRallyJoin(playerActor *playeractor.PlayerActor, slgRallyJoinReq *clientpb.SlgRallyJoinReq) {
+	slgWorldService.slgWorldActionManager.HandleRallyJoin(playerActor, slgRallyJoinReq)
 }
 
 /*
 功能: HandleRallyKickOrCancel 集结队长解散集结或踢出指定参与者
 */
-func (slgWorldService *SlgWorldService) HandleRallyKickOrCancel(playerActor *playeractor.PlayerActor, req *clientpb.SlgRallyKickOrCancelReq) {
-	slgWorldService.slgWorldActionManager.HandleRallyKickOrCancel(playerActor, req)
+func (slgWorldService *SlgWorldService) HandleRallyKickOrCancel(playerActor *playeractor.PlayerActor, slgRallyKickOrCancelReq *clientpb.SlgRallyKickOrCancelReq) {
+	slgWorldService.slgWorldActionManager.HandleRallyKickOrCancel(playerActor, slgRallyKickOrCancelReq)
 }
 
 /*
 功能: HandleMonsterSiegeStart 触发怪物攻城 PvE 防守演练
 */
-func (slgWorldService *SlgWorldService) HandleMonsterSiegeStart(playerActor *playeractor.PlayerActor, req *clientpb.SlgMonsterSiegeStartReq) {
-	slgWorldService.slgWorldMarchManager.HandleMonsterSiegeStart(playerActor, req)
+func (slgWorldService *SlgWorldService) HandleMonsterSiegeStart(playerActor *playeractor.PlayerActor, slgMonsterSiegeStartReq *clientpb.SlgMonsterSiegeStartReq) {
+	slgWorldService.slgWorldMarchManager.HandleMonsterSiegeStart(playerActor, slgMonsterSiegeStartReq)
 }
 
 ////////// SlgMapActor 邮箱回调薄入口（供 SlgMapActorHandler 绑定） //////////
@@ -428,148 +428,148 @@ func (slgWorldService *SlgWorldService) HandleMonsterSiegeStart(playerActor *pla
 /*
 功能: HandleInitMap Actor 邮箱回调：初始化唯一大地图并恢复持久实体与野外配额
 */
-func (slgWorldService *SlgWorldService) HandleInitMap(slgMapActor *mapactor.SlgMapActor, ask *rpcpb.SlgMapInitAsk) (*rpcpb.SlgMapInitAnswer, error) {
-	return slgWorldService.slgMapManager.HandleInitMap(slgMapActor, ask)
+func (slgWorldService *SlgWorldService) HandleInitMap(slgMapActor *mapactor.SlgMapActor, slgMapInitAsk *rpcpb.SlgMapInitAsk) (*rpcpb.SlgMapInitAnswer, error) {
+	return slgWorldService.slgMapManager.HandleInitMap(slgMapActor, slgMapInitAsk)
 }
 
 /*
 功能: HandleEnsureMapCity Actor 邮箱回调：幂等落位玩家主城
 */
-func (slgWorldService *SlgWorldService) HandleEnsureMapCity(slgMapActor *mapactor.SlgMapActor, ask *rpcpb.SlgMapEnsureCityAsk) (*rpcpb.SlgMapEnsureCityAnswer, error) {
-	return slgWorldService.slgMapManager.HandleEnsureMapCity(slgMapActor, ask)
+func (slgWorldService *SlgWorldService) HandleEnsureMapCity(slgMapActor *mapactor.SlgMapActor, slgMapEnsureCityAsk *rpcpb.SlgMapEnsureCityAsk) (*rpcpb.SlgMapEnsureCityAnswer, error) {
+	return slgWorldService.slgMapManager.HandleEnsureMapCity(slgMapActor, slgMapEnsureCityAsk)
 }
 
 /*
 功能: HandleRemoveMapCity Actor 邮箱回调：迁服摘除玩家主城
 */
-func (slgWorldService *SlgWorldService) HandleRemoveMapCity(slgMapActor *mapactor.SlgMapActor, ask *rpcpb.SlgMapRemoveCityAsk) (*rpcpb.SlgMapRemoveCityAnswer, error) {
-	return slgWorldService.slgMapManager.HandleRemoveMapCity(slgMapActor, ask)
+func (slgWorldService *SlgWorldService) HandleRemoveMapCity(slgMapActor *mapactor.SlgMapActor, slgMapRemoveCityAsk *rpcpb.SlgMapRemoveCityAsk) (*rpcpb.SlgMapRemoveCityAnswer, error) {
+	return slgWorldService.slgMapManager.HandleRemoveMapCity(slgMapActor, slgMapRemoveCityAsk)
 }
 
 /*
 功能: HandleSetMapCityShadow Actor 邮箱回调：设置或解除主城跨服虚影保护
 */
-func (slgWorldService *SlgWorldService) HandleSetMapCityShadow(slgMapActor *mapactor.SlgMapActor, ask *rpcpb.SlgMapSetShadowAsk) (*rpcpb.SlgMapSetShadowAnswer, error) {
-	return slgWorldService.slgMapManager.HandleSetMapCityShadow(slgMapActor, ask)
+func (slgWorldService *SlgWorldService) HandleSetMapCityShadow(slgMapActor *mapactor.SlgMapActor, slgMapSetShadowAsk *rpcpb.SlgMapSetShadowAsk) (*rpcpb.SlgMapSetShadowAnswer, error) {
+	return slgWorldService.slgMapManager.HandleSetMapCityShadow(slgMapActor, slgMapSetShadowAsk)
 }
 
 /*
 功能: HandleRelocateMapCity Actor 邮箱回调：随机/定点/新手迁城
 */
-func (slgWorldService *SlgWorldService) HandleRelocateMapCity(slgMapActor *mapactor.SlgMapActor, ask *rpcpb.SlgMapRelocateCityAsk) (*rpcpb.SlgMapRelocateCityAnswer, error) {
-	return slgWorldService.slgMapManager.HandleRelocateMapCity(slgMapActor, ask)
+func (slgWorldService *SlgWorldService) HandleRelocateMapCity(slgMapActor *mapactor.SlgMapActor, slgMapRelocateCityAsk *rpcpb.SlgMapRelocateCityAsk) (*rpcpb.SlgMapRelocateCityAnswer, error) {
+	return slgWorldService.slgMapManager.HandleRelocateMapCity(slgMapActor, slgMapRelocateCityAsk)
 }
 
 /*
 功能: HandleSyncMapCityMeta Actor 邮箱回调：同步主城外观元数据
 */
-func (slgWorldService *SlgWorldService) HandleSyncMapCityMeta(slgMapActor *mapactor.SlgMapActor, ask *rpcpb.SlgMapSyncCityMetaAsk) (*rpcpb.SlgMapSyncCityMetaAnswer, error) {
-	return slgWorldService.slgMapManager.HandleSyncMapCityMeta(slgMapActor, ask)
+func (slgWorldService *SlgWorldService) HandleSyncMapCityMeta(slgMapActor *mapactor.SlgMapActor, slgMapSyncCityMetaAsk *rpcpb.SlgMapSyncCityMetaAsk) (*rpcpb.SlgMapSyncCityMetaAnswer, error) {
+	return slgWorldService.slgMapManager.HandleSyncMapCityMeta(slgMapActor, slgMapSyncCityMetaAsk)
 }
 
 /*
 功能: HandleSubscribeMapViewport Actor 邮箱回调：更新视口 AOI 订阅并推送快照
 */
-func (slgWorldService *SlgWorldService) HandleSubscribeMapViewport(slgMapActor *mapactor.SlgMapActor, ask *rpcpb.SlgMapViewportSubscribeAsk) (*rpcpb.SlgMapViewportSubscribeAnswer, error) {
-	return slgWorldService.slgMapManager.HandleSubscribeMapViewport(slgMapActor, ask)
+func (slgWorldService *SlgWorldService) HandleSubscribeMapViewport(slgMapActor *mapactor.SlgMapActor, slgMapViewportSubscribeAsk *rpcpb.SlgMapViewportSubscribeAsk) (*rpcpb.SlgMapViewportSubscribeAnswer, error) {
+	return slgWorldService.slgMapManager.HandleSubscribeMapViewport(slgMapActor, slgMapViewportSubscribeAsk)
 }
 
 /*
 功能: HandleQueryMapObjDetail Actor 邮箱回调：查询单个静态实体详情
 */
-func (slgWorldService *SlgWorldService) HandleQueryMapObjDetail(slgMapActor *mapactor.SlgMapActor, ask *rpcpb.SlgMapObjDetailAsk) (*rpcpb.SlgMapObjDetailAnswer, error) {
-	return slgWorldService.slgMapManager.HandleQueryMapObjDetail(slgMapActor, ask)
+func (slgWorldService *SlgWorldService) HandleQueryMapObjDetail(slgMapActor *mapactor.SlgMapActor, slgMapObjDetailAsk *rpcpb.SlgMapObjDetailAsk) (*rpcpb.SlgMapObjDetailAnswer, error) {
+	return slgWorldService.slgMapManager.HandleQueryMapObjDetail(slgMapActor, slgMapObjDetailAsk)
 }
 
 /*
 功能: HandleSearchNearestMapObj Actor 邮箱回调：搜索全图最近野外目标
 */
-func (slgWorldService *SlgWorldService) HandleSearchNearestMapObj(slgMapActor *mapactor.SlgMapActor, ask *rpcpb.SlgMapSearchNearestAsk) (*rpcpb.SlgMapSearchNearestAnswer, error) {
-	return slgWorldService.slgMapManager.HandleSearchNearestMapObj(slgMapActor, ask)
+func (slgWorldService *SlgWorldService) HandleSearchNearestMapObj(slgMapActor *mapactor.SlgMapActor, slgMapSearchNearestAsk *rpcpb.SlgMapSearchNearestAsk) (*rpcpb.SlgMapSearchNearestAnswer, error) {
+	return slgWorldService.slgMapManager.HandleSearchNearestMapObj(slgMapActor, slgMapSearchNearestAsk)
 }
 
 /*
 功能: HandleSpawnMapTroop Actor 邮箱回调：大地图落位新出征部队
 */
-func (slgWorldService *SlgWorldService) HandleSpawnMapTroop(slgMapActor *mapactor.SlgMapActor, ask *rpcpb.SlgMapSpawnTroopAsk) (*rpcpb.SlgMapSpawnTroopAnswer, error) {
-	return slgWorldService.slgMapMarchManager.HandleSpawnMapTroop(slgMapActor, ask)
+func (slgWorldService *SlgWorldService) HandleSpawnMapTroop(slgMapActor *mapactor.SlgMapActor, slgMapSpawnTroopAsk *rpcpb.SlgMapSpawnTroopAsk) (*rpcpb.SlgMapSpawnTroopAnswer, error) {
+	return slgWorldService.slgMapMarchManager.HandleSpawnMapTroop(slgMapActor, slgMapSpawnTroopAsk)
 }
 
 /*
 功能: HandleRedirectMapTroop Actor 邮箱回调：自由行军改道或战中换目标
 */
-func (slgWorldService *SlgWorldService) HandleRedirectMapTroop(slgMapActor *mapactor.SlgMapActor, ask *rpcpb.SlgMapRedirectTroopAsk) (*rpcpb.SlgMapRedirectTroopAnswer, error) {
-	return slgWorldService.slgMapMarchManager.HandleRedirectMapTroop(slgMapActor, ask)
+func (slgWorldService *SlgWorldService) HandleRedirectMapTroop(slgMapActor *mapactor.SlgMapActor, slgMapRedirectTroopAsk *rpcpb.SlgMapRedirectTroopAsk) (*rpcpb.SlgMapRedirectTroopAnswer, error) {
+	return slgWorldService.slgMapMarchManager.HandleRedirectMapTroop(slgMapActor, slgMapRedirectTroopAsk)
 }
 
 /*
 功能: HandleSpeedupMapTroop Actor 邮箱回调：部队行军加速
 */
-func (slgWorldService *SlgWorldService) HandleSpeedupMapTroop(slgMapActor *mapactor.SlgMapActor, ask *rpcpb.SlgMapSpeedupTroopAsk) (*rpcpb.SlgMapSpeedupTroopAnswer, error) {
-	return slgWorldService.slgMapMarchManager.HandleSpeedupMapTroop(slgMapActor, ask)
+func (slgWorldService *SlgWorldService) HandleSpeedupMapTroop(slgMapActor *mapactor.SlgMapActor, slgMapSpeedupTroopAsk *rpcpb.SlgMapSpeedupTroopAsk) (*rpcpb.SlgMapSpeedupTroopAnswer, error) {
+	return slgWorldService.slgMapMarchManager.HandleSpeedupMapTroop(slgMapActor, slgMapSpeedupTroopAsk)
 }
 
 /*
 功能: HandleRecallMapTroop Actor 邮箱回调：单支部队撤军返城
 */
-func (slgWorldService *SlgWorldService) HandleRecallMapTroop(slgMapActor *mapactor.SlgMapActor, ask *rpcpb.SlgMapRecallTroopAsk) (*rpcpb.SlgMapRecallTroopAnswer, error) {
-	return slgWorldService.slgMapMarchManager.HandleRecallMapTroop(slgMapActor, ask)
+func (slgWorldService *SlgWorldService) HandleRecallMapTroop(slgMapActor *mapactor.SlgMapActor, slgMapRecallTroopAsk *rpcpb.SlgMapRecallTroopAsk) (*rpcpb.SlgMapRecallTroopAnswer, error) {
+	return slgWorldService.slgMapMarchManager.HandleRecallMapTroop(slgMapActor, slgMapRecallTroopAsk)
 }
 
 /*
 功能: HandleCountMapPlayerTroops Actor 邮箱回调：统计玩家全图在外部队数
 */
-func (slgWorldService *SlgWorldService) HandleCountMapPlayerTroops(slgMapActor *mapactor.SlgMapActor, ask *rpcpb.SlgMapCountPlayerTroopsAsk) (*rpcpb.SlgMapCountPlayerTroopsAnswer, error) {
-	return slgWorldService.slgMapManager.HandleCountMapPlayerTroops(slgMapActor, ask)
+func (slgWorldService *SlgWorldService) HandleCountMapPlayerTroops(slgMapActor *mapactor.SlgMapActor, slgMapCountPlayerTroopsAsk *rpcpb.SlgMapCountPlayerTroopsAsk) (*rpcpb.SlgMapCountPlayerTroopsAnswer, error) {
+	return slgWorldService.slgMapManager.HandleCountMapPlayerTroops(slgMapActor, slgMapCountPlayerTroopsAsk)
 }
 
 /*
 功能: HandleRecallAllMapPlayerTroops Actor 邮箱回调：强制瞬归玩家全部部队
 */
-func (slgWorldService *SlgWorldService) HandleRecallAllMapPlayerTroops(slgMapActor *mapactor.SlgMapActor, ask *rpcpb.SlgMapRecallAllOfPlayerAsk) (*rpcpb.SlgMapRecallAllOfPlayerAnswer, error) {
-	return slgWorldService.slgMapMarchManager.HandleRecallAllMapPlayerTroops(slgMapActor, ask)
+func (slgWorldService *SlgWorldService) HandleRecallAllMapPlayerTroops(slgMapActor *mapactor.SlgMapActor, slgMapRecallAllOfPlayerAsk *rpcpb.SlgMapRecallAllOfPlayerAsk) (*rpcpb.SlgMapRecallAllOfPlayerAnswer, error) {
+	return slgWorldService.slgMapMarchManager.HandleRecallAllMapPlayerTroops(slgMapActor, slgMapRecallAllOfPlayerAsk)
 }
 
 /*
 功能: HandleQueryMapWonderInfo Actor 邮箱回调：查询全服王座与战略据点信息
 */
-func (slgWorldService *SlgWorldService) HandleQueryMapWonderInfo(slgMapActor *mapactor.SlgMapActor, ask *rpcpb.SlgMapWonderInfoAsk) (*rpcpb.SlgMapWonderInfoAnswer, error) {
-	return slgWorldService.slgMapManager.HandleQueryMapWonderInfo(slgMapActor, ask)
+func (slgWorldService *SlgWorldService) HandleQueryMapWonderInfo(slgMapActor *mapactor.SlgMapActor, slgMapWonderInfoAsk *rpcpb.SlgMapWonderInfoAsk) (*rpcpb.SlgMapWonderInfoAnswer, error) {
+	return slgWorldService.slgMapManager.HandleQueryMapWonderInfo(slgMapActor, slgMapWonderInfoAsk)
 }
 
 /*
 功能: HandlePlaceMapAllianceFlag Actor 邮箱回调：大地图放置联盟领地旗帜或要塞
 */
-func (slgWorldService *SlgWorldService) HandlePlaceMapAllianceFlag(slgMapActor *mapactor.SlgMapActor, ask *rpcpb.SlgMapPlaceFlagAsk) (*rpcpb.SlgMapPlaceFlagAnswer, error) {
-	return slgWorldService.slgMapManager.HandlePlaceMapAllianceFlag(slgMapActor, ask)
+func (slgWorldService *SlgWorldService) HandlePlaceMapAllianceFlag(slgMapActor *mapactor.SlgMapActor, slgMapPlaceFlagAsk *rpcpb.SlgMapPlaceFlagAsk) (*rpcpb.SlgMapPlaceFlagAnswer, error) {
+	return slgWorldService.slgMapManager.HandlePlaceMapAllianceFlag(slgMapActor, slgMapPlaceFlagAsk)
 }
 
 /*
 功能: HandleBroadcastMapBattleFrame Actor 邮箱回调：九宫格广播实时战斗帧
 */
-func (slgWorldService *SlgWorldService) HandleBroadcastMapBattleFrame(slgMapActor *mapactor.SlgMapActor, ask *rpcpb.SlgMapBroadcastBattleAsk) (*rpcpb.SlgMapBroadcastBattleAnswer, error) {
-	return slgWorldService.slgMapMarchManager.HandleBroadcastMapBattleFrame(slgMapActor, ask)
+func (slgWorldService *SlgWorldService) HandleBroadcastMapBattleFrame(slgMapActor *mapactor.SlgMapActor, slgMapBroadcastBattleAsk *rpcpb.SlgMapBroadcastBattleAsk) (*rpcpb.SlgMapBroadcastBattleAnswer, error) {
+	return slgWorldService.slgMapMarchManager.HandleBroadcastMapBattleFrame(slgMapActor, slgMapBroadcastBattleAsk)
 }
 
 /*
 功能: HandleSettleMapBattleResult Actor 邮箱回调：战毕结算与城防归零强制打飞
 */
-func (slgWorldService *SlgWorldService) HandleSettleMapBattleResult(slgMapActor *mapactor.SlgMapActor, ask *rpcpb.SlgMapBattleFinishedAsk) (*rpcpb.SlgMapBattleFinishedAnswer, error) {
-	return slgWorldService.slgMapMarchManager.HandleSettleMapBattleResult(slgMapActor, ask)
+func (slgWorldService *SlgWorldService) HandleSettleMapBattleResult(slgMapActor *mapactor.SlgMapActor, slgMapBattleFinishedAsk *rpcpb.SlgMapBattleFinishedAsk) (*rpcpb.SlgMapBattleFinishedAnswer, error) {
+	return slgWorldService.slgMapMarchManager.HandleSettleMapBattleResult(slgMapActor, slgMapBattleFinishedAsk)
 }
 
 /*
 功能: HandleTickMapTroops Actor 邮箱回调：2Hz 全图行军推进、时间片生态补刷与 30s 脏盘刷库
 */
-func (slgWorldService *SlgWorldService) HandleTickMapTroops(slgMapActor *mapactor.SlgMapActor, ask *rpcpb.SlgMapTickAsk) (*rpcpb.SlgMapTickAnswer, error) {
-	return slgWorldService.slgMapMarchManager.HandleTickMapTroops(slgMapActor, ask)
+func (slgWorldService *SlgWorldService) HandleTickMapTroops(slgMapActor *mapactor.SlgMapActor, slgMapTickAsk *rpcpb.SlgMapTickAsk) (*rpcpb.SlgMapTickAnswer, error) {
+	return slgWorldService.slgMapMarchManager.HandleTickMapTroops(slgMapActor, slgMapTickAsk)
 }
 
 /*
 功能: HandleTickMapMacro Actor 邮箱回调：3s 宏观沙盘快照刷新
 */
-func (slgWorldService *SlgWorldService) HandleTickMapMacro(slgMapActor *mapactor.SlgMapActor, ask *rpcpb.SlgMapMacroTickAsk) (*rpcpb.SlgMapMacroTickAnswer, error) {
-	return slgWorldService.slgMapManager.HandleTickMapMacro(slgMapActor, ask)
+func (slgWorldService *SlgWorldService) HandleTickMapMacro(slgMapActor *mapactor.SlgMapActor, slgMapMacroTickAsk *rpcpb.SlgMapMacroTickAsk) (*rpcpb.SlgMapMacroTickAnswer, error) {
+	return slgWorldService.slgMapManager.HandleTickMapMacro(slgMapActor, slgMapMacroTickAsk)
 }
 
 /*

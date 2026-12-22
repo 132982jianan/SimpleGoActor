@@ -16,6 +16,6 @@ type MsgSlgMapSearchHandler struct {
 /*
 功能: Handle 按类型与等级就近搜索大地图野怪、矿点、Boss 或遗迹
 */
-func (msgSlgMapSearchHandler *MsgSlgMapSearchHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgMapSearchReq) {
-	msgSlgMapSearchHandler.slgWorldService.HandleMapSearch(playerActor, request)
+func (msgSlgMapSearchHandler *MsgSlgMapSearchHandler) Handle(playerActor *playeractor.PlayerActor, slgMapSearchReq *clientpb.SlgMapSearchReq) {
+	msgSlgMapSearchHandler.slgWorldService.HandleMapSearch(playerActor, slgMapSearchReq)
 }

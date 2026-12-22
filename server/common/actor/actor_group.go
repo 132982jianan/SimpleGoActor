@@ -18,10 +18,10 @@ const (
 单类 ActorID 对应的实例表与优雅关闭协调运行时
 */
 type actorGroupRuntime interface {
-	dispatchCall(actorIDAny any, ask proto.Message, descriptor *handlerDescriptor, initialState any) (proto.Message, error)
-	dispatchPost(actorIDAny any, ask proto.Message, descriptor *handlerDescriptor, initialState any) error
-	broadcastPost(ask proto.Message, descriptor *handlerDescriptor)
-	finalize(shutdownAsk proto.Message, descriptor *handlerDescriptor) error
+	dispatchCall(actorIDAny any, askMessage proto.Message, descriptor *handlerDescriptor, initialState any) (proto.Message, error)
+	dispatchPost(actorIDAny any, askMessage proto.Message, descriptor *handlerDescriptor, initialState any) error
+	broadcastPost(askMessage proto.Message, descriptor *handlerDescriptor)
+	finalize(shutdownAskMessage proto.Message, descriptor *handlerDescriptor) error
 	activeCount() int
 }
 
@@ -74,23 +74,23 @@ func (actorGroup *ActorGroup[ID, State]) buildInitialState(initialState any) (St
 	if initialState != nil {
 		typedState, ok := initialState.(State)
 		if !ok {
-			var zero State
-			return zero, fmt.Errorf("%w: got %T", ErrInvalidInitialState, initialState)
+			var zeroState State
+			return zeroState, fmt.Errorf("%w: got %T", ErrInvalidInitialState, initialState)
 		}
 		return typedState, nil
 	}
 	if actorGroup.stateFactory != nil {
 		return actorGroup.stateFactory(), nil
 	}
-	var zero State
-	return zero, nil
+	var zeroState State
+	return zeroState, nil
 }
 
 /*
 功能: getOrSpawn 获取指定 ActorID 对应的存活 Actor，若不存在且允许创建则原子拉起
 */
 func (actorGroup *ActorGroup[ID, State]) getOrSpawn(
-	timeoutCh <-chan time.Time,
+	timeoutChannel <-chan time.Time,
 	actorID ID,
 	allowSpawn bool,
 	allowRequest bool,
@@ -112,12 +112,12 @@ func (actorGroup *ActorGroup[ID, State]) getOrSpawn(
 			if !allowSpawn {
 				return nil, false, ErrActorNotFound
 			}
-			if timeoutCh == nil {
+			if timeoutChannel == nil {
 				<-existingActor.Done()
 			} else {
 				select {
 				case <-existingActor.Done():
-				case <-timeoutCh:
+				case <-timeoutChannel:
 					return nil, false, ErrActorTimeout
 				}
 			}
@@ -133,14 +133,14 @@ func (actorGroup *ActorGroup[ID, State]) getOrSpawn(
 			return nil, false, ErrActorGroupShuttingDown
 		}
 
-		state, err := actorGroup.buildInitialState(initialState)
+		actorState, err := actorGroup.buildInitialState(initialState)
 		if err != nil {
 			actorGroup.mu.Unlock()
 			return nil, false, err
 		}
 
 		var createdActor *Actor[ID, State]
-		createdActor = newActor[ID, State](actorID, state, func() {
+		createdActor = newActor[ID, State](actorID, actorState, func() {
 			actorGroup.removeInstance(actorID, createdActor)
 		})
 		actorGroup.actorID2ActorMap[actorID] = createdActor
@@ -156,7 +156,7 @@ func (actorGroup *ActorGroup[ID, State]) getOrSpawn(
 */
 func (actorGroup *ActorGroup[ID, State]) dispatchCall(
 	actorIDAny any,
-	ask proto.Message,
+	askMessage proto.Message,
 	descriptor *handlerDescriptor,
 	initialState any,
 ) (proto.Message, error) {
@@ -174,12 +174,12 @@ func (actorGroup *ActorGroup[ID, State]) dispatchCall(
 			return nil, err
 		}
 
-		replyCh := make(chan callResult, 1)
+		replyChannel := make(chan callResult, 1)
 		envelope := &messageEnvelope{
-			ask:      ask,
+			ask:      askMessage,
 			spawning: spawning,
 			invoke:   descriptor.invoke,
-			replyCh:  replyCh,
+			replyCh:  replyChannel,
 		}
 
 		if !targetActor.enqueue(envelope) {
@@ -195,8 +195,8 @@ func (actorGroup *ActorGroup[ID, State]) dispatchCall(
 		}
 
 		select {
-		case result := <-replyCh:
-			return result.answer, result.err
+		case callResultValue := <-replyChannel:
+			return callResultValue.answer, callResultValue.err
 		case <-callTimer.C:
 			return nil, ErrActorTimeout
 		}
@@ -208,7 +208,7 @@ func (actorGroup *ActorGroup[ID, State]) dispatchCall(
 */
 func (actorGroup *ActorGroup[ID, State]) dispatchPost(
 	actorIDAny any,
-	ask proto.Message,
+	askMessage proto.Message,
 	descriptor *handlerDescriptor,
 	initialState any,
 ) error {
@@ -225,7 +225,7 @@ func (actorGroup *ActorGroup[ID, State]) dispatchPost(
 		}
 
 		envelope := &messageEnvelope{
-			ask:      ask,
+			ask:      askMessage,
 			spawning: spawning,
 			invoke:   descriptor.invoke,
 		}
@@ -243,7 +243,7 @@ func (actorGroup *ActorGroup[ID, State]) dispatchPost(
 /*
 功能: broadcastPost 向集群内同类型全部健康节点并行异步投递 gRPC 通知
 */
-func (actorGroup *ActorGroup[ID, State]) broadcastPost(ask proto.Message, descriptor *handlerDescriptor) {
+func (actorGroup *ActorGroup[ID, State]) broadcastPost(askMessage proto.Message, descriptor *handlerDescriptor) {
 	actorGroup.mu.Lock()
 	targetActors := make([]*Actor[ID, State], 0, len(actorGroup.actorID2ActorMap))
 	for _, targetActor := range actorGroup.actorID2ActorMap {
@@ -255,7 +255,7 @@ func (actorGroup *ActorGroup[ID, State]) broadcastPost(ask proto.Message, descri
 
 	for _, targetActor := range targetActors {
 		envelope := &messageEnvelope{
-			ask:      ask,
+			ask:      askMessage,
 			spawning: false,
 			invoke:   descriptor.invoke,
 		}
@@ -267,7 +267,7 @@ func (actorGroup *ActorGroup[ID, State]) broadcastPost(ask proto.Message, descri
 功能: finalize 向单类 ActorGroup 下全部存活 Actor 并行发送停服收尾消息并等待退出
 */
 func (actorGroup *ActorGroup[ID, State]) finalize(
-	shutdownAsk proto.Message,
+	shutdownAskMessage proto.Message,
 	descriptor *handlerDescriptor,
 ) error {
 	actorGroup.acceptingSpawn.Store(false)
@@ -280,9 +280,9 @@ func (actorGroup *ActorGroup[ID, State]) finalize(
 	actorGroup.mu.Unlock()
 
 	for _, targetActor := range targetActors {
-		if !targetActor.IsClosed() && descriptor != nil && shutdownAsk != nil {
+		if !targetActor.IsClosed() && descriptor != nil && shutdownAskMessage != nil {
 			envelope := &messageEnvelope{
-				ask:      shutdownAsk,
+				ask:      shutdownAskMessage,
 				spawning: false,
 				invoke:   descriptor.invoke,
 			}

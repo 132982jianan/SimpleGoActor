@@ -20,7 +20,7 @@ import (
 )
 
 // GameNotifier 主动推送游戏服的抽象函数（生产环境默认调用 rpc.PostGame，单元测试可注入记录器验证）
-type GameNotifier func(targetServerID int32, ask *rpcpb.GameAllianceNotifyAsk)
+type GameNotifier func(targetServerID int32, gameAllianceNotifyAsk *rpcpb.GameAllianceNotifyAsk)
 
 /*
 负责在单联盟 AllianceActor 邮箱内串行处理成员/审批/帮助/科技/领地业务
@@ -34,22 +34,22 @@ type AllianceManager struct {
 /*
 功能: SetNotifier 注入单元测试游戏服通知拦截回调
 */
-func (allianceManager *AllianceManager) SetNotifier(fn GameNotifier) {
-	allianceManager.notifier = fn
+func (allianceManager *AllianceManager) SetNotifier(notifier GameNotifier) {
+	allianceManager.notifier = notifier
 }
 
 /*
 功能: notifyGame 向目标玩家当前所在游戏服异步推送联盟主动通知
 */
-func (allianceManager *AllianceManager) notifyGame(targetServerID int32, ask *rpcpb.GameAllianceNotifyAsk) {
-	if targetServerID <= 0 || ask == nil {
+func (allianceManager *AllianceManager) notifyGame(targetServerID int32, gameAllianceNotifyAsk *rpcpb.GameAllianceNotifyAsk) {
+	if targetServerID <= 0 || gameAllianceNotifyAsk == nil {
 		return
 	}
 	if allianceManager.notifier != nil {
-		allianceManager.notifier(targetServerID, ask)
+		allianceManager.notifier(targetServerID, gameAllianceNotifyAsk)
 		return
 	}
-	rpc.PostGame(targetServerID, rpcpb.GameRpcServiceClient.AllianceNotify, ask)
+	rpc.PostGame(targetServerID, rpcpb.GameRpcServiceClient.AllianceNotify, gameAllianceNotifyAsk)
 }
 
 /*
@@ -57,32 +57,32 @@ func (allianceManager *AllianceManager) notifyGame(targetServerID int32, ask *rp
 */
 func (allianceManager *AllianceManager) ensureAllianceLoaded(allianceActor *allianceactor.AllianceActor) bool {
 	// 1. 校验是否已加载并初始化内存状态容器
-	state := allianceActor.State
-	if state.Loaded {
-		return state.Alliance != nil
+	allianceActorState := allianceActor.State
+	if allianceActorState.Loaded {
+		return allianceActorState.Alliance != nil
 	}
-	state.Loaded = true
-	state.MemberMap = make(map[int64]*db.DbAllianceMember)
-	state.MemberOnlineMap = make(map[int64]bool)
-	state.ApplyMap = make(map[int64]*db.DbAllianceApply)
-	state.HelpMap = make(map[string]*db.DbAllianceHelp)
+	allianceActorState.Loaded = true
+	allianceActorState.MemberMap = make(map[int64]*db.DbAllianceMember)
+	allianceActorState.MemberOnlineMap = make(map[int64]bool)
+	allianceActorState.ApplyMap = make(map[int64]*db.DbAllianceApply)
+	allianceActorState.HelpMap = make(map[string]*db.DbAllianceHelp)
 
 	// 2. 加载联盟主文档并补齐科技映射表
 	allianceID := allianceActor.ID.AllianceID
 	if mongo.Db.DbAlliance == nil {
 		return false
 	}
-	doc, err := mongo.Db.DbAlliance.FindOne(allianceID)
-	if err != nil || doc == nil {
+	allianceDoc, err := mongo.Db.DbAlliance.FindOne(allianceID)
+	if err != nil || allianceDoc == nil {
 		return false
 	}
-	if doc.TechLevels == nil {
-		doc.TechLevels = make(map[int32]int32)
+	if allianceDoc.TechLevels == nil {
+		allianceDoc.TechLevels = make(map[int32]int32)
 	}
-	if doc.TechExp == nil {
-		doc.TechExp = make(map[int32]int64)
+	if allianceDoc.TechExp == nil {
+		allianceDoc.TechExp = make(map[int32]int64)
 	}
-	state.Alliance = doc
+	allianceActorState.Alliance = allianceDoc
 
 	// 3. 分表加载联盟成员、入盟申请、联盟帮助与动态日志集合
 	if mongo.Db.DbAllianceMember != nil {
@@ -93,7 +93,7 @@ func (allianceManager *AllianceManager) ensureAllianceLoaded(allianceActor *alli
 			500,
 		)
 		for _, memberDoc := range members {
-			state.MemberMap[memberDoc.PlayerID] = memberDoc
+			allianceActorState.MemberMap[memberDoc.PlayerID] = memberDoc
 		}
 	}
 	if mongo.Db.DbAllianceApply != nil {
@@ -104,7 +104,7 @@ func (allianceManager *AllianceManager) ensureAllianceLoaded(allianceActor *alli
 			200,
 		)
 		for _, applyDoc := range applies {
-			state.ApplyMap[applyDoc.PlayerID] = applyDoc
+			allianceActorState.ApplyMap[applyDoc.PlayerID] = applyDoc
 		}
 	}
 	if mongo.Db.DbAllianceHelp != nil {
@@ -115,7 +115,7 @@ func (allianceManager *AllianceManager) ensureAllianceLoaded(allianceActor *alli
 			500,
 		)
 		for _, helpDoc := range helps {
-			state.HelpMap[helpDoc.HelpID] = helpDoc
+			allianceActorState.HelpMap[helpDoc.HelpID] = helpDoc
 		}
 	}
 	if mongo.Db.DbAllianceLog != nil {
@@ -125,7 +125,7 @@ func (allianceManager *AllianceManager) ensureAllianceLoaded(allianceActor *alli
 			mongo.SortBy(mongo.Desc(dbAllianceLog, &dbAllianceLog.CreatedAt)),
 			50,
 		)
-		state.Logs = logs
+		allianceActorState.Logs = logs
 	}
 	return true
 }
@@ -144,56 +144,56 @@ func (allianceManager *AllianceManager) saveAllianceDoc(allianceDoc *db.DbAllian
 /*
 功能: appendLog 向联盟动态日志列表追加记录并持久化保存
 */
-func (allianceManager *AllianceManager) appendLog(state *allianceactor.AllianceActorState, content string) {
+func (allianceManager *AllianceManager) appendLog(allianceActorState *allianceactor.AllianceActorState, content string) {
 	// 1. 构造新日志记录并头插至内存列表（保留最近 50 条）
-	if state.Alliance == nil {
+	if allianceActorState.Alliance == nil {
 		return
 	}
-	nowMs := clock.NowMillis()
-	entry := &db.DbAllianceLog{
-		ID:         fmt.Sprintf("%d:%d:%d", state.Alliance.AllianceID, nowMs, len(state.Logs)),
-		AllianceID: state.Alliance.AllianceID,
+	nowMillis := clock.NowMillis()
+	allianceLogDoc := &db.DbAllianceLog{
+		ID:         fmt.Sprintf("%d:%d:%d", allianceActorState.Alliance.AllianceID, nowMillis, len(allianceActorState.Logs)),
+		AllianceID: allianceActorState.Alliance.AllianceID,
 		Content:    content,
-		CreatedAt:  nowMs,
+		CreatedAt:  nowMillis,
 	}
-	state.Logs = append([]*db.DbAllianceLog{entry}, state.Logs...)
-	if len(state.Logs) > 50 {
-		state.Logs = state.Logs[:50]
+	allianceActorState.Logs = append([]*db.DbAllianceLog{allianceLogDoc}, allianceActorState.Logs...)
+	if len(allianceActorState.Logs) > 50 {
+		allianceActorState.Logs = allianceActorState.Logs[:50]
 	}
 
 	// 2. 持久化写入联盟日志集合
 	if mongo.Db.DbAllianceLog != nil {
-		_, _ = mongo.Db.DbAllianceLog.Insert(entry)
+		_, _ = mongo.Db.DbAllianceLog.Insert(allianceLogDoc)
 	}
 }
 
 /*
 功能: recalcPowerAndSyncSummary 重算联盟总战力并异步同步摘要索引至所属分服 AllianceMgrActor
 */
-func (allianceManager *AllianceManager) recalcPowerAndSyncSummary(state *allianceactor.AllianceActorState) {
+func (allianceManager *AllianceManager) recalcPowerAndSyncSummary(allianceActorState *allianceactor.AllianceActorState) {
 	// 1. 汇总全盟成员战力并更新保存联盟主文档
-	if state.Alliance == nil {
+	if allianceActorState.Alliance == nil {
 		return
 	}
 	var totalPower int64
-	for _, memberDoc := range state.MemberMap {
+	for _, memberDoc := range allianceActorState.MemberMap {
 		totalPower += memberDoc.Power
 	}
-	state.Alliance.Power = totalPower
-	allianceManager.saveAllianceDoc(state.Alliance)
+	allianceActorState.Alliance.Power = totalPower
+	allianceManager.saveAllianceDoc(allianceActorState.Alliance)
 
 	// 2. 异步推送最新联盟摘要至所属分服 AllianceMgrActor
 	_ = actor.PostProto(
-		mgractor.AllianceMgrActorID{SectorID: state.Alliance.SectorID},
+		mgractor.AllianceMgrActorID{SectorID: allianceActorState.Alliance.SectorID},
 		&rpcpb.AllianceMgrUpdateSummaryAsk{
-			AllianceId:  state.Alliance.AllianceID,
-			SectorId:    state.Alliance.SectorID,
-			Name:        state.Alliance.Name,
-			Tag:         state.Alliance.Tag,
-			Notice:      state.Alliance.Notice,
-			LeaderId:    state.Alliance.LeaderID,
-			LeaderName:  state.Alliance.LeaderName,
-			MemberCount: int32(len(state.MemberMap)),
+			AllianceId:  allianceActorState.Alliance.AllianceID,
+			SectorId:    allianceActorState.Alliance.SectorID,
+			Name:        allianceActorState.Alliance.Name,
+			Tag:         allianceActorState.Alliance.Tag,
+			Notice:      allianceActorState.Alliance.Notice,
+			LeaderId:    allianceActorState.Alliance.LeaderID,
+			LeaderName:  allianceActorState.Alliance.LeaderName,
+			MemberCount: int32(len(allianceActorState.MemberMap)),
 			Power:       totalPower,
 		},
 	)
@@ -223,8 +223,8 @@ func (allianceManager *AllianceManager) maxAllianceMembers() int {
 /*
 功能: buildDetailProto 委托 AllianceProtoManager 组装当前联盟的完整客户端详情视图
 */
-func (allianceManager *AllianceManager) buildDetailProto(state *allianceactor.AllianceActorState) *clientpb.AllianceDetail {
-	return allianceManager.allianceProtoManager.BuildDetailProto(state, int32(allianceManager.maxAllianceMembers()), allianceManager.territoryLimit(state.Alliance))
+func (allianceManager *AllianceManager) buildDetailProto(allianceActorState *allianceactor.AllianceActorState) *clientpb.AllianceDetail {
+	return allianceManager.allianceProtoManager.BuildDetailProto(allianceActorState, int32(allianceManager.maxAllianceMembers()), allianceManager.territoryLimit(allianceActorState.Alliance))
 }
 
 /*
@@ -232,57 +232,57 @@ func (allianceManager *AllianceManager) buildDetailProto(state *allianceactor.Al
 */
 func (allianceManager *AllianceManager) HandleInitNewAlliance(
 	allianceActor *allianceactor.AllianceActor,
-	ask *rpcpb.AllianceActorInitNewAsk,
+	allianceActorInitNewAsk *rpcpb.AllianceActorInitNewAsk,
 ) (*rpcpb.AllianceActorInitNewAnswer, error) {
 	// 1. 初始化单联盟 Actor 内存集合与默认联盟公告
-	state := allianceActor.State
-	nowMs := clock.NowMillis()
-	notice := strings.TrimSpace(ask.GetNotice())
+	allianceActorState := allianceActor.State
+	nowMillis := clock.NowMillis()
+	notice := strings.TrimSpace(allianceActorInitNewAsk.GetNotice())
 	if notice == "" {
 		notice = "欢迎加入联盟，齐心征战王国！"
 	}
-	state.Loaded = true
-	state.MemberMap = make(map[int64]*db.DbAllianceMember)
-	state.MemberOnlineMap = make(map[int64]bool)
-	state.ApplyMap = make(map[int64]*db.DbAllianceApply)
-	state.HelpMap = make(map[string]*db.DbAllianceHelp)
-	state.Alliance = &db.DbAlliance{
-		AllianceID: ask.GetAllianceId(),
-		SectorID:   ask.GetSectorId(),
-		Name:       ask.GetName(),
-		Tag:        ask.GetTag(),
-		LeaderID:   ask.GetPlayerId(),
-		LeaderName: ask.GetNickname(),
+	allianceActorState.Loaded = true
+	allianceActorState.MemberMap = make(map[int64]*db.DbAllianceMember)
+	allianceActorState.MemberOnlineMap = make(map[int64]bool)
+	allianceActorState.ApplyMap = make(map[int64]*db.DbAllianceApply)
+	allianceActorState.HelpMap = make(map[string]*db.DbAllianceHelp)
+	allianceActorState.Alliance = &db.DbAlliance{
+		AllianceID: allianceActorInitNewAsk.GetAllianceId(),
+		SectorID:   allianceActorInitNewAsk.GetSectorId(),
+		Name:       allianceActorInitNewAsk.GetName(),
+		Tag:        allianceActorInitNewAsk.GetTag(),
+		LeaderID:   allianceActorInitNewAsk.GetPlayerId(),
+		LeaderName: allianceActorInitNewAsk.GetNickname(),
 		Notice:     notice,
 		Level:      1,
-		Power:      ask.GetPower(),
+		Power:      allianceActorInitNewAsk.GetPower(),
 		TechLevels: map[int32]int32{301: 0, 302: 0, 303: 0},
 		TechExp:    map[int32]int64{301: 0, 302: 0, 303: 0},
-		CreatedAt:  nowMs,
-		UpdatedAt:  nowMs,
+		CreatedAt:  nowMillis,
+		UpdatedAt:  nowMillis,
 	}
 
 	// 2. 创建 R5 盟主成员记录并落盘联盟主文档与建盟日志
-	leader := &db.DbAllianceMember{
-		PlayerID:        ask.GetPlayerId(),
-		AllianceID:      ask.GetAllianceId(),
-		SectorID:        ask.GetSectorId(),
-		Nickname:        ask.GetNickname(),
+	leaderMemberDoc := &db.DbAllianceMember{
+		PlayerID:        allianceActorInitNewAsk.GetPlayerId(),
+		AllianceID:      allianceActorInitNewAsk.GetAllianceId(),
+		SectorID:        allianceActorInitNewAsk.GetSectorId(),
+		Nickname:        allianceActorInitNewAsk.GetNickname(),
 		Rank:            5,
-		Power:           ask.GetPower(),
-		CurrentServerID: ask.GetCurrentServerId(),
-		JoinedAt:        nowMs,
+		Power:           allianceActorInitNewAsk.GetPower(),
+		CurrentServerID: allianceActorInitNewAsk.GetCurrentServerId(),
+		JoinedAt:        nowMillis,
 	}
-	state.MemberMap[ask.GetPlayerId()] = leader
-	state.MemberOnlineMap[ask.GetPlayerId()] = true
-	allianceManager.saveAllianceDoc(state.Alliance)
+	allianceActorState.MemberMap[allianceActorInitNewAsk.GetPlayerId()] = leaderMemberDoc
+	allianceActorState.MemberOnlineMap[allianceActorInitNewAsk.GetPlayerId()] = true
+	allianceManager.saveAllianceDoc(allianceActorState.Alliance)
 	if mongo.Db.DbAllianceMember != nil {
-		_ = mongo.Db.DbAllianceMember.Replace(leader.PlayerID, leader)
+		_ = mongo.Db.DbAllianceMember.Replace(leaderMemberDoc.PlayerID, leaderMemberDoc)
 	}
-	allianceManager.appendLog(state, fmt.Sprintf("%s 创建了联盟 [%s]%s", ask.GetNickname(), ask.GetTag(), ask.GetName()))
+	allianceManager.appendLog(allianceActorState, fmt.Sprintf("%s 创建了联盟 [%s]%s", allianceActorInitNewAsk.GetNickname(), allianceActorInitNewAsk.GetTag(), allianceActorInitNewAsk.GetName()))
 
 	// 3. 序列化联盟完整详情并返回
-	detailBytes, _ := proto.Marshal(allianceManager.buildDetailProto(state))
+	detailBytes, _ := proto.Marshal(allianceManager.buildDetailProto(allianceActorState))
 	return &rpcpb.AllianceActorInitNewAnswer{Ok: true, PayloadRaw: detailBytes}, nil
 }
 
@@ -305,35 +305,35 @@ func (allianceManager *AllianceManager) HandleQueryAllianceDetail(
 */
 func (allianceManager *AllianceManager) HandleSubmitAllianceApply(
 	allianceActor *allianceactor.AllianceActor,
-	ask *rpcpb.AllianceActorApplyAsk,
+	allianceActorApplyAsk *rpcpb.AllianceActorApplyAsk,
 ) (*rpcpb.AllianceActorApplyAnswer, error) {
 	// 1. 懒加载联盟数据并校验同区服、未入盟与人数上限
 	if !allianceManager.ensureAllianceLoaded(allianceActor) {
 		return &rpcpb.AllianceActorApplyAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_FOUND)}, nil
 	}
-	state := allianceActor.State
-	allianceDoc := state.Alliance
-	if ask.GetSectorId() != allianceDoc.SectorID {
+	allianceActorState := allianceActor.State
+	allianceDoc := allianceActorState.Alliance
+	if allianceActorApplyAsk.GetSectorId() != allianceDoc.SectorID {
 		return &rpcpb.AllianceActorApplyAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_CROSS_SECTOR_FORBIDDEN)}, nil
 	}
-	if _, exists := state.MemberMap[ask.GetPlayerId()]; exists {
+	if _, exists := allianceActorState.MemberMap[allianceActorApplyAsk.GetPlayerId()]; exists {
 		return &rpcpb.AllianceActorApplyAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_ALREADY_IN)}, nil
 	}
-	if len(state.MemberMap) >= allianceManager.maxAllianceMembers() {
+	if len(allianceActorState.MemberMap) >= allianceManager.maxAllianceMembers() {
 		return &rpcpb.AllianceActorApplyAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_FULL)}, nil
 	}
 
 	// 2. 写入入盟申请缓存并持久化
 	applyDoc := &db.DbAllianceApply{
-		ID:         fmt.Sprintf("%d:%d", allianceDoc.AllianceID, ask.GetPlayerId()),
+		ID:         fmt.Sprintf("%d:%d", allianceDoc.AllianceID, allianceActorApplyAsk.GetPlayerId()),
 		AllianceID: allianceDoc.AllianceID,
-		PlayerID:   ask.GetPlayerId(),
-		Nickname:   ask.GetNickname(),
-		Power:      ask.GetPower(),
-		Message:    strings.TrimSpace(ask.GetMessage()),
+		PlayerID:   allianceActorApplyAsk.GetPlayerId(),
+		Nickname:   allianceActorApplyAsk.GetNickname(),
+		Power:      allianceActorApplyAsk.GetPower(),
+		Message:    strings.TrimSpace(allianceActorApplyAsk.GetMessage()),
 		AppliedAt:  clock.NowMillis(),
 	}
-	state.ApplyMap[ask.GetPlayerId()] = applyDoc
+	allianceActorState.ApplyMap[allianceActorApplyAsk.GetPlayerId()] = applyDoc
 	if mongo.Db.DbAllianceApply != nil {
 		_ = mongo.Db.DbAllianceApply.Replace(applyDoc.ID, applyDoc)
 	}
@@ -341,17 +341,17 @@ func (allianceManager *AllianceManager) HandleSubmitAllianceApply(
 	// 3. 主动通知所有在线的 R4/R5 审批官所在游戏服
 	detailBytes, _ := proto.Marshal(&clientpb.AllianceUpdatePush{
 		EventType: define.AllianceEventNewApply,
-		Notice:    fmt.Sprintf("%s 申请加入联盟", ask.GetNickname()),
-		Alliance:  allianceManager.buildDetailProto(state),
+		Notice:    fmt.Sprintf("%s 申请加入联盟", allianceActorApplyAsk.GetNickname()),
+		Alliance:  allianceManager.buildDetailProto(allianceActorState),
 	})
-	for _, memberDoc := range state.MemberMap {
-		if memberDoc.Rank >= define.AllianceRankOfficer && state.MemberOnlineMap[memberDoc.PlayerID] {
+	for _, memberDoc := range allianceActorState.MemberMap {
+		if memberDoc.Rank >= define.AllianceRankOfficer && allianceActorState.MemberOnlineMap[memberDoc.PlayerID] {
 			allianceManager.notifyGame(memberDoc.CurrentServerID, &rpcpb.GameAllianceNotifyAsk{
 				PlayerId:        memberDoc.PlayerID,
 				EventType:       define.AllianceEventNewApply,
 				AllianceId:      allianceDoc.AllianceID,
 				AllianceTag:     allianceDoc.Tag,
-				Notice:          fmt.Sprintf("%s 申请加入联盟", ask.GetNickname()),
+				Notice:          fmt.Sprintf("%s 申请加入联盟", allianceActorApplyAsk.GetNickname()),
 				AlliancePushRaw: detailBytes,
 			})
 		}
@@ -364,51 +364,51 @@ func (allianceManager *AllianceManager) HandleSubmitAllianceApply(
 */
 func (allianceManager *AllianceManager) HandleReviewAllianceApply(
 	allianceActor *allianceactor.AllianceActor,
-	ask *rpcpb.AllianceActorApproveAsk,
+	allianceActorApproveAsk *rpcpb.AllianceActorApproveAsk,
 ) (*rpcpb.AllianceActorApproveAnswer, error) {
 	// 1. 懒加载联盟数据并校验审批官权限与申请记录存在性
 	if !allianceManager.ensureAllianceLoaded(allianceActor) {
 		return &rpcpb.AllianceActorApproveAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_FOUND)}, nil
 	}
-	state := allianceActor.State
-	allianceDoc := state.Alliance
-	operator := state.MemberMap[ask.GetOperatorId()]
-	if operator == nil || operator.Rank < 4 {
+	allianceActorState := allianceActor.State
+	allianceDoc := allianceActorState.Alliance
+	operatorMemberDoc := allianceActorState.MemberMap[allianceActorApproveAsk.GetOperatorId()]
+	if operatorMemberDoc == nil || operatorMemberDoc.Rank < 4 {
 		return &rpcpb.AllianceActorApproveAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NO_PERMISSION)}, nil
 	}
-	applyDoc, exists := state.ApplyMap[ask.GetApplicantId()]
+	applyDoc, exists := allianceActorState.ApplyMap[allianceActorApproveAsk.GetApplicantId()]
 	if !exists {
 		return &rpcpb.AllianceActorApproveAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_APPLY_NOT_FOUND)}, nil
 	}
-	delete(state.ApplyMap, ask.GetApplicantId())
+	delete(allianceActorState.ApplyMap, allianceActorApproveAsk.GetApplicantId())
 	if mongo.Db.DbAllianceApply != nil {
 		_, _ = mongo.Db.DbAllianceApply.DeleteOne(applyDoc.ID)
 	}
 
 	// 2. 若拒绝申请则直接返回最新详情
-	if !ask.GetApprove() {
-		detailBytes, _ := proto.Marshal(allianceManager.buildDetailProto(state))
+	if !allianceActorApproveAsk.GetApprove() {
+		detailBytes, _ := proto.Marshal(allianceManager.buildDetailProto(allianceActorState))
 		return &rpcpb.AllianceActorApproveAnswer{Ok: true, PayloadRaw: detailBytes}, nil
 	}
 
 	// 3. 批准入盟：校验人数上限并经 AllianceMgrService 原子绑定玩家归属防并发双盟
-	if len(state.MemberMap) >= allianceManager.maxAllianceMembers() {
+	if len(allianceActorState.MemberMap) >= allianceManager.maxAllianceMembers() {
 		return &rpcpb.AllianceActorApproveAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_FULL)}, nil
 	}
-	bindAns, bindErr := actor.CallProto[*rpcpb.AllianceMgrBindPlayerAnswer](
+	allianceMgrBindPlayerAnswer, bindError := actor.CallProto[*rpcpb.AllianceMgrBindPlayerAnswer](
 		mgractor.AllianceMgrActorID{SectorID: allianceDoc.SectorID},
-		&rpcpb.AllianceMgrBindPlayerAsk{PlayerId: ask.GetApplicantId(), AllianceId: allianceDoc.AllianceID},
+		&rpcpb.AllianceMgrBindPlayerAsk{PlayerId: allianceActorApproveAsk.GetApplicantId(), AllianceId: allianceDoc.AllianceID},
 	)
-	if bindErr != nil || bindAns == nil || !bindAns.GetOk() {
-		code := int32(clientpb.ErrorCode_ALLIANCE_ALREADY_IN)
-		if bindAns != nil && bindAns.GetErrorCode() > 0 {
-			code = bindAns.GetErrorCode()
+	if bindError != nil || allianceMgrBindPlayerAnswer == nil || !allianceMgrBindPlayerAnswer.GetOk() {
+		errorCode := int32(clientpb.ErrorCode_ALLIANCE_ALREADY_IN)
+		if allianceMgrBindPlayerAnswer != nil && allianceMgrBindPlayerAnswer.GetErrorCode() > 0 {
+			errorCode = allianceMgrBindPlayerAnswer.GetErrorCode()
 		}
-		return &rpcpb.AllianceActorApproveAnswer{Ok: false, ErrorCode: code}, nil
+		return &rpcpb.AllianceActorApproveAnswer{Ok: false, ErrorCode: errorCode}, nil
 	}
 
 	// 4. 创建成员文档落库、重算总战力并推送新成员游戏服刷新联盟归属与科技加成
-	member := &db.DbAllianceMember{
+	newMemberDoc := &db.DbAllianceMember{
 		PlayerID:        applyDoc.PlayerID,
 		AllianceID:      allianceDoc.AllianceID,
 		SectorID:        allianceDoc.SectorID,
@@ -418,30 +418,30 @@ func (allianceManager *AllianceManager) HandleReviewAllianceApply(
 		CurrentServerID: allianceDoc.SectorID,
 		JoinedAt:        clock.NowMillis(),
 	}
-	state.MemberMap[member.PlayerID] = member
-	state.MemberOnlineMap[member.PlayerID] = true
+	allianceActorState.MemberMap[newMemberDoc.PlayerID] = newMemberDoc
+	allianceActorState.MemberOnlineMap[newMemberDoc.PlayerID] = true
 	if mongo.Db.DbAllianceMember != nil {
-		_ = mongo.Db.DbAllianceMember.Replace(member.PlayerID, member)
+		_ = mongo.Db.DbAllianceMember.Replace(newMemberDoc.PlayerID, newMemberDoc)
 	}
-	allianceManager.appendLog(state, fmt.Sprintf("%s 批准了 %s 加入联盟", operator.Nickname, member.Nickname))
-	allianceManager.recalcPowerAndSyncSummary(state)
+	allianceManager.appendLog(allianceActorState, fmt.Sprintf("%s 批准了 %s 加入联盟", operatorMemberDoc.Nickname, newMemberDoc.Nickname))
+	allianceManager.recalcPowerAndSyncSummary(allianceActorState)
 
-	detail := allianceManager.buildDetailProto(state)
-	pushRaw, _ := proto.Marshal(&clientpb.AllianceUpdatePush{
+	allianceDetail := allianceManager.buildDetailProto(allianceActorState)
+	allianceUpdatePushBytes, _ := proto.Marshal(&clientpb.AllianceUpdatePush{
 		EventType: define.AllianceEventJoinApproved,
 		Notice:    fmt.Sprintf("你已加入联盟 [%s]%s", allianceDoc.Tag, allianceDoc.Name),
-		Alliance:  detail,
+		Alliance:  allianceDetail,
 	})
-	allianceManager.notifyGame(member.CurrentServerID, &rpcpb.GameAllianceNotifyAsk{
-		PlayerId:        member.PlayerID,
+	allianceManager.notifyGame(newMemberDoc.CurrentServerID, &rpcpb.GameAllianceNotifyAsk{
+		PlayerId:        newMemberDoc.PlayerID,
 		EventType:       define.AllianceEventJoinApproved,
 		AllianceId:      allianceDoc.AllianceID,
 		AllianceTag:     allianceDoc.Tag,
 		TechLevels:      allianceManager.allianceProtoManager.CloneTechLevels(allianceDoc.TechLevels),
 		Notice:          fmt.Sprintf("你已加入联盟 [%s]%s", allianceDoc.Tag, allianceDoc.Name),
-		AlliancePushRaw: pushRaw,
+		AlliancePushRaw: allianceUpdatePushBytes,
 	})
-	detailBytes, _ := proto.Marshal(detail)
+	detailBytes, _ := proto.Marshal(allianceDetail)
 	return &rpcpb.AllianceActorApproveAnswer{Ok: true, PayloadRaw: detailBytes}, nil
 }
 
@@ -450,41 +450,41 @@ func (allianceManager *AllianceManager) HandleReviewAllianceApply(
 */
 func (allianceManager *AllianceManager) HandleLeaveOrKickMember(
 	allianceActor *allianceactor.AllianceActor,
-	ask *rpcpb.AllianceActorLeaveOrKickAsk,
+	allianceActorLeaveOrKickAsk *rpcpb.AllianceActorLeaveOrKickAsk,
 ) (*rpcpb.AllianceActorLeaveOrKickAnswer, error) {
 	// 1. 懒加载联盟数据并校验操作者与目标成员身份及职级权限
 	if !allianceManager.ensureAllianceLoaded(allianceActor) {
 		return &rpcpb.AllianceActorLeaveOrKickAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_FOUND)}, nil
 	}
-	state := allianceActor.State
-	allianceDoc := state.Alliance
-	operator := state.MemberMap[ask.GetOperatorId()]
-	if operator == nil {
+	allianceActorState := allianceActor.State
+	allianceDoc := allianceActorState.Alliance
+	operatorMemberDoc := allianceActorState.MemberMap[allianceActorLeaveOrKickAsk.GetOperatorId()]
+	if operatorMemberDoc == nil {
 		return &rpcpb.AllianceActorLeaveOrKickAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	targetID := ask.GetTargetId()
+	targetID := allianceActorLeaveOrKickAsk.GetTargetId()
 	if targetID <= 0 {
-		targetID = ask.GetOperatorId()
+		targetID = allianceActorLeaveOrKickAsk.GetOperatorId()
 	}
-	target := state.MemberMap[targetID]
-	if target == nil {
+	targetMemberDoc := allianceActorState.MemberMap[targetID]
+	if targetMemberDoc == nil {
 		return &rpcpb.AllianceActorLeaveOrKickAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	isSelf := targetID == ask.GetOperatorId()
+	isSelf := targetID == allianceActorLeaveOrKickAsk.GetOperatorId()
 	if !isSelf {
-		if operator.Rank < define.AllianceRankOfficer || operator.Rank <= target.Rank {
+		if operatorMemberDoc.Rank < define.AllianceRankOfficer || operatorMemberDoc.Rank <= targetMemberDoc.Rank {
 			return &rpcpb.AllianceActorLeaveOrKickAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NO_PERMISSION)}, nil
 		}
-	} else if target.Rank == define.AllianceRankLeader && len(state.MemberMap) > 1 {
+	} else if targetMemberDoc.Rank == define.AllianceRankLeader && len(allianceActorState.MemberMap) > 1 {
 		return &rpcpb.AllianceActorLeaveOrKickAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_LEADER_CANNOT_LEAVE)}, nil
 	}
 
 	// 2. 移除成员、清理其未完成求助并异步解绑区服归属索引
-	delete(state.MemberMap, targetID)
-	delete(state.MemberOnlineMap, targetID)
-	for helpID, helpDoc := range state.HelpMap {
+	delete(allianceActorState.MemberMap, targetID)
+	delete(allianceActorState.MemberOnlineMap, targetID)
+	for helpID, helpDoc := range allianceActorState.HelpMap {
 		if helpDoc.PlayerID == targetID {
-			delete(state.HelpMap, helpID)
+			delete(allianceActorState.HelpMap, helpID)
 			if mongo.Db.DbAllianceHelp != nil {
 				_, _ = mongo.Db.DbAllianceHelp.DeleteOne(helpID)
 			}
@@ -500,26 +500,26 @@ func (allianceManager *AllianceManager) HandleLeaveOrKickMember(
 
 	// 3. 记录退盟/踢出日志，踢出场景下主动推送被踢成员所在游戏服清除联盟状态
 	if !isSelf {
-		allianceManager.appendLog(state, fmt.Sprintf("%s 将 %s 移出了联盟", operator.Nickname, target.Nickname))
-		pushRaw, _ := proto.Marshal(&clientpb.AllianceUpdatePush{
+		allianceManager.appendLog(allianceActorState, fmt.Sprintf("%s 将 %s 移出了联盟", operatorMemberDoc.Nickname, targetMemberDoc.Nickname))
+		allianceUpdatePushBytes, _ := proto.Marshal(&clientpb.AllianceUpdatePush{
 			EventType: define.AllianceEventKicked,
 			Notice:    fmt.Sprintf("你已被移出联盟 [%s]%s", allianceDoc.Tag, allianceDoc.Name),
 		})
-		allianceManager.notifyGame(target.CurrentServerID, &rpcpb.GameAllianceNotifyAsk{
+		allianceManager.notifyGame(targetMemberDoc.CurrentServerID, &rpcpb.GameAllianceNotifyAsk{
 			PlayerId:        targetID,
 			EventType:       define.AllianceEventKicked,
 			AllianceId:      0,
 			AllianceTag:     "",
 			TechLevels:      map[int32]int32{},
 			Notice:          fmt.Sprintf("你已被移出联盟 [%s]%s", allianceDoc.Tag, allianceDoc.Name),
-			AlliancePushRaw: pushRaw,
+			AlliancePushRaw: allianceUpdatePushBytes,
 		})
 	} else {
-		allianceManager.appendLog(state, fmt.Sprintf("%s 退出了联盟", target.Nickname))
+		allianceManager.appendLog(allianceActorState, fmt.Sprintf("%s 退出了联盟", targetMemberDoc.Nickname))
 	}
 
 	// 4. 若联盟已空则删除联盟文档、释放名称并关闭 Actor，否则重算总战力并刷新摘要
-	if len(state.MemberMap) == 0 {
+	if len(allianceActorState.MemberMap) == 0 {
 		if mongo.Db.DbAlliance != nil {
 			_, _ = mongo.Db.DbAlliance.DeleteOne(allianceDoc.AllianceID)
 		}
@@ -529,7 +529,7 @@ func (allianceManager *AllianceManager) HandleLeaveOrKickMember(
 		)
 		allianceActor.Close()
 	} else {
-		allianceManager.recalcPowerAndSyncSummary(state)
+		allianceManager.recalcPowerAndSyncSummary(allianceActorState)
 	}
 	return &rpcpb.AllianceActorLeaveOrKickAnswer{Ok: true}, nil
 }
@@ -539,58 +539,58 @@ func (allianceManager *AllianceManager) HandleLeaveOrKickMember(
 */
 func (allianceManager *AllianceManager) HandleChangeMemberRank(
 	allianceActor *allianceactor.AllianceActor,
-	ask *rpcpb.AllianceActorSetRankAsk,
+	allianceActorSetRankAsk *rpcpb.AllianceActorSetRankAsk,
 ) (*rpcpb.AllianceActorSetRankAnswer, error) {
 	// 1. 懒加载联盟数据并校验盟主权限与职级参数合法性
 	if !allianceManager.ensureAllianceLoaded(allianceActor) {
 		return &rpcpb.AllianceActorSetRankAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_FOUND)}, nil
 	}
-	state := allianceActor.State
-	allianceDoc := state.Alliance
-	operator := state.MemberMap[ask.GetOperatorId()]
-	target := state.MemberMap[ask.GetTargetId()]
-	if operator == nil || target == nil {
+	allianceActorState := allianceActor.State
+	allianceDoc := allianceActorState.Alliance
+	operatorMemberDoc := allianceActorState.MemberMap[allianceActorSetRankAsk.GetOperatorId()]
+	targetMemberDoc := allianceActorState.MemberMap[allianceActorSetRankAsk.GetTargetId()]
+	if operatorMemberDoc == nil || targetMemberDoc == nil {
 		return &rpcpb.AllianceActorSetRankAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	if operator.Rank < define.AllianceRankLeader || ask.GetRank() < define.AllianceRankMin || ask.GetRank() > define.AllianceRankLeader || ask.GetOperatorId() == ask.GetTargetId() {
+	if operatorMemberDoc.Rank < define.AllianceRankLeader || allianceActorSetRankAsk.GetRank() < define.AllianceRankMin || allianceActorSetRankAsk.GetRank() > define.AllianceRankLeader || allianceActorSetRankAsk.GetOperatorId() == allianceActorSetRankAsk.GetTargetId() {
 		return &rpcpb.AllianceActorSetRankAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NO_PERMISSION)}, nil
 	}
 
 	// 2. 更新成员职级与官职（任命 R5 时同步完成盟主禅让）并持久化
-	if ask.GetRank() == define.AllianceRankLeader {
-		operator.Rank = define.AllianceRankOfficer
-		target.Rank = define.AllianceRankLeader
-		allianceDoc.LeaderID = target.PlayerID
-		allianceDoc.LeaderName = target.Nickname
+	if allianceActorSetRankAsk.GetRank() == define.AllianceRankLeader {
+		operatorMemberDoc.Rank = define.AllianceRankOfficer
+		targetMemberDoc.Rank = define.AllianceRankLeader
+		allianceDoc.LeaderID = targetMemberDoc.PlayerID
+		allianceDoc.LeaderName = targetMemberDoc.Nickname
 		if mongo.Db.DbAllianceMember != nil {
-			_ = mongo.Db.DbAllianceMember.Replace(operator.PlayerID, operator)
+			_ = mongo.Db.DbAllianceMember.Replace(operatorMemberDoc.PlayerID, operatorMemberDoc)
 		}
 	} else {
-		target.Rank = ask.GetRank()
+		targetMemberDoc.Rank = allianceActorSetRankAsk.GetRank()
 	}
-	target.OfficialType = ask.GetOfficialType()
+	targetMemberDoc.OfficialType = allianceActorSetRankAsk.GetOfficialType()
 	if mongo.Db.DbAllianceMember != nil {
-		_ = mongo.Db.DbAllianceMember.Replace(target.PlayerID, target)
+		_ = mongo.Db.DbAllianceMember.Replace(targetMemberDoc.PlayerID, targetMemberDoc)
 	}
-	allianceManager.appendLog(state, fmt.Sprintf("%s 将 %s 任命为 R%d", operator.Nickname, target.Nickname, target.Rank))
-	allianceManager.recalcPowerAndSyncSummary(state)
+	allianceManager.appendLog(allianceActorState, fmt.Sprintf("%s 将 %s 任命为 R%d", operatorMemberDoc.Nickname, targetMemberDoc.Nickname, targetMemberDoc.Rank))
+	allianceManager.recalcPowerAndSyncSummary(allianceActorState)
 
 	// 3. 推送目标成员所在游戏服更新职级并返回最新联盟详情
-	detail := allianceManager.buildDetailProto(state)
-	pushRaw, _ := proto.Marshal(&clientpb.AllianceUpdatePush{
+	allianceDetail := allianceManager.buildDetailProto(allianceActorState)
+	allianceUpdatePushBytes, _ := proto.Marshal(&clientpb.AllianceUpdatePush{
 		EventType: define.AllianceEventRankChanged,
-		Notice:    fmt.Sprintf("你的联盟职级已调整为 R%d", target.Rank),
-		Alliance:  detail,
+		Notice:    fmt.Sprintf("你的联盟职级已调整为 R%d", targetMemberDoc.Rank),
+		Alliance:  allianceDetail,
 	})
-	allianceManager.notifyGame(target.CurrentServerID, &rpcpb.GameAllianceNotifyAsk{
-		PlayerId:        target.PlayerID,
+	allianceManager.notifyGame(targetMemberDoc.CurrentServerID, &rpcpb.GameAllianceNotifyAsk{
+		PlayerId:        targetMemberDoc.PlayerID,
 		EventType:       define.AllianceEventRankChanged,
 		AllianceId:      allianceDoc.AllianceID,
 		AllianceTag:     allianceDoc.Tag,
-		Notice:          fmt.Sprintf("你的联盟职级已调整为 R%d", target.Rank),
-		AlliancePushRaw: pushRaw,
+		Notice:          fmt.Sprintf("你的联盟职级已调整为 R%d", targetMemberDoc.Rank),
+		AlliancePushRaw: allianceUpdatePushBytes,
 	})
-	detailBytes, _ := proto.Marshal(detail)
+	detailBytes, _ := proto.Marshal(allianceDetail)
 	return &rpcpb.AllianceActorSetRankAnswer{Ok: true, PayloadRaw: detailBytes}, nil
 }
 
@@ -599,21 +599,21 @@ func (allianceManager *AllianceManager) HandleChangeMemberRank(
 */
 func (allianceManager *AllianceManager) HandleQueryAllianceHelpList(
 	allianceActor *allianceactor.AllianceActor,
-	ask *rpcpb.AllianceActorListHelpAsk,
+	allianceActorListHelpAsk *rpcpb.AllianceActorListHelpAsk,
 ) (*rpcpb.AllianceActorListHelpAnswer, error) {
 	// 1. 懒加载联盟数据并过滤出当前玩家可协助的盟友队列
 	if !allianceManager.ensureAllianceLoaded(allianceActor) {
 		return &rpcpb.AllianceActorListHelpAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_FOUND)}, nil
 	}
-	state := allianceActor.State
-	items := make([]*clientpb.AllianceHelpItem, 0, len(state.HelpMap))
-	for _, helpDoc := range state.HelpMap {
-		if helpDoc.PlayerID == ask.GetPlayerId() || helpDoc.HelpCount >= helpDoc.MaxHelpCount {
+	allianceActorState := allianceActor.State
+	helpItems := make([]*clientpb.AllianceHelpItem, 0, len(allianceActorState.HelpMap))
+	for _, helpDoc := range allianceActorState.HelpMap {
+		if helpDoc.PlayerID == allianceActorListHelpAsk.GetPlayerId() || helpDoc.HelpCount >= helpDoc.MaxHelpCount {
 			continue
 		}
 		alreadyHelped := false
 		for _, helperID := range helpDoc.HelperIDs {
-			if helperID == ask.GetPlayerId() {
+			if helperID == allianceActorListHelpAsk.GetPlayerId() {
 				alreadyHelped = true
 				break
 			}
@@ -621,7 +621,7 @@ func (allianceManager *AllianceManager) HandleQueryAllianceHelpList(
 		if alreadyHelped {
 			continue
 		}
-		items = append(items, &clientpb.AllianceHelpItem{
+		helpItems = append(helpItems, &clientpb.AllianceHelpItem{
 			HelpId:       helpDoc.HelpID,
 			PlayerId:     helpDoc.PlayerID,
 			Nickname:     helpDoc.Nickname,
@@ -633,11 +633,11 @@ func (allianceManager *AllianceManager) HandleQueryAllianceHelpList(
 	}
 
 	// 2. 序列化待帮助队列列表并返回
-	respBytes, _ := proto.Marshal(&clientpb.AllianceHelpListResp{
+	allianceHelpListRespBytes, _ := proto.Marshal(&clientpb.AllianceHelpListResp{
 		Code:  clientpb.ErrorCode_ERROR_CODE_OK,
-		Items: items,
+		Items: helpItems,
 	})
-	return &rpcpb.AllianceActorListHelpAnswer{Ok: true, PayloadRaw: respBytes}, nil
+	return &rpcpb.AllianceActorListHelpAnswer{Ok: true, PayloadRaw: allianceHelpListRespBytes}, nil
 }
 
 /*
@@ -645,40 +645,40 @@ func (allianceManager *AllianceManager) HandleQueryAllianceHelpList(
 */
 func (allianceManager *AllianceManager) HandleSubmitAllianceHelp(
 	allianceActor *allianceactor.AllianceActor,
-	ask *rpcpb.AllianceActorRequestHelpAsk,
+	allianceActorRequestHelpAsk *rpcpb.AllianceActorRequestHelpAsk,
 ) (*rpcpb.AllianceActorRequestHelpAnswer, error) {
 	// 1. 懒加载联盟数据并校验成员身份及队列未重复求助
 	if !allianceManager.ensureAllianceLoaded(allianceActor) {
 		return &rpcpb.AllianceActorRequestHelpAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_FOUND)}, nil
 	}
-	state := allianceActor.State
-	allianceDoc := state.Alliance
-	if _, exists := state.MemberMap[ask.GetPlayerId()]; !exists {
+	allianceActorState := allianceActor.State
+	allianceDoc := allianceActorState.Alliance
+	if _, exists := allianceActorState.MemberMap[allianceActorRequestHelpAsk.GetPlayerId()]; !exists {
 		return &rpcpb.AllianceActorRequestHelpAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	helpID := fmt.Sprintf("%d:%s", ask.GetPlayerId(), ask.GetQueueId())
-	if _, exists := state.HelpMap[helpID]; exists {
+	helpID := fmt.Sprintf("%d:%s", allianceActorRequestHelpAsk.GetPlayerId(), allianceActorRequestHelpAsk.GetQueueId())
+	if _, exists := allianceActorState.HelpMap[helpID]; exists {
 		return &rpcpb.AllianceActorRequestHelpAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_HELP_ALREADY_SENT)}, nil
 	}
 
 	// 2. 写入求助记录并落盘
-	maxHelp := ask.GetMaxHelpCount()
-	if maxHelp <= 0 {
-		maxHelp = 10
+	maxHelpCount := allianceActorRequestHelpAsk.GetMaxHelpCount()
+	if maxHelpCount <= 0 {
+		maxHelpCount = 10
 	}
 	helpDoc := &db.DbAllianceHelp{
 		HelpID:          helpID,
 		AllianceID:      allianceDoc.AllianceID,
-		PlayerID:        ask.GetPlayerId(),
-		Nickname:        ask.GetNickname(),
-		CurrentServerID: ask.GetCurrentServerId(),
-		QueueID:         ask.GetQueueId(),
-		QueueType:       ask.GetQueueType(),
+		PlayerID:        allianceActorRequestHelpAsk.GetPlayerId(),
+		Nickname:        allianceActorRequestHelpAsk.GetNickname(),
+		CurrentServerID: allianceActorRequestHelpAsk.GetCurrentServerId(),
+		QueueID:         allianceActorRequestHelpAsk.GetQueueId(),
+		QueueType:       allianceActorRequestHelpAsk.GetQueueType(),
 		HelpCount:       0,
-		MaxHelpCount:    maxHelp,
+		MaxHelpCount:    maxHelpCount,
 		CreatedAt:       clock.NowMillis(),
 	}
-	state.HelpMap[helpID] = helpDoc
+	allianceActorState.HelpMap[helpID] = helpDoc
 	if mongo.Db.DbAllianceHelp != nil {
 		_ = mongo.Db.DbAllianceHelp.Replace(helpID, helpDoc)
 	}
@@ -690,27 +690,27 @@ func (allianceManager *AllianceManager) HandleSubmitAllianceHelp(
 */
 func (allianceManager *AllianceManager) HandleHelpAllAllianceMembers(
 	allianceActor *allianceactor.AllianceActor,
-	ask *rpcpb.AllianceActorClickHelpAllAsk,
+	allianceActorClickHelpAllAsk *rpcpb.AllianceActorClickHelpAllAsk,
 ) (*rpcpb.AllianceActorClickHelpAllAnswer, error) {
 	// 1. 懒加载联盟数据并校验施助者成员身份
 	if !allianceManager.ensureAllianceLoaded(allianceActor) {
 		return &rpcpb.AllianceActorClickHelpAllAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_FOUND)}, nil
 	}
-	state := allianceActor.State
-	allianceDoc := state.Alliance
-	if _, exists := state.MemberMap[ask.GetHelperId()]; !exists {
+	allianceActorState := allianceActor.State
+	allianceDoc := allianceActorState.Alliance
+	if _, exists := allianceActorState.MemberMap[allianceActorClickHelpAllAsk.GetHelperId()]; !exists {
 		return &rpcpb.AllianceActorClickHelpAllAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
 
 	// 2. 遍历所有可帮助队列，累加帮助次数并向受助人当前游戏服推送加速通知
 	var helpedCount int32
-	for helpID, helpDoc := range state.HelpMap {
-		if helpDoc.PlayerID == ask.GetHelperId() || helpDoc.HelpCount >= helpDoc.MaxHelpCount {
+	for helpID, helpDoc := range allianceActorState.HelpMap {
+		if helpDoc.PlayerID == allianceActorClickHelpAllAsk.GetHelperId() || helpDoc.HelpCount >= helpDoc.MaxHelpCount {
 			continue
 		}
 		alreadyHelped := false
 		for _, helperID := range helpDoc.HelperIDs {
-			if helperID == ask.GetHelperId() {
+			if helperID == allianceActorClickHelpAllAsk.GetHelperId() {
 				alreadyHelped = true
 				break
 			}
@@ -718,12 +718,12 @@ func (allianceManager *AllianceManager) HandleHelpAllAllianceMembers(
 		if alreadyHelped {
 			continue
 		}
-		helpDoc.HelperIDs = append(helpDoc.HelperIDs, ask.GetHelperId())
+		helpDoc.HelperIDs = append(helpDoc.HelperIDs, allianceActorClickHelpAllAsk.GetHelperId())
 		helpDoc.HelpCount++
 		helpedCount++
 
 		targetServerID := helpDoc.CurrentServerID
-		if memberDoc, ok := state.MemberMap[helpDoc.PlayerID]; ok && memberDoc.CurrentServerID > 0 {
+		if memberDoc, ok := allianceActorState.MemberMap[helpDoc.PlayerID]; ok && memberDoc.CurrentServerID > 0 {
 			targetServerID = memberDoc.CurrentServerID
 		}
 		allianceManager.notifyGame(targetServerID, &rpcpb.GameAllianceNotifyAsk{
@@ -733,11 +733,11 @@ func (allianceManager *AllianceManager) HandleHelpAllAllianceMembers(
 			AllianceTag: allianceDoc.Tag,
 			QueueId:     helpDoc.QueueID,
 			HelpCount:   helpDoc.HelpCount,
-			Notice:      fmt.Sprintf("盟友 %s 帮助你加速了队列", ask.GetHelperName()),
+			Notice:      fmt.Sprintf("盟友 %s 帮助你加速了队列", allianceActorClickHelpAllAsk.GetHelperName()),
 		})
 
 		if helpDoc.HelpCount >= helpDoc.MaxHelpCount {
-			delete(state.HelpMap, helpID)
+			delete(allianceActorState.HelpMap, helpID)
 			if mongo.Db.DbAllianceHelp != nil {
 				_, _ = mongo.Db.DbAllianceHelp.DeleteOne(helpID)
 			}
@@ -753,78 +753,78 @@ func (allianceManager *AllianceManager) HandleHelpAllAllianceMembers(
 */
 func (allianceManager *AllianceManager) HandleDonateAllianceTech(
 	allianceActor *allianceactor.AllianceActor,
-	ask *rpcpb.AllianceActorDonateTechAsk,
+	allianceActorDonateTechAsk *rpcpb.AllianceActorDonateTechAsk,
 ) (*rpcpb.AllianceActorDonateTechAnswer, error) {
 	// 1. 懒加载联盟数据并校验成员身份、联盟科技配置与满级上限
 	if !allianceManager.ensureAllianceLoaded(allianceActor) {
 		return &rpcpb.AllianceActorDonateTechAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_FOUND)}, nil
 	}
-	state := allianceActor.State
-	allianceDoc := state.Alliance
-	memberDoc := state.MemberMap[ask.GetPlayerId()]
+	allianceActorState := allianceActor.State
+	allianceDoc := allianceActorState.Alliance
+	memberDoc := allianceActorState.MemberMap[allianceActorDonateTechAsk.GetPlayerId()]
 	if memberDoc == nil {
 		return &rpcpb.AllianceActorDonateTechAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
-	techCfg := config.Tables().TbSlgTechConfig.Get(ask.GetTechId())
-	if techCfg == nil || techCfg.Category != define.TechCategoryAlliance {
+	slgTechConfig := config.Tables().TbSlgTechConfig.Get(allianceActorDonateTechAsk.GetTechId())
+	if slgTechConfig == nil || slgTechConfig.Category != define.TechCategoryAlliance {
 		return &rpcpb.AllianceActorDonateTechAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_CONFIG_NOT_FOUND)}, nil
 	}
-	curLv := allianceDoc.TechLevels[ask.GetTechId()]
-	if curLv >= techCfg.MaxLevel {
+	currentLevel := allianceDoc.TechLevels[allianceActorDonateTechAsk.GetTechId()]
+	if currentLevel >= slgTechConfig.MaxLevel {
 		return &rpcpb.AllianceActorDonateTechAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_SLG_TECH_MAX_LEVEL)}, nil
 	}
 
 	// 2. 累加科技经验与个人捐献贡献，达标则升级科技并持久化
-	expGain := int64(ask.GetExpGain())
+	expGain := int64(allianceActorDonateTechAsk.GetExpGain())
 	if expGain <= 0 {
 		expGain = 100
 	}
-	allianceDoc.TechExp[ask.GetTechId()] += expGain
+	allianceDoc.TechExp[allianceActorDonateTechAsk.GetTechId()] += expGain
 	memberDoc.DonatePoints += expGain
 	if mongo.Db.DbAllianceMember != nil {
 		_ = mongo.Db.DbAllianceMember.Replace(memberDoc.PlayerID, memberDoc)
 	}
-	needExp := int64((curLv + 1) * 500)
+	needExp := int64((currentLevel + 1) * 500)
 	leveledUp := false
-	if allianceDoc.TechExp[ask.GetTechId()] >= needExp {
-		allianceDoc.TechExp[ask.GetTechId()] -= needExp
-		allianceDoc.TechLevels[ask.GetTechId()] = curLv + 1
+	if allianceDoc.TechExp[allianceActorDonateTechAsk.GetTechId()] >= needExp {
+		allianceDoc.TechExp[allianceActorDonateTechAsk.GetTechId()] -= needExp
+		allianceDoc.TechLevels[allianceActorDonateTechAsk.GetTechId()] = currentLevel + 1
 		leveledUp = true
-		allianceManager.appendLog(state, fmt.Sprintf("联盟科技【%s】升至 Lv.%d！", techCfg.Name, curLv+1))
+		allianceManager.appendLog(allianceActorState, fmt.Sprintf("联盟科技【%s】升至 Lv.%d！", slgTechConfig.Name, currentLevel+1))
 	}
 	allianceManager.saveAllianceDoc(allianceDoc)
 
 	// 3. 科技升级时推送全部在线成员当前所在游戏服（含 1001 KvK）即时重算属性
-	techSnap := allianceManager.allianceProtoManager.CloneTechLevels(allianceDoc.TechLevels)
+	techLevelsSnapshot := allianceManager.allianceProtoManager.CloneTechLevels(allianceDoc.TechLevels)
 	if leveledUp {
-		pushRaw, _ := proto.Marshal(&clientpb.AllianceUpdatePush{
+		allianceUpdatePushBytes, _ := proto.Marshal(&clientpb.AllianceUpdatePush{
 			EventType: define.AllianceEventTechUpgraded,
-			Notice:    fmt.Sprintf("联盟科技【%s】升至 Lv.%d", techCfg.Name, curLv+1),
-			Alliance:  allianceManager.buildDetailProto(state),
+			Notice:    fmt.Sprintf("联盟科技【%s】升至 Lv.%d", slgTechConfig.Name, currentLevel+1),
+			Alliance:  allianceManager.buildDetailProto(allianceActorState),
 		})
-		for _, memberItem := range state.MemberMap {
-			if state.MemberOnlineMap[memberItem.PlayerID] {
+		for _, memberItem := range allianceActorState.MemberMap {
+			if allianceActorState.MemberOnlineMap[memberItem.PlayerID] {
 				allianceManager.notifyGame(memberItem.CurrentServerID, &rpcpb.GameAllianceNotifyAsk{
 					PlayerId:        memberItem.PlayerID,
 					EventType:       define.AllianceEventTechUpgraded,
 					AllianceId:      allianceDoc.AllianceID,
 					AllianceTag:     allianceDoc.Tag,
-					TechLevels:      techSnap,
-					Notice:          fmt.Sprintf("联盟科技【%s】升至 Lv.%d", techCfg.Name, curLv+1),
-					AlliancePushRaw: pushRaw,
+					TechLevels:      techLevelsSnapshot,
+					Notice:          fmt.Sprintf("联盟科技【%s】升至 Lv.%d", slgTechConfig.Name, currentLevel+1),
+					AlliancePushRaw: allianceUpdatePushBytes,
 				})
 			}
 		}
 	}
 
-	techExpSnap := make(map[int32]int64, len(allianceDoc.TechExp))
-	for techID, expVal := range allianceDoc.TechExp {
-		techExpSnap[techID] = expVal
+	techExpSnapshot := make(map[int32]int64, len(allianceDoc.TechExp))
+	for techID, techExpValue := range allianceDoc.TechExp {
+		techExpSnapshot[techID] = techExpValue
 	}
 	return &rpcpb.AllianceActorDonateTechAnswer{
 		Ok:         true,
-		TechLevels: techSnap,
-		TechExp:    techExpSnap,
+		TechLevels: techLevelsSnapshot,
+		TechExp:    techExpSnapshot,
 		LeveledUp:  leveledUp,
 	}, nil
 }
@@ -834,22 +834,22 @@ func (allianceManager *AllianceManager) HandleDonateAllianceTech(
 */
 func (allianceManager *AllianceManager) HandleReserveAllianceTerritory(
 	allianceActor *allianceactor.AllianceActor,
-	ask *rpcpb.AllianceActorReserveTerritoryAsk,
+	allianceActorReserveTerritoryAsk *rpcpb.AllianceActorReserveTerritoryAsk,
 ) (*rpcpb.AllianceActorReserveTerritoryAnswer, error) {
 	// 1. 懒加载联盟数据并校验成员身份
 	if !allianceManager.ensureAllianceLoaded(allianceActor) {
 		return &rpcpb.AllianceActorReserveTerritoryAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_FOUND)}, nil
 	}
-	state := allianceActor.State
-	allianceDoc := state.Alliance
-	if state.MemberMap[ask.GetPlayerId()] == nil {
+	allianceActorState := allianceActor.State
+	allianceDoc := allianceActorState.Alliance
+	if allianceActorState.MemberMap[allianceActorReserveTerritoryAsk.GetPlayerId()] == nil {
 		return &rpcpb.AllianceActorReserveTerritoryAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
 
 	// 2. 校验领地旗帜上限并更新落盘配额
-	limit := allianceManager.territoryLimit(allianceDoc)
-	nextCount := allianceDoc.TerritoryCount + ask.GetDelta()
-	if ask.GetDelta() > 0 && nextCount > limit {
+	territoryLimit := allianceManager.territoryLimit(allianceDoc)
+	nextCount := allianceDoc.TerritoryCount + allianceActorReserveTerritoryAsk.GetDelta()
+	if allianceActorReserveTerritoryAsk.GetDelta() > 0 && nextCount > territoryLimit {
 		return &rpcpb.AllianceActorReserveTerritoryAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_FLAG_LIMIT_REACHED)}, nil
 	}
 	if nextCount < 0 {
@@ -860,7 +860,7 @@ func (allianceManager *AllianceManager) HandleReserveAllianceTerritory(
 	return &rpcpb.AllianceActorReserveTerritoryAnswer{
 		Ok:             true,
 		TerritoryCount: allianceDoc.TerritoryCount,
-		TerritoryLimit: limit,
+		TerritoryLimit: territoryLimit,
 	}, nil
 }
 
@@ -869,31 +869,31 @@ func (allianceManager *AllianceManager) HandleReserveAllianceTerritory(
 */
 func (allianceManager *AllianceManager) HandleSyncAllianceMemberState(
 	allianceActor *allianceactor.AllianceActor,
-	ask *rpcpb.AllianceActorUpdateMemberAsk,
+	allianceActorUpdateMemberAsk *rpcpb.AllianceActorUpdateMemberAsk,
 ) (*rpcpb.AllianceActorUpdateMemberAnswer, error) {
 	// 1. 懒加载联盟数据并校验成员记录存在
 	if !allianceManager.ensureAllianceLoaded(allianceActor) {
 		return &rpcpb.AllianceActorUpdateMemberAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_FOUND)}, nil
 	}
-	state := allianceActor.State
-	memberDoc := state.MemberMap[ask.GetPlayerId()]
+	allianceActorState := allianceActor.State
+	memberDoc := allianceActorState.MemberMap[allianceActorUpdateMemberAsk.GetPlayerId()]
 	if memberDoc == nil {
 		return &rpcpb.AllianceActorUpdateMemberAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
 
 	// 2. 更新在线标记以及所在服、战力和昵称变更
-	state.MemberOnlineMap[ask.GetPlayerId()] = ask.GetOnline()
+	allianceActorState.MemberOnlineMap[allianceActorUpdateMemberAsk.GetPlayerId()] = allianceActorUpdateMemberAsk.GetOnline()
 	changed := false
-	if ask.GetCurrentServerId() > 0 && memberDoc.CurrentServerID != ask.GetCurrentServerId() {
-		memberDoc.CurrentServerID = ask.GetCurrentServerId()
+	if allianceActorUpdateMemberAsk.GetCurrentServerId() > 0 && memberDoc.CurrentServerID != allianceActorUpdateMemberAsk.GetCurrentServerId() {
+		memberDoc.CurrentServerID = allianceActorUpdateMemberAsk.GetCurrentServerId()
 		changed = true
 	}
-	if ask.GetPower() > 0 && memberDoc.Power != ask.GetPower() {
-		memberDoc.Power = ask.GetPower()
+	if allianceActorUpdateMemberAsk.GetPower() > 0 && memberDoc.Power != allianceActorUpdateMemberAsk.GetPower() {
+		memberDoc.Power = allianceActorUpdateMemberAsk.GetPower()
 		changed = true
 	}
-	if ask.GetNickname() != "" && memberDoc.Nickname != ask.GetNickname() {
-		memberDoc.Nickname = ask.GetNickname()
+	if allianceActorUpdateMemberAsk.GetNickname() != "" && memberDoc.Nickname != allianceActorUpdateMemberAsk.GetNickname() {
+		memberDoc.Nickname = allianceActorUpdateMemberAsk.GetNickname()
 		changed = true
 	}
 
@@ -902,7 +902,7 @@ func (allianceManager *AllianceManager) HandleSyncAllianceMemberState(
 		if mongo.Db.DbAllianceMember != nil {
 			_ = mongo.Db.DbAllianceMember.Replace(memberDoc.PlayerID, memberDoc)
 		}
-		allianceManager.recalcPowerAndSyncSummary(state)
+		allianceManager.recalcPowerAndSyncSummary(allianceActorState)
 	}
 	return &rpcpb.AllianceActorUpdateMemberAnswer{Ok: true}, nil
 }
@@ -912,29 +912,29 @@ func (allianceManager *AllianceManager) HandleSyncAllianceMemberState(
 */
 func (allianceManager *AllianceManager) HandleQueryPlayerAllianceInfo(
 	allianceActor *allianceactor.AllianceActor,
-	ask *rpcpb.AllianceActorGetPlayerInfoAsk,
+	allianceActorGetPlayerInfoAsk *rpcpb.AllianceActorGetPlayerInfoAsk,
 ) (*rpcpb.AllianceActorGetPlayerInfoAnswer, error) {
 	// 1. 懒加载联盟数据并校验玩家为联盟成员
 	if !allianceManager.ensureAllianceLoaded(allianceActor) {
 		return &rpcpb.AllianceActorGetPlayerInfoAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_FOUND)}, nil
 	}
-	state := allianceActor.State
-	allianceDoc := state.Alliance
-	memberDoc := state.MemberMap[ask.GetPlayerId()]
+	allianceActorState := allianceActor.State
+	allianceDoc := allianceActorState.Alliance
+	memberDoc := allianceActorState.MemberMap[allianceActorGetPlayerInfoAsk.GetPlayerId()]
 	if memberDoc == nil {
 		return &rpcpb.AllianceActorGetPlayerInfoAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
 
 	// 2. 收集全盟成员ID与当前所在服分布
-	memberIDs := make([]int64, 0, len(state.MemberMap))
-	memberServer := make(map[int64]int32, len(state.MemberMap))
-	for _, memberItem := range state.MemberMap {
+	memberIDs := make([]int64, 0, len(allianceActorState.MemberMap))
+	memberServer := make(map[int64]int32, len(allianceActorState.MemberMap))
+	for _, memberItem := range allianceActorState.MemberMap {
 		memberIDs = append(memberIDs, memberItem.PlayerID)
 		memberServer[memberItem.PlayerID] = memberItem.CurrentServerID
 	}
 
 	// 3. 组装联盟简要信息与科技快照并序列化返回
-	resp := &rpcpb.AllianceRpcGetPlayerAllianceAnswer{
+	allianceRpcGetPlayerAllianceAnswer := &rpcpb.AllianceRpcGetPlayerAllianceAnswer{
 		AllianceId:   allianceDoc.AllianceID,
 		AllianceName: allianceDoc.Name,
 		AllianceTag:  allianceDoc.Tag,
@@ -944,8 +944,8 @@ func (allianceManager *AllianceManager) HandleQueryPlayerAllianceInfo(
 		MemberIds:    memberIDs,
 		MemberServer: memberServer,
 	}
-	raw, _ := proto.Marshal(resp)
-	return &rpcpb.AllianceActorGetPlayerInfoAnswer{Ok: true, PayloadRaw: raw}, nil
+	payloadBytes, _ := proto.Marshal(allianceRpcGetPlayerAllianceAnswer)
+	return &rpcpb.AllianceActorGetPlayerInfoAnswer{Ok: true, PayloadRaw: payloadBytes}, nil
 }
 
 /*

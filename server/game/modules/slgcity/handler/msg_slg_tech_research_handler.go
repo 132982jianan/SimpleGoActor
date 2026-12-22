@@ -16,6 +16,6 @@ type MsgSlgTechResearchHandler struct {
 /*
 功能: Handle 校验学院等级与前置科技后开启科研队列
 */
-func (msgSlgTechResearchHandler *MsgSlgTechResearchHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgTechResearchReq) {
-	msgSlgTechResearchHandler.slgCityService.HandleTechResearch(playerActor, request)
+func (msgSlgTechResearchHandler *MsgSlgTechResearchHandler) Handle(playerActor *playeractor.PlayerActor, slgTechResearchReq *clientpb.SlgTechResearchReq) {
+	msgSlgTechResearchHandler.slgCityService.HandleTechResearch(playerActor, slgTechResearchReq)
 }

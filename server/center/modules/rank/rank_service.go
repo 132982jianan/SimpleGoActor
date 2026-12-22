@@ -41,29 +41,29 @@ func (rankService *RankService) Stop() error {
 /*
 功能: HandleAddCrossRankScore Actor 邮箱回调：增量累计三榜跳表积分
 */
-func (rankService *RankService) HandleAddCrossRankScore(rankActor *rankactor.RankActor, ask *rpcpb.RankActorAddScoreAsk) (*rpcpb.RankActorAddScoreAnswer, error) {
-	return rankService.rankManager.HandleAddCrossRankScore(rankActor, ask)
+func (rankService *RankService) HandleAddCrossRankScore(rankActor *rankactor.RankActor, rankActorAddScoreAsk *rpcpb.RankActorAddScoreAsk) (*rpcpb.RankActorAddScoreAnswer, error) {
+	return rankService.rankManager.HandleAddCrossRankScore(rankActor, rankActorAddScoreAsk)
 }
 
 /*
 功能: HandleQueryCrossRankBoard Actor 邮箱回调：查询指定榜单 Top-N 与自身名次
 */
-func (rankService *RankService) HandleQueryCrossRankBoard(rankActor *rankactor.RankActor, ask *rpcpb.RankActorQueryAsk) (*rpcpb.RankActorQueryAnswer, error) {
-	return rankService.rankManager.HandleQueryCrossRankBoard(rankActor, ask)
+func (rankService *RankService) HandleQueryCrossRankBoard(rankActor *rankactor.RankActor, rankActorQueryAsk *rpcpb.RankActorQueryAsk) (*rpcpb.RankActorQueryAnswer, error) {
+	return rankService.rankManager.HandleQueryCrossRankBoard(rankActor, rankActorQueryAsk)
 }
 
 /*
 功能: HandleResetCrossRankBoards Actor 邮箱回调：新赛季重置全部跳表榜单
 */
-func (rankService *RankService) HandleResetCrossRankBoards(rankActor *rankactor.RankActor, ask *rpcpb.RankActorResetAsk) (*rpcpb.RankActorResetAnswer, error) {
-	return rankService.rankManager.HandleResetCrossRankBoards(rankActor, ask)
+func (rankService *RankService) HandleResetCrossRankBoards(rankActor *rankactor.RankActor, rankActorResetAsk *rpcpb.RankActorResetAsk) (*rpcpb.RankActorResetAnswer, error) {
+	return rankService.rankManager.HandleResetCrossRankBoards(rankActor, rankActorResetAsk)
 }
 
 /*
 功能: HandleExportCrossRankSnapshot Actor 邮箱回调：导出个人与区服完整榜单快照
 */
-func (rankService *RankService) HandleExportCrossRankSnapshot(rankActor *rankactor.RankActor, ask *rpcpb.RankActorExportAsk) (*rpcpb.RankActorExportAnswer, error) {
-	return rankService.rankManager.HandleExportCrossRankSnapshot(rankActor, ask)
+func (rankService *RankService) HandleExportCrossRankSnapshot(rankActor *rankactor.RankActor, rankActorExportAsk *rpcpb.RankActorExportAsk) (*rpcpb.RankActorExportAnswer, error) {
+	return rankService.rankManager.HandleExportCrossRankSnapshot(rankActor, rankActorExportAsk)
 }
 
 /*
@@ -76,50 +76,50 @@ func (rankService *RankService) HandleShutdownCrossRank(rankActor *rankactor.Ran
 /*
 功能: HandleReportScore 上报 KvK 个人/联盟/区服阵营积分
 */
-func (rankService *RankService) HandleReportScore(req *rpcpb.CenterKvkReportScoreAsk) (int64, error) {
+func (rankService *RankService) HandleReportScore(centerKvkReportScoreAsk *rpcpb.CenterKvkReportScoreAsk) (int64, error) {
 	// 1. 将个人、联盟与区服阵营增量积分投递至 RankActor 串行累加
-	ans, err := actor.CallProto[*rpcpb.RankActorAddScoreAnswer](
+	rankActorAddScoreAnswer, err := actor.CallProto[*rpcpb.RankActorAddScoreAnswer](
 		rankactor.RankActorID{},
 		&rpcpb.RankActorAddScoreAsk{
-			PlayerId:     req.GetPlayerId(),
-			PlayerName:   req.GetPlayerName(),
-			AllianceId:   req.GetAllianceId(),
-			AllianceName: req.GetAllianceName(),
-			AllianceTag:  req.GetAllianceTag(),
-			HomeSector:   req.GetHomeSector(),
-			ScoreDelta:   req.GetScoreDelta(),
-			KillsDelta:   req.GetKillsDelta(),
+			PlayerId:     centerKvkReportScoreAsk.GetPlayerId(),
+			PlayerName:   centerKvkReportScoreAsk.GetPlayerName(),
+			AllianceId:   centerKvkReportScoreAsk.GetAllianceId(),
+			AllianceName: centerKvkReportScoreAsk.GetAllianceName(),
+			AllianceTag:  centerKvkReportScoreAsk.GetAllianceTag(),
+			HomeSector:   centerKvkReportScoreAsk.GetHomeSector(),
+			ScoreDelta:   centerKvkReportScoreAsk.GetScoreDelta(),
+			KillsDelta:   centerKvkReportScoreAsk.GetKillsDelta(),
 		},
 	)
 
 	// 2. 校验结果并返回玩家最新累计总积分
-	if err != nil || ans == nil {
+	if err != nil || rankActorAddScoreAnswer == nil {
 		return 0, err
 	}
-	return ans.GetPlayerTotal(), nil
+	return rankActorAddScoreAnswer.GetPlayerTotal(), nil
 }
 
 /*
 功能: HandleQueryRank 查询 KvK 跨服排行榜 Top-N 与自身名次
 */
-func (rankService *RankService) HandleQueryRank(req *rpcpb.CenterCrossRankQueryAsk) (*rpcpb.CenterCrossRankQueryAnswer, error) {
+func (rankService *RankService) HandleQueryRank(centerCrossRankQueryAsk *rpcpb.CenterCrossRankQueryAsk) (*rpcpb.CenterCrossRankQueryAnswer, error) {
 	// 1. 向 RankActor 查询指定榜单的 Top-N 条目与自身排名
-	ans, err := actor.CallProto[*rpcpb.RankActorQueryAnswer](
+	rankActorQueryAnswer, err := actor.CallProto[*rpcpb.RankActorQueryAnswer](
 		rankactor.RankActorID{},
 		&rpcpb.RankActorQueryAsk{
-			RankType: req.GetRankType(),
-			TopN:     req.GetTopN(),
-			EntityId: req.GetEntityId(),
+			RankType: centerCrossRankQueryAsk.GetRankType(),
+			TopN:     centerCrossRankQueryAsk.GetTopN(),
+			EntityId: centerCrossRankQueryAsk.GetEntityId(),
 		},
 	)
 
 	// 2. 校验查询状态并封装序列化后的榜单载荷返回
-	if err != nil || ans == nil || !ans.GetOk() {
+	if err != nil || rankActorQueryAnswer == nil || !rankActorQueryAnswer.GetOk() {
 		return &rpcpb.CenterCrossRankQueryAnswer{ErrorCode: int32(clientpb.ErrorCode_RANK_TYPE_INVALID)}, nil
 	}
 	return &rpcpb.CenterCrossRankQueryAnswer{
 		ErrorCode:  int32(clientpb.ErrorCode_ERROR_CODE_OK),
-		PayloadRaw: ans.GetPayloadRaw(),
+		PayloadRaw: rankActorQueryAnswer.GetPayloadRaw(),
 	}, nil
 }
 
@@ -128,37 +128,37 @@ func (rankService *RankService) HandleQueryRank(req *rpcpb.CenterCrossRankQueryA
 */
 func (rankService *RankService) ExportSnapshot() ([]rankmodel.RankMeta, []rankmodel.RankMeta) {
 	// 1. 从 RankActor 导出个人榜与区服榜原始有序快照
-	ans, err := actor.CallProto[*rpcpb.RankActorExportAnswer](
+	rankActorExportAnswer, err := actor.CallProto[*rpcpb.RankActorExportAnswer](
 		rankactor.RankActorID{},
 		&rpcpb.RankActorExportAsk{},
 	)
-	if err != nil || ans == nil {
+	if err != nil || rankActorExportAnswer == nil {
 		return nil, nil
 	}
 
 	// 2. 将个人榜与区服榜 Protobuf 条目转换为领域 RankMeta 模型列表返回
-	players := make([]rankmodel.RankMeta, 0, len(ans.GetPlayers()))
-	for _, item := range ans.GetPlayers() {
+	players := make([]rankmodel.RankMeta, 0, len(rankActorExportAnswer.GetPlayers()))
+	for _, rankMetaItem := range rankActorExportAnswer.GetPlayers() {
 		players = append(players, rankmodel.RankMeta{
-			EntityID:  item.GetEntityId(),
-			Name:      item.GetName(),
-			Tag:       item.GetTag(),
-			SectorID:  item.GetSectorId(),
-			Score:     item.GetScore(),
-			Kills:     item.GetKills(),
-			UpdatedAt: item.GetUpdatedAt(),
+			EntityID:  rankMetaItem.GetEntityId(),
+			Name:      rankMetaItem.GetName(),
+			Tag:       rankMetaItem.GetTag(),
+			SectorID:  rankMetaItem.GetSectorId(),
+			Score:     rankMetaItem.GetScore(),
+			Kills:     rankMetaItem.GetKills(),
+			UpdatedAt: rankMetaItem.GetUpdatedAt(),
 		})
 	}
-	sectors := make([]rankmodel.RankMeta, 0, len(ans.GetSectors()))
-	for _, item := range ans.GetSectors() {
+	sectors := make([]rankmodel.RankMeta, 0, len(rankActorExportAnswer.GetSectors()))
+	for _, rankMetaItem := range rankActorExportAnswer.GetSectors() {
 		sectors = append(sectors, rankmodel.RankMeta{
-			EntityID:  item.GetEntityId(),
-			Name:      item.GetName(),
-			Tag:       item.GetTag(),
-			SectorID:  item.GetSectorId(),
-			Score:     item.GetScore(),
-			Kills:     item.GetKills(),
-			UpdatedAt: item.GetUpdatedAt(),
+			EntityID:  rankMetaItem.GetEntityId(),
+			Name:      rankMetaItem.GetName(),
+			Tag:       rankMetaItem.GetTag(),
+			SectorID:  rankMetaItem.GetSectorId(),
+			Score:     rankMetaItem.GetScore(),
+			Kills:     rankMetaItem.GetKills(),
+			UpdatedAt: rankMetaItem.GetUpdatedAt(),
 		})
 	}
 	return players, sectors

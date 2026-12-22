@@ -30,15 +30,15 @@ type AllianceMgrManager struct {
 */
 func (allianceMgrManager *AllianceMgrManager) ensureLoaded(allianceMgrActor *mgractor.AllianceMgrActor) {
 	// 1. 校验是否已加载并初始化区服内存索引容器
-	state := allianceMgrActor.State
-	if state.Loaded {
+	allianceMgrActorState := allianceMgrActor.State
+	if allianceMgrActorState.Loaded {
 		return
 	}
-	state.AllianceID2SummaryMap = make(map[int64]*mgrmodel.AllianceSummaryIndex)
-	state.PlayerID2AllianceIDMap = make(map[int64]int64)
-	state.SectorNameUsedMap = make(map[string]int64)
-	state.SectorTagUsedMap = make(map[string]int64)
-	state.Loaded = true
+	allianceMgrActorState.AllianceID2SummaryMap = make(map[int64]*mgrmodel.AllianceSummaryIndex)
+	allianceMgrActorState.PlayerID2AllianceIDMap = make(map[int64]int64)
+	allianceMgrActorState.SectorNameUsedMap = make(map[string]int64)
+	allianceMgrActorState.SectorTagUsedMap = make(map[string]int64)
+	allianceMgrActorState.Loaded = true
 
 	// 2. 按区服ID从数据库加载联盟主表，构建摘要与重名索引
 	sectorID := allianceMgrActor.ID.SectorID
@@ -56,7 +56,7 @@ func (allianceMgrManager *AllianceMgrManager) ensureLoaded(allianceMgrActor *mgr
 		} else {
 			for _, allianceDoc := range alliances {
 				allianceIDSet[allianceDoc.AllianceID] = true
-				state.AllianceID2SummaryMap[allianceDoc.AllianceID] = &mgrmodel.AllianceSummaryIndex{
+				allianceMgrActorState.AllianceID2SummaryMap[allianceDoc.AllianceID] = &mgrmodel.AllianceSummaryIndex{
 					AllianceID: allianceDoc.AllianceID,
 					SectorID:   allianceDoc.SectorID,
 					Name:       allianceDoc.Name,
@@ -66,8 +66,8 @@ func (allianceMgrManager *AllianceMgrManager) ensureLoaded(allianceMgrActor *mgr
 					LeaderName: allianceDoc.LeaderName,
 					Power:      allianceDoc.Power,
 				}
-				state.SectorNameUsedMap[normKey(allianceDoc.Name)] = allianceDoc.AllianceID
-				state.SectorTagUsedMap[normKey(allianceDoc.Tag)] = allianceDoc.AllianceID
+				allianceMgrActorState.SectorNameUsedMap[normKey(allianceDoc.Name)] = allianceDoc.AllianceID
+				allianceMgrActorState.SectorTagUsedMap[normKey(allianceDoc.Tag)] = allianceDoc.AllianceID
 			}
 		}
 	}
@@ -88,8 +88,8 @@ func (allianceMgrManager *AllianceMgrManager) ensureLoaded(allianceMgrActor *mgr
 			slog.Error("load sector alliance members failed", "sectorId", sectorID, "error", err)
 		} else {
 			for _, memberDoc := range members {
-				state.PlayerID2AllianceIDMap[memberDoc.PlayerID] = memberDoc.AllianceID
-				if summary, ok := state.AllianceID2SummaryMap[memberDoc.AllianceID]; ok {
+				allianceMgrActorState.PlayerID2AllianceIDMap[memberDoc.PlayerID] = memberDoc.AllianceID
+				if summary, ok := allianceMgrActorState.AllianceID2SummaryMap[memberDoc.AllianceID]; ok {
 					summary.MemberCount++
 				}
 			}
@@ -100,8 +100,8 @@ func (allianceMgrManager *AllianceMgrManager) ensureLoaded(allianceMgrActor *mgr
 /*
 功能: normKey 规范化联盟名称或简称索引键
 */
-func normKey(raw string) string {
-	return strings.ToLower(strings.TrimSpace(raw))
+func normKey(rawText string) string {
+	return strings.ToLower(strings.TrimSpace(rawText))
 }
 
 /*
@@ -109,11 +109,11 @@ func normKey(raw string) string {
 */
 func (allianceMgrManager *AllianceMgrManager) HandleListSectorAlliances(
 	allianceMgrActor *mgractor.AllianceMgrActor,
-	ask *rpcpb.AllianceMgrListAsk,
+	allianceMgrListAsk *rpcpb.AllianceMgrListAsk,
 ) (*rpcpb.AllianceMgrListAnswer, error) {
 	// 1. 懒加载区服联盟摘要索引并提取过滤关键字
 	allianceMgrManager.ensureLoaded(allianceMgrActor)
-	keyword := strings.ToLower(strings.TrimSpace(ask.GetKeyword()))
+	keyword := strings.ToLower(strings.TrimSpace(allianceMgrListAsk.GetKeyword()))
 	maxMembers := config.Global().AllianceMaxMembers
 	if maxMembers <= 0 {
 		maxMembers = 50
@@ -146,11 +146,11 @@ func (allianceMgrManager *AllianceMgrManager) HandleListSectorAlliances(
 	})
 
 	// 3. 序列化客户端响应并返回
-	respBytes, _ := proto.Marshal(&clientpb.AllianceListResp{
+	allianceListRespBytes, _ := proto.Marshal(&clientpb.AllianceListResp{
 		Code:      clientpb.ErrorCode_ERROR_CODE_OK,
 		Alliances: briefList,
 	})
-	return &rpcpb.AllianceMgrListAnswer{Ok: true, PayloadRaw: respBytes}, nil
+	return &rpcpb.AllianceMgrListAnswer{Ok: true, PayloadRaw: allianceListRespBytes}, nil
 }
 
 /*
@@ -158,37 +158,37 @@ func (allianceMgrManager *AllianceMgrManager) HandleListSectorAlliances(
 */
 func (allianceMgrManager *AllianceMgrManager) HandleReserveCreateAlliance(
 	allianceMgrActor *mgractor.AllianceMgrActor,
-	ask *rpcpb.AllianceMgrCreateAsk,
+	allianceMgrCreateAsk *rpcpb.AllianceMgrCreateAsk,
 ) (*rpcpb.AllianceMgrCreateAnswer, error) {
 	// 1. 懒加载索引并校验玩家当前未加入任何联盟
 	allianceMgrManager.ensureLoaded(allianceMgrActor)
-	state := allianceMgrActor.State
-	sectorID := ask.GetSectorId()
+	allianceMgrActorState := allianceMgrActor.State
+	sectorID := allianceMgrCreateAsk.GetSectorId()
 	if sectorID <= 0 {
 		sectorID = allianceMgrActor.ID.SectorID
 	}
-	if state.PlayerID2AllianceIDMap[ask.GetPlayerId()] > 0 {
+	if allianceMgrActorState.PlayerID2AllianceIDMap[allianceMgrCreateAsk.GetPlayerId()] > 0 {
 		return &rpcpb.AllianceMgrCreateAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_ALREADY_IN)}, nil
 	}
 
 	// 2. 校验联盟名称与简称长度及同区服重名约束
-	name := strings.TrimSpace(ask.GetName())
-	tag := strings.ToUpper(strings.TrimSpace(ask.GetTag()))
-	minLen := int(config.Global().AllianceNameMinLen)
-	maxLen := int(config.Global().AllianceNameMaxLen)
-	if minLen <= 0 {
-		minLen = 2
+	name := strings.TrimSpace(allianceMgrCreateAsk.GetName())
+	tag := strings.ToUpper(strings.TrimSpace(allianceMgrCreateAsk.GetTag()))
+	minNameLength := int(config.Global().AllianceNameMinLen)
+	maxNameLength := int(config.Global().AllianceNameMaxLen)
+	if minNameLength <= 0 {
+		minNameLength = 2
 	}
-	if maxLen <= 0 {
-		maxLen = 16
+	if maxNameLength <= 0 {
+		maxNameLength = 16
 	}
-	if utf8.RuneCountInString(name) < minLen || utf8.RuneCountInString(name) > maxLen || utf8.RuneCountInString(tag) < 2 || utf8.RuneCountInString(tag) > 4 {
+	if utf8.RuneCountInString(name) < minNameLength || utf8.RuneCountInString(name) > maxNameLength || utf8.RuneCountInString(tag) < 2 || utf8.RuneCountInString(tag) > 4 {
 		return &rpcpb.AllianceMgrCreateAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NAME_INVALID)}, nil
 	}
-	if _, exists := state.SectorNameUsedMap[normKey(name)]; exists {
+	if _, exists := allianceMgrActorState.SectorNameUsedMap[normKey(name)]; exists {
 		return &rpcpb.AllianceMgrCreateAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NAME_EXISTS)}, nil
 	}
-	if _, exists := state.SectorTagUsedMap[normKey(tag)]; exists {
+	if _, exists := allianceMgrActorState.SectorTagUsedMap[normKey(tag)]; exists {
 		return &rpcpb.AllianceMgrCreateAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NAME_EXISTS)}, nil
 	}
 
@@ -197,20 +197,20 @@ func (allianceMgrManager *AllianceMgrManager) HandleReserveCreateAlliance(
 	if err != nil {
 		return &rpcpb.AllianceMgrCreateAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)}, nil
 	}
-	state.AllianceID2SummaryMap[allianceID] = &mgrmodel.AllianceSummaryIndex{
+	allianceMgrActorState.AllianceID2SummaryMap[allianceID] = &mgrmodel.AllianceSummaryIndex{
 		AllianceID:  allianceID,
 		SectorID:    sectorID,
 		Name:        name,
 		Tag:         tag,
-		Notice:      strings.TrimSpace(ask.GetNotice()),
-		LeaderID:    ask.GetPlayerId(),
-		LeaderName:  ask.GetNickname(),
+		Notice:      strings.TrimSpace(allianceMgrCreateAsk.GetNotice()),
+		LeaderID:    allianceMgrCreateAsk.GetPlayerId(),
+		LeaderName:  allianceMgrCreateAsk.GetNickname(),
 		MemberCount: 1,
-		Power:       ask.GetPower(),
+		Power:       allianceMgrCreateAsk.GetPower(),
 	}
-	state.PlayerID2AllianceIDMap[ask.GetPlayerId()] = allianceID
-	state.SectorNameUsedMap[normKey(name)] = allianceID
-	state.SectorTagUsedMap[normKey(tag)] = allianceID
+	allianceMgrActorState.PlayerID2AllianceIDMap[allianceMgrCreateAsk.GetPlayerId()] = allianceID
+	allianceMgrActorState.SectorNameUsedMap[normKey(name)] = allianceID
+	allianceMgrActorState.SectorTagUsedMap[normKey(tag)] = allianceID
 
 	return &rpcpb.AllianceMgrCreateAnswer{
 		Ok:         true,
@@ -225,12 +225,12 @@ func (allianceMgrManager *AllianceMgrManager) HandleReserveCreateAlliance(
 */
 func (allianceMgrManager *AllianceMgrManager) HandleLookupPlayerAlliance(
 	allianceMgrActor *mgractor.AllianceMgrActor,
-	ask *rpcpb.AllianceMgrLookupPlayerAsk,
+	allianceMgrLookupPlayerAsk *rpcpb.AllianceMgrLookupPlayerAsk,
 ) (*rpcpb.AllianceMgrLookupPlayerAnswer, error) {
 	allianceMgrManager.ensureLoaded(allianceMgrActor)
 	return &rpcpb.AllianceMgrLookupPlayerAnswer{
 		Ok:         true,
-		AllianceId: allianceMgrActor.State.PlayerID2AllianceIDMap[ask.GetPlayerId()],
+		AllianceId: allianceMgrActor.State.PlayerID2AllianceIDMap[allianceMgrLookupPlayerAsk.GetPlayerId()],
 	}, nil
 }
 
@@ -239,14 +239,14 @@ func (allianceMgrManager *AllianceMgrManager) HandleLookupPlayerAlliance(
 */
 func (allianceMgrManager *AllianceMgrManager) HandleBindPlayerAlliance(
 	allianceMgrActor *mgractor.AllianceMgrActor,
-	ask *rpcpb.AllianceMgrBindPlayerAsk,
+	allianceMgrBindPlayerAsk *rpcpb.AllianceMgrBindPlayerAsk,
 ) (*rpcpb.AllianceMgrBindPlayerAnswer, error) {
 	allianceMgrManager.ensureLoaded(allianceMgrActor)
-	state := allianceMgrActor.State
-	if existing := state.PlayerID2AllianceIDMap[ask.GetPlayerId()]; existing > 0 && existing != ask.GetAllianceId() {
+	allianceMgrActorState := allianceMgrActor.State
+	if existingAllianceID := allianceMgrActorState.PlayerID2AllianceIDMap[allianceMgrBindPlayerAsk.GetPlayerId()]; existingAllianceID > 0 && existingAllianceID != allianceMgrBindPlayerAsk.GetAllianceId() {
 		return &rpcpb.AllianceMgrBindPlayerAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_ALREADY_IN)}, nil
 	}
-	state.PlayerID2AllianceIDMap[ask.GetPlayerId()] = ask.GetAllianceId()
+	allianceMgrActorState.PlayerID2AllianceIDMap[allianceMgrBindPlayerAsk.GetPlayerId()] = allianceMgrBindPlayerAsk.GetAllianceId()
 	return &rpcpb.AllianceMgrBindPlayerAnswer{Ok: true}, nil
 }
 
@@ -255,10 +255,10 @@ func (allianceMgrManager *AllianceMgrManager) HandleBindPlayerAlliance(
 */
 func (allianceMgrManager *AllianceMgrManager) HandleUnbindPlayerAlliance(
 	allianceMgrActor *mgractor.AllianceMgrActor,
-	ask *rpcpb.AllianceMgrUnbindPlayerAsk,
+	allianceMgrUnbindPlayerAsk *rpcpb.AllianceMgrUnbindPlayerAsk,
 ) (*rpcpb.AllianceMgrUnbindPlayerAnswer, error) {
 	allianceMgrManager.ensureLoaded(allianceMgrActor)
-	delete(allianceMgrActor.State.PlayerID2AllianceIDMap, ask.GetPlayerId())
+	delete(allianceMgrActor.State.PlayerID2AllianceIDMap, allianceMgrUnbindPlayerAsk.GetPlayerId())
 	return &rpcpb.AllianceMgrUnbindPlayerAnswer{Ok: true}, nil
 }
 
@@ -267,21 +267,21 @@ func (allianceMgrManager *AllianceMgrManager) HandleUnbindPlayerAlliance(
 */
 func (allianceMgrManager *AllianceMgrManager) HandleUpdateAllianceSummary(
 	allianceMgrActor *mgractor.AllianceMgrActor,
-	ask *rpcpb.AllianceMgrUpdateSummaryAsk,
+	allianceMgrUpdateSummaryAsk *rpcpb.AllianceMgrUpdateSummaryAsk,
 ) (*rpcpb.AllianceMgrUpdateSummaryAnswer, error) {
 	// 1. 懒加载当前区服联盟摘要索引
 	allianceMgrManager.ensureLoaded(allianceMgrActor)
 
 	// 2. 更新目标联盟的成员数、总战力、盟主与公告缓存
-	if summary, ok := allianceMgrActor.State.AllianceID2SummaryMap[ask.GetAllianceId()]; ok {
-		summary.MemberCount = ask.GetMemberCount()
-		summary.Power = ask.GetPower()
-		if ask.GetLeaderId() > 0 {
-			summary.LeaderID = ask.GetLeaderId()
-			summary.LeaderName = ask.GetLeaderName()
+	if summary, ok := allianceMgrActor.State.AllianceID2SummaryMap[allianceMgrUpdateSummaryAsk.GetAllianceId()]; ok {
+		summary.MemberCount = allianceMgrUpdateSummaryAsk.GetMemberCount()
+		summary.Power = allianceMgrUpdateSummaryAsk.GetPower()
+		if allianceMgrUpdateSummaryAsk.GetLeaderId() > 0 {
+			summary.LeaderID = allianceMgrUpdateSummaryAsk.GetLeaderId()
+			summary.LeaderName = allianceMgrUpdateSummaryAsk.GetLeaderName()
 		}
-		if ask.GetNotice() != "" {
-			summary.Notice = ask.GetNotice()
+		if allianceMgrUpdateSummaryAsk.GetNotice() != "" {
+			summary.Notice = allianceMgrUpdateSummaryAsk.GetNotice()
 		}
 	}
 	return &rpcpb.AllianceMgrUpdateSummaryAnswer{Ok: true}, nil
@@ -292,14 +292,14 @@ func (allianceMgrManager *AllianceMgrManager) HandleUpdateAllianceSummary(
 */
 func (allianceMgrManager *AllianceMgrManager) HandleDeleteAllianceIndex(
 	allianceMgrActor *mgractor.AllianceMgrActor,
-	ask *rpcpb.AllianceMgrDeleteAllianceAsk,
+	allianceMgrDeleteAllianceAsk *rpcpb.AllianceMgrDeleteAllianceAsk,
 ) (*rpcpb.AllianceMgrDeleteAllianceAnswer, error) {
 	allianceMgrManager.ensureLoaded(allianceMgrActor)
-	state := allianceMgrActor.State
-	if summary, ok := state.AllianceID2SummaryMap[ask.GetAllianceId()]; ok {
-		delete(state.SectorNameUsedMap, normKey(summary.Name))
-		delete(state.SectorTagUsedMap, normKey(summary.Tag))
-		delete(state.AllianceID2SummaryMap, ask.GetAllianceId())
+	allianceMgrActorState := allianceMgrActor.State
+	if summary, ok := allianceMgrActorState.AllianceID2SummaryMap[allianceMgrDeleteAllianceAsk.GetAllianceId()]; ok {
+		delete(allianceMgrActorState.SectorNameUsedMap, normKey(summary.Name))
+		delete(allianceMgrActorState.SectorTagUsedMap, normKey(summary.Tag))
+		delete(allianceMgrActorState.AllianceID2SummaryMap, allianceMgrDeleteAllianceAsk.GetAllianceId())
 	}
 	return &rpcpb.AllianceMgrDeleteAllianceAnswer{Ok: true}, nil
 }

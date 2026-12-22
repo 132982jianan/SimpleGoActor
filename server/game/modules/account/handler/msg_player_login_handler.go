@@ -16,6 +16,6 @@ type MsgPlayerLoginHandler struct {
 /*
 功能: Handle 处理一服一进程直连角色登录、创角或切服票据登录请求
 */
-func (msgPlayerLoginHandler *MsgPlayerLoginHandler) Handle(sessionActor *sessionactor.SessionActor, request *clientpb.PlayerLoginReq) {
-	msgPlayerLoginHandler.accountService.HandlePlayerLoginRequest(sessionActor, request)
+func (msgPlayerLoginHandler *MsgPlayerLoginHandler) Handle(sessionActor *sessionactor.SessionActor, playerLoginReq *clientpb.PlayerLoginReq) {
+	msgPlayerLoginHandler.accountService.HandlePlayerLoginRequest(sessionActor, playerLoginReq)
 }

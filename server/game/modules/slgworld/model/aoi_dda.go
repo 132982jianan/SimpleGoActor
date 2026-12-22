@@ -20,34 +20,34 @@ type AoiCellCoord struct {
 功能: appendRasterizedCell 将单个地图瓦片坐标归一化后转换为去重的 AOI 桶坐标并追加至输出切片
 */
 func appendRasterizedCell(
-	tx, ty int32,
+	tileX, tileY int32,
 	mapSize, regionSize, cellSize int32,
 	visited map[AoiCellCoord]struct{},
-	out []AoiCellCoord,
+	cellCoords []AoiCellCoord,
 ) []AoiCellCoord {
-	if tx < 0 {
-		tx = 0
+	if tileX < 0 {
+		tileX = 0
 	}
-	if ty < 0 {
-		ty = 0
+	if tileY < 0 {
+		tileY = 0
 	}
-	if tx >= mapSize {
-		tx = mapSize - 1
+	if tileX >= mapSize {
+		tileX = mapSize - 1
 	}
-	if ty >= mapSize {
-		ty = mapSize - 1
+	if tileY >= mapSize {
+		tileY = mapSize - 1
 	}
-	coord := AoiCellCoord{
-		RX:    tx / regionSize,
-		RY:    ty / regionSize,
-		CellX: (tx % regionSize) / cellSize,
-		CellY: (ty % regionSize) / cellSize,
+	cellCoord := AoiCellCoord{
+		RX:    tileX / regionSize,
+		RY:    tileY / regionSize,
+		CellX: (tileX % regionSize) / cellSize,
+		CellY: (tileY % regionSize) / cellSize,
 	}
-	if _, exists := visited[coord]; !exists {
-		visited[coord] = struct{}{}
-		out = append(out, coord)
+	if _, exists := visited[cellCoord]; !exists {
+		visited[cellCoord] = struct{}{}
+		cellCoords = append(cellCoords, cellCoord)
 	}
-	return out
+	return cellCoords
 }
 
 /*
@@ -58,43 +58,43 @@ func RasterizeLineCells(waypoints []world.SlgTilePos, mapSize int32, regionSize 
 		return nil
 	}
 	visited := make(map[AoiCellCoord]struct{}, 16)
-	out := make([]AoiCellCoord, 0, 16)
+	cellCoords := make([]AoiCellCoord, 0, 16)
 
 	if len(waypoints) == 1 {
-		return appendRasterizedCell(waypoints[0].X, waypoints[0].Y, mapSize, regionSize, cellSize, visited, out)
+		return appendRasterizedCell(waypoints[0].X, waypoints[0].Y, mapSize, regionSize, cellSize, visited, cellCoords)
 	}
 
 	for i := 0; i < len(waypoints)-1; i++ {
-		x0 := float64(waypoints[i].X)
-		y0 := float64(waypoints[i].Y)
-		x1 := float64(waypoints[i+1].X)
-		y1 := float64(waypoints[i+1].Y)
+		startX := float64(waypoints[i].X)
+		startY := float64(waypoints[i].Y)
+		endX := float64(waypoints[i+1].X)
+		endY := float64(waypoints[i+1].Y)
 
-		dist := math.Hypot(x1-x0, y1-y0)
-		steps := int(math.Ceil(dist / (float64(cellSize) * 0.45)))
+		segmentDist := math.Hypot(endX-startX, endY-startY)
+		steps := int(math.Ceil(segmentDist / (float64(cellSize) * 0.45)))
 		if steps < 1 {
 			steps = 1
 		}
-		for s := 0; s <= steps; s++ {
-			t := float64(s) / float64(steps)
-			tx := int32(math.Round(x0 + (x1-x0)*t))
-			ty := int32(math.Round(y0 + (y1-y0)*t))
-			out = appendRasterizedCell(tx, ty, mapSize, regionSize, cellSize, visited, out)
+		for stepIndex := 0; stepIndex <= steps; stepIndex++ {
+			ratio := float64(stepIndex) / float64(steps)
+			tileX := int32(math.Round(startX + (endX-startX)*ratio))
+			tileY := int32(math.Round(startY + (endY-startY)*ratio))
+			cellCoords = appendRasterizedCell(tileX, tileY, mapSize, regionSize, cellSize, visited, cellCoords)
 		}
 	}
-	return out
+	return cellCoords
 }
 
 /*
 功能: RasterizeGlobalAoiCells 计算整条行军折线途径的全局 30×30 AOI 空间桶坐标列表（用于单 SlgMapActor 纯内存光轨索引）
 */
 func RasterizeGlobalAoiCells(waypoints []world.SlgTilePos, mapSize int32, cellSize int32) [][2]int32 {
-	coords := RasterizeLineCells(waypoints, mapSize, mapSize, cellSize)
-	out := make([][2]int32, 0, len(coords))
-	for _, coord := range coords {
-		out = append(out, [2]int32{coord.CellX, coord.CellY})
+	lineCellCoords := RasterizeLineCells(waypoints, mapSize, mapSize, cellSize)
+	globalCellCoords := make([][2]int32, 0, len(lineCellCoords))
+	for _, cellCoord := range lineCellCoords {
+		globalCellCoords = append(globalCellCoords, [2]int32{cellCoord.CellX, cellCoord.CellY})
 	}
-	return out
+	return globalCellCoords
 }
 
 /*

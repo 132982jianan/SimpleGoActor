@@ -16,6 +16,6 @@ type MsgSlgRallyKickCancelHandler struct {
 /*
 功能: Handle 由队长踢出指定集结成员或解散整个集结
 */
-func (msgSlgRallyKickCancelHandler *MsgSlgRallyKickCancelHandler) Handle(playerActor *playeractor.PlayerActor, request *clientpb.SlgRallyKickOrCancelReq) {
-	msgSlgRallyKickCancelHandler.slgWorldService.HandleRallyKickOrCancel(playerActor, request)
+func (msgSlgRallyKickCancelHandler *MsgSlgRallyKickCancelHandler) Handle(playerActor *playeractor.PlayerActor, slgRallyKickOrCancelReq *clientpb.SlgRallyKickOrCancelReq) {
+	msgSlgRallyKickCancelHandler.slgWorldService.HandleRallyKickOrCancel(playerActor, slgRallyKickOrCancelReq)
 }

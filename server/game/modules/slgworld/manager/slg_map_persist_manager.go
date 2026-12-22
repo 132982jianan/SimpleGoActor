@@ -75,36 +75,36 @@ func getSlgTroopCollection() *mongo.DbCollection[int64, db.DbSlgTroop] {
 功能: Start 启动大地图双集合错峰定时 BulkWrite 异步落盘协程
 */
 func (slgMapPersistManager *SlgMapPersistManager) Start() {
-	objBuf, troopBuf := slgMapPersistManager.ensureBuffers()
-	objBuf.Start()
-	troopBuf.Start()
+	objBuffer, troopBuffer := slgMapPersistManager.ensureBuffers()
+	objBuffer.Start()
+	troopBuffer.Start()
 }
 
 /*
 功能: RecordObjInsert 登记新建静态地图实体快照（若落盘前被销毁可由 I+D 规则零 DB IO 直接抵消）
 */
-func (slgMapPersistManager *SlgMapPersistManager) RecordObjInsert(obj *db.DbSlgMapObj, flushSoon bool) {
-	if obj == nil {
+func (slgMapPersistManager *SlgMapPersistManager) RecordObjInsert(mapObj *db.DbSlgMapObj, flushSoon bool) {
+	if mapObj == nil {
 		return
 	}
-	objBuf, _ := slgMapPersistManager.ensureBuffers()
-	objBuf.Insert(obj.ObjID, cloneMapObjSnapshot(obj))
+	objBuffer, _ := slgMapPersistManager.ensureBuffers()
+	objBuffer.Insert(mapObj.ObjID, cloneMapObjSnapshot(mapObj))
 	if flushSoon {
-		objBuf.TriggerFlushAsync()
+		objBuffer.TriggerFlushAsync()
 	}
 }
 
 /*
 功能: RecordObjUpdate 登记静态地图实体最新更新快照（同一主键多笔变更自动合并为单次 BulkWrite）
 */
-func (slgMapPersistManager *SlgMapPersistManager) RecordObjUpdate(obj *db.DbSlgMapObj, flushSoon bool) {
-	if obj == nil {
+func (slgMapPersistManager *SlgMapPersistManager) RecordObjUpdate(mapObj *db.DbSlgMapObj, flushSoon bool) {
+	if mapObj == nil {
 		return
 	}
-	objBuf, _ := slgMapPersistManager.ensureBuffers()
-	objBuf.Update(obj.ObjID, cloneMapObjSnapshot(obj))
+	objBuffer, _ := slgMapPersistManager.ensureBuffers()
+	objBuffer.Update(mapObj.ObjID, cloneMapObjSnapshot(mapObj))
 	if flushSoon {
-		objBuf.TriggerFlushAsync()
+		objBuffer.TriggerFlushAsync()
 	}
 }
 
@@ -112,10 +112,10 @@ func (slgMapPersistManager *SlgMapPersistManager) RecordObjUpdate(obj *db.DbSlgM
 功能: RecordObjDelete 登记静态地图实体删除操作（若本周期新建尚未落库则自动抵消为零 IO）
 */
 func (slgMapPersistManager *SlgMapPersistManager) RecordObjDelete(objID int64, flushSoon bool) {
-	objBuf, _ := slgMapPersistManager.ensureBuffers()
-	objBuf.Delete(objID)
+	objBuffer, _ := slgMapPersistManager.ensureBuffers()
+	objBuffer.Delete(objID)
 	if flushSoon {
-		objBuf.TriggerFlushAsync()
+		objBuffer.TriggerFlushAsync()
 	}
 }
 
@@ -126,8 +126,8 @@ func (slgMapPersistManager *SlgMapPersistManager) RecordTroopInsert(troop *db.Db
 	if troop == nil {
 		return
 	}
-	_, troopBuf := slgMapPersistManager.ensureBuffers()
-	troopBuf.Insert(troop.TroopID, cloneTroopSnapshot(troop))
+	_, troopBuffer := slgMapPersistManager.ensureBuffers()
+	troopBuffer.Insert(troop.TroopID, cloneTroopSnapshot(troop))
 }
 
 /*
@@ -137,52 +137,52 @@ func (slgMapPersistManager *SlgMapPersistManager) RecordTroopUpdate(troop *db.Db
 	if troop == nil {
 		return
 	}
-	_, troopBuf := slgMapPersistManager.ensureBuffers()
-	troopBuf.Update(troop.TroopID, cloneTroopSnapshot(troop))
+	_, troopBuffer := slgMapPersistManager.ensureBuffers()
+	troopBuffer.Update(troop.TroopID, cloneTroopSnapshot(troop))
 }
 
 /*
 功能: RecordTroopDelete 登记部队归城或全灭删除（若本周期新派出且未落库则自动抵消为零 IO）
 */
 func (slgMapPersistManager *SlgMapPersistManager) RecordTroopDelete(troopID int64) {
-	_, troopBuf := slgMapPersistManager.ensureBuffers()
-	troopBuf.Delete(troopID)
+	_, troopBuffer := slgMapPersistManager.ensureBuffers()
+	troopBuffer.Delete(troopID)
 }
 
 /*
 功能: SyncDirtyStateToBuffers 将 SlgMapActor 周期内标记的高频脏实体与脏部队一次性深拷贝入异步缓冲区（微秒级非阻塞）
 */
-func (slgMapPersistManager *SlgMapPersistManager) SyncDirtyStateToBuffers(state *mapactor.SlgMapActorState, triggerFlush bool) {
-	objBuf, troopBuf := slgMapPersistManager.ensureBuffers()
+func (slgMapPersistManager *SlgMapPersistManager) SyncDirtyStateToBuffers(mapState *mapactor.SlgMapActorState, triggerFlush bool) {
+	objBuffer, troopBuffer := slgMapPersistManager.ensureBuffers()
 
 	// 1. 收集并投递高频变更的静态实体最新快照
-	for objID := range state.DirtyObjIDs {
-		if obj := state.ObjMap[objID]; obj != nil {
-			objBuf.Update(obj.ObjID, cloneMapObjSnapshot(obj))
+	for objID := range mapState.DirtyObjIDs {
+		if mapObj := mapState.ObjMap[objID]; mapObj != nil {
+			objBuffer.Update(mapObj.ObjID, cloneMapObjSnapshot(mapObj))
 		}
 	}
-	for objID := range state.DeletedObjIDs {
-		objBuf.Delete(objID)
+	for objID := range mapState.DeletedObjIDs {
+		objBuffer.Delete(objID)
 	}
 
 	// 2. 收集并投递 2Hz 行军高频变更的部队最新快照
-	for troopID := range state.DirtyTroopIDs {
-		if troop := state.TroopMap[troopID]; troop != nil {
-			troopBuf.Update(troop.TroopID, cloneTroopSnapshot(troop))
+	for troopID := range mapState.DirtyTroopIDs {
+		if troop := mapState.TroopMap[troopID]; troop != nil {
+			troopBuffer.Update(troop.TroopID, cloneTroopSnapshot(troop))
 		}
 	}
-	for troopID := range state.DeletedTroopIDs {
-		troopBuf.Delete(troopID)
+	for troopID := range mapState.DeletedTroopIDs {
+		troopBuffer.Delete(troopID)
 	}
 
 	// 3. 清空 Actor 内存脏标记，并按需非阻塞唤醒后台 BulkWrite 协程
-	state.DirtyObjIDs = make(map[int64]bool)
-	state.DeletedObjIDs = make(map[int64]bool)
-	state.DirtyTroopIDs = make(map[int64]bool)
-	state.DeletedTroopIDs = make(map[int64]bool)
+	mapState.DirtyObjIDs = make(map[int64]bool)
+	mapState.DeletedObjIDs = make(map[int64]bool)
+	mapState.DirtyTroopIDs = make(map[int64]bool)
+	mapState.DeletedTroopIDs = make(map[int64]bool)
 	if triggerFlush {
-		objBuf.TriggerFlushAsync()
-		troopBuf.TriggerFlushAsync()
+		objBuffer.TriggerFlushAsync()
+		troopBuffer.TriggerFlushAsync()
 	}
 }
 
@@ -192,27 +192,27 @@ func (slgMapPersistManager *SlgMapPersistManager) SyncDirtyStateToBuffers(state 
 func (slgMapPersistManager *SlgMapPersistManager) StopAndDrain() {
 	// 1. 加锁摘取并清空双缓冲区指针，防止重复停止
 	slgMapPersistManager.initMu.Lock()
-	objBuf := slgMapPersistManager.objBuffer
-	troopBuf := slgMapPersistManager.troopBuffer
+	objBuffer := slgMapPersistManager.objBuffer
+	troopBuffer := slgMapPersistManager.troopBuffer
 	slgMapPersistManager.objBuffer = nil
 	slgMapPersistManager.troopBuffer = nil
 	slgMapPersistManager.initMu.Unlock()
 
 	// 2. 依次停止后台错峰刷盘协程并同步排空剩余未落盘变更
-	if objBuf != nil {
-		_ = objBuf.Stop()
+	if objBuffer != nil {
+		_ = objBuffer.Stop()
 	}
-	if troopBuf != nil {
-		_ = troopBuf.Stop()
+	if troopBuffer != nil {
+		_ = troopBuffer.Stop()
 	}
 }
 
 /*
 功能: cloneMapObjSnapshot 深拷贝静态地图实体值对象，确保后台 BulkWrite 与 Actor 内存完全隔离
 */
-func cloneMapObjSnapshot(obj *db.DbSlgMapObj) *db.DbSlgMapObj {
-	copied := *obj
-	return &copied
+func cloneMapObjSnapshot(mapObj *db.DbSlgMapObj) *db.DbSlgMapObj {
+	copiedObj := *mapObj
+	return &copiedObj
 }
 
 /*
@@ -220,34 +220,34 @@ func cloneMapObjSnapshot(obj *db.DbSlgMapObj) *db.DbSlgMapObj {
 */
 func cloneTroopSnapshot(troop *db.DbSlgTroop) *db.DbSlgTroop {
 	// 1. 浅拷贝部队结构体标量字段，并深拷贝英雄列表、兵种分布与航点切片
-	copied := *troop
+	copiedTroop := *troop
 	if len(troop.HeroIDs) > 0 {
-		copied.HeroIDs = append([]int32(nil), troop.HeroIDs...)
+		copiedTroop.HeroIDs = append([]int32(nil), troop.HeroIDs...)
 	}
 	if len(troop.Units) > 0 {
-		copied.Units = maputil.CloneInt32Map(troop.Units)
+		copiedTroop.Units = maputil.CloneInt32Map(troop.Units)
 	}
 	if len(troop.InitialUnits) > 0 {
-		copied.InitialUnits = maputil.CloneInt32Map(troop.InitialUnits)
+		copiedTroop.InitialUnits = maputil.CloneInt32Map(troop.InitialUnits)
 	}
 	if len(troop.WoundedUnits) > 0 {
-		copied.WoundedUnits = maputil.CloneInt32Map(troop.WoundedUnits)
+		copiedTroop.WoundedUnits = maputil.CloneInt32Map(troop.WoundedUnits)
 	}
 	if len(troop.Waypoints) > 0 {
-		copied.Waypoints = append(troop.Waypoints[:0:0], troop.Waypoints...)
+		copiedTroop.Waypoints = append(troop.Waypoints[:0:0], troop.Waypoints...)
 	}
 	// 2. 深拷贝商队运输资源与战利品奖励映射，彻底隔离后台落盘并发访问
 	if len(troop.TradeResMap) > 0 {
-		copied.TradeResMap = make(map[int32]int64, len(troop.TradeResMap))
-		for k, v := range troop.TradeResMap {
-			copied.TradeResMap[k] = v
+		copiedTroop.TradeResMap = make(map[int32]int64, len(troop.TradeResMap))
+		for itemID, amount := range troop.TradeResMap {
+			copiedTroop.TradeResMap[itemID] = amount
 		}
 	}
 	if len(troop.RewardItems) > 0 {
-		copied.RewardItems = make(map[int32]int64, len(troop.RewardItems))
-		for k, v := range troop.RewardItems {
-			copied.RewardItems[k] = v
+		copiedTroop.RewardItems = make(map[int32]int64, len(troop.RewardItems))
+		for itemID, amount := range troop.RewardItems {
+			copiedTroop.RewardItems[itemID] = amount
 		}
 	}
-	return &copied
+	return &copiedTroop
 }
