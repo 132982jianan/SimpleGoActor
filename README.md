@@ -16,6 +16,16 @@
 
 `SimpleGoActor` 是一个聚焦 **SLG 分布式服务端工程实践** 的 Go 全栈项目：采用 **一服一进程（内城 + 600×600 大地图合一）+ 4 节点一致性分片独立联盟服 + 独立跨服协调服 + 同构跨服切服（永久迁服与 KvK 跨服战场）** 架构，底层基于自研无锁 MPSC 邮箱组合式 Go Actor 框架、三层严格逻辑分库 MongoDB（零 Redis）、etcd v3 服务发现、Luban 4.11.0 策划表管线与 2.5D 无极缩放 Vue 3 前端，实现开箱即用的 14 容器 SLG 完整游戏闭环。
 
+> [!IMPORTANT]
+> ### 🔥 欢迎加入技术交流 QQ 群
+>
+> [![点击一键加入 QQ 交流群](https://img.shields.io/badge/%E7%82%B9%E5%87%BB%E4%B8%80%E9%94%AE%E5%8A%A0%E5%85%A5%20QQ%20%E4%BA%A4%E6%B5%81%E7%BE%A4-1134247984-FF5722?style=for-the-badge&logo=qq&logoColor=white&labelColor=12B7F5)](https://qm.qq.com/q/JaZyZ28ywW)
+> &nbsp;
+> ![作者 QQ](https://img.shields.io/badge/%E4%BD%9C%E8%80%85%20QQ-1072772483-24292F?style=for-the-badge&logo=qq&logoColor=white&labelColor=EB1923)
+>
+> - **官方 QQ 交流群**：**[👉 点击这里一键加入「SimpleKtActor分布式游戏服务器」（群号：`1134247984`）](https://qm.qq.com/q/JaZyZ28ywW)**
+> - **作者 QQ**：**`1072772483`**（欢迎交流游戏服务端架构、Actor 模型设计与本地部署问题）
+
 ---
 
 ## 核心架构特性
