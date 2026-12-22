@@ -1316,21 +1316,82 @@ function renderPreparingRalliesLayer(input: SlgRenderInput) {
     const startPt = worldToScreen(r.leaderCityX, r.leaderCityY, camera, width, height)
     const endPt = worldToScreen(r.targetX, r.targetY, camera, width, height)
 
-    // 1) 从队长主城指向集结目标的流动琥珀金虚线预览线 + 目标锁定脉冲环
+    // 1) 从队长主城指向集结目标的流动琥珀金尖箭头轨迹（>>>>）+ 目标锁定脉冲环与终点大箭头
     ctx.save()
+    const dx = endPt.sx - startPt.sx
+    const dy = endPt.sy - startPt.sy
+    const segLen = Math.hypot(dx, dy)
+
+    // 柔和发光底轨 + 细虚线导轨
     ctx.beginPath()
     ctx.moveTo(startPt.sx, startPt.sy)
     ctx.lineTo(endPt.sx, endPt.sy)
-    ctx.strokeStyle = 'rgba(251, 191, 36, 0.28)'
-    ctx.lineWidth = Math.max(3, 5.5 * z)
-    ctx.setLineDash([12 * Math.max(0.6, z), 10 * Math.max(0.6, z)])
-    ctx.lineDashOffset = -(nowMs * 0.04) % (22 * Math.max(0.6, z))
+    ctx.lineCap = 'round'
+    ctx.strokeStyle = 'rgba(217, 119, 6, 0.30)'
+    ctx.lineWidth = Math.max(4.5, 7.5 * z)
     ctx.stroke()
 
-    ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)'
-    ctx.lineWidth = Math.max(1.5, 2.4 * z)
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)'
+    ctx.lineWidth = Math.max(1.4, 2.2 * z)
+    ctx.setLineDash([10 * Math.max(0.6, z), 10 * Math.max(0.6, z)])
+    ctx.lineDashOffset = -(nowMs * 0.04) % (20 * Math.max(0.6, z))
     ctx.stroke()
     ctx.setLineDash([])
+
+    if (segLen >= 16) {
+      const angle = Math.atan2(dy, dx)
+      const ux = dx / segLen
+      const uy = dy / segLen
+      const spacing = Math.max(20, 28 * Math.min(z, 1.35))
+      const chevronSize = Math.max(6, 8 * Math.min(z, 1.3))
+      const phase = (nowMs * 0.045) % spacing
+
+      // 沿队长主城 -> 目标方向滚动的琥珀金 >>>> 尖箭头序列
+      for (let dist = phase; dist < segLen - 16; dist += spacing) {
+        const px = startPt.sx + ux * dist
+        const py = startPt.sy + uy * dist
+        if (px < -30 || px > width + 30 || py < -30 || py > height + 30) continue
+
+        ctx.save()
+        ctx.translate(px, py)
+        ctx.rotate(angle)
+        ctx.beginPath()
+        ctx.moveTo(-chevronSize * 0.72, -chevronSize * 0.75)
+        ctx.lineTo(chevronSize * 0.65, 0)
+        ctx.lineTo(-chevronSize * 0.72, chevronSize * 0.75)
+        ctx.lineCap = 'round'
+        ctx.lineJoin = 'round'
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.84)'
+        ctx.lineWidth = Math.max(3.6, 5.0 * Math.min(z, 1.25))
+        ctx.stroke()
+
+        ctx.strokeStyle = '#fbbf24'
+        ctx.lineWidth = Math.max(2.0, 2.8 * Math.min(z, 1.25))
+        ctx.stroke()
+        ctx.restore()
+      }
+
+      // 终点指向目标的实心金色箭头头部
+      const tipDist = Math.max(0, segLen - 14 * Math.min(z, 1.2))
+      const tipX = startPt.sx + ux * tipDist
+      const tipY = startPt.sy + uy * tipDist
+      const headSize = Math.max(8, 10.5 * Math.min(z, 1.25))
+      ctx.save()
+      ctx.translate(tipX, tipY)
+      ctx.rotate(angle)
+      ctx.beginPath()
+      ctx.moveTo(headSize * 0.75, 0)
+      ctx.lineTo(-headSize * 0.65, -headSize * 0.62)
+      ctx.lineTo(-headSize * 0.35, 0)
+      ctx.lineTo(-headSize * 0.65, headSize * 0.62)
+      ctx.closePath()
+      ctx.fillStyle = '#fde047'
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)'
+      ctx.lineWidth = 1.8
+      ctx.fill()
+      ctx.stroke()
+      ctx.restore()
+    }
 
     const targetPulse = 1 + Math.sin(nowMs * 0.007) * 0.14
     ctx.strokeStyle = 'rgba(251, 191, 36, 0.9)'
@@ -1359,7 +1420,7 @@ function renderPreparingRalliesLayer(input: SlgRenderInput) {
       const pillW = textW + 18
       const pillH = fontSize + 10
       const bx = startPt.sx - pillW * 0.5
-      const by = startPt.sy - 68 * Math.max(0.65, z) - pillH
+      const by = Math.max(58, startPt.sy - 68 * Math.max(0.65, z) - pillH)
 
       ctx.fillStyle = 'rgba(15, 23, 42, 0.88)'
       ctx.strokeStyle = '#fbbf24'
