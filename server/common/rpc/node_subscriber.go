@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -88,14 +89,15 @@ func (nodeSubscriber *NodeSubscriber) Start() error {
 	// 拉取并监听联盟服热备覆写路由表（对齐 LF replace_server）
 	replaceKey := nodeSubscriber.etcdService.AllianceReplaceRoutingKey()
 	if rawReplace, err := nodeSubscriber.etcdService.GetValue(replaceKey); err == nil {
-		nodeSubscriber.applyAllianceReplaceSpec(rawReplace)
+		nodeSubscriber.applyAllianceReplaceSpec(rawReplace, true)
 	}
 	if err := nodeSubscriber.etcdService.WatchKey(replaceKey, func(latestValue string) {
-		nodeSubscriber.applyAllianceReplaceSpec(latestValue)
+		nodeSubscriber.applyAllianceReplaceSpec(latestValue, false)
 	}); err != nil {
 		slog.Warn("watch alliance replace routing key failed, will rely on periodic sync", "key", replaceKey, "error", err)
 	}
 
+	nodeSubscriber.logDiscoverySummary()
 	go nodeSubscriber.periodicSyncLoop()
 	return nil
 }
@@ -145,25 +147,75 @@ func (nodeSubscriber *NodeSubscriber) periodicSyncLoop() {
 			}
 			replaceKey := nodeSubscriber.etcdService.AllianceReplaceRoutingKey()
 			if rawReplace, err := nodeSubscriber.etcdService.GetValue(replaceKey); err == nil {
-				nodeSubscriber.applyAllianceReplaceSpec(rawReplace)
+				nodeSubscriber.applyAllianceReplaceSpec(rawReplace, false)
 			}
 		}
 	}
 }
 
 /*
-功能: applyAllianceReplaceSpec 应用最新拉取或监听到的联盟热备覆写表达式（格式错误时告警并保留旧路由）
+功能: applyAllianceReplaceSpec 应用最新拉取或监听到的联盟热备覆写表达式（仅在首次同步或发生实际变更时打印日志，避免周期刷屏）
 */
-func (nodeSubscriber *NodeSubscriber) applyAllianceReplaceSpec(rawSpec string) {
+func (nodeSubscriber *NodeSubscriber) applyAllianceReplaceSpec(rawSpec string, forceLog bool) {
 	if nodeSubscriber.allianceRouter == nil {
 		return
 	}
-	if err := nodeSubscriber.allianceRouter.ApplyReplaceSpec(rawSpec); err != nil {
+	changed, err := nodeSubscriber.allianceRouter.ApplyReplaceSpec(rawSpec)
+	if err != nil {
 		slog.Warn("apply alliance replace routing spec failed, keeping previous table", "raw", rawSpec, "error", err)
 		return
 	}
+	if !changed && !forceLog {
+		return
+	}
 	snapshot := nodeSubscriber.allianceRouter.Snapshot()
-	slog.Info("alliance routing replace spec synced", "shardCount", snapshot.ShardCount, "replaceSpec", snapshot.ReplaceSpec)
+	slog.Info("联盟热备路由表已同步",
+		"shardCount", snapshot.ShardCount,
+		"replaceSpec", snapshot.ReplaceSpec,
+		"slot2Node", formatSlot2NodeMap(snapshot.Slot2Node),
+	)
+}
+
+/*
+功能: logDiscoverySummary 启动时输出当前 etcd 服务发现监听类型与已发现的健康节点清单汇总
+*/
+func (nodeSubscriber *NodeSubscriber) logDiscoverySummary() {
+	kindNames := make([]string, 0, len(nodeSubscriber.watchKinds))
+	detailParts := make([]string, 0, len(nodeSubscriber.watchKinds))
+	for _, watchKind := range nodeSubscriber.watchKinds {
+		kindNames = append(kindNames, string(watchKind))
+		healthyNodes := nodeSubscriber.ListHealthyNodes(watchKind)
+		nodeLabels := make([]string, 0, len(healthyNodes))
+		for _, nodeInfo := range healthyNodes {
+			nodeLabels = append(nodeLabels, fmt.Sprintf("%s(%s:%d)", nodeInfo.ProcessName, nodeInfo.PrivateIP, nodeInfo.PrivateRPCPort))
+		}
+		detailParts = append(detailParts, fmt.Sprintf("%s[%d]=%s", watchKind, len(healthyNodes), strings.Join(nodeLabels, ",")))
+	}
+	slog.Info("etcd 服务发现启动完成",
+		"watchKinds", strings.Join(kindNames, ","),
+		"discovered", strings.Join(detailParts, " | "),
+	)
+}
+
+/*
+功能: formatSlot2NodeMap 将联盟分片槽位映射格式化为升序可读字符串
+*/
+func formatSlot2NodeMap(slot2Node map[int32]int32) string {
+	if len(slot2Node) == 0 {
+		return "{}"
+	}
+	slots := make([]int32, 0, len(slot2Node))
+	for slot := range slot2Node {
+		slots = append(slots, slot)
+	}
+	sort.Slice(slots, func(leftIndex, rightIndex int) bool {
+		return slots[leftIndex] < slots[rightIndex]
+	})
+	parts := make([]string, 0, len(slots))
+	for _, slot := range slots {
+		parts = append(parts, fmt.Sprintf("slot%d->alliance%d", slot, slot2Node[slot]))
+	}
+	return strings.Join(parts, ", ")
 }
 
 /*
@@ -214,7 +266,7 @@ func (nodeSubscriber *NodeSubscriber) UpdateAllianceReplaceSpec(rawSpec string) 
 			}
 		}
 	}
-	if applyErr := nodeSubscriber.allianceRouter.ApplyReplaceSpec(normalized); applyErr != nil {
+	if _, applyErr := nodeSubscriber.allianceRouter.ApplyReplaceSpec(normalized); applyErr != nil {
 		return AllianceRoutingSnapshot{}, applyErr
 	}
 	return nodeSubscriber.allianceRouter.Snapshot(), nil
@@ -229,7 +281,11 @@ func (nodeSubscriber *NodeSubscriber) reconcileKind(nodeKind etcd.NodeKind, node
 		desiredByKey[nodeConnKey{kind: nodeKind, routingID: nodeInfo.RoutingID()}] = nodeInfo
 	}
 
-	var staleConns []*grpc.ClientConn
+	type removedConnInfo struct {
+		nodeInfo etcd.NodeInfo
+		grpcConn *grpc.ClientConn
+	}
+	var staleConns []removedConnInfo
 
 	nodeSubscriber.mu.Lock()
 	for connKey, existingConn := range nodeSubscriber.nodeKey2ConnMap {
@@ -238,7 +294,10 @@ func (nodeSubscriber *NodeSubscriber) reconcileKind(nodeKind etcd.NodeKind, node
 		}
 		desiredNode, stillAlive := desiredByKey[connKey]
 		if !stillAlive || !isSameEndpoint(existingConn.nodeInfo, desiredNode) {
-			staleConns = append(staleConns, existingConn.grpcConn)
+			staleConns = append(staleConns, removedConnInfo{
+				nodeInfo: existingConn.nodeInfo,
+				grpcConn: existingConn.grpcConn,
+			})
 			delete(nodeSubscriber.nodeKey2ConnMap, connKey)
 		}
 	}
@@ -250,14 +309,14 @@ func (nodeSubscriber *NodeSubscriber) reconcileKind(nodeKind etcd.NodeKind, node
 		targetAddr := fmt.Sprintf("%s:%d", desiredNode.PrivateIP, desiredNode.PrivateRPCPort)
 		grpcConn, err := grpc.NewClient(targetAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 		if err != nil {
-			slog.Error("create grpc client failed", "kind", nodeKind, "routingId", desiredNode.RoutingID(), "addr", targetAddr, "error", err)
+			slog.Error("建立节点 gRPC 连接失败", "kind", nodeKind, "process", desiredNode.ProcessName, "routingId", desiredNode.RoutingID(), "addr", targetAddr, "error", err)
 			continue
 		}
 		nodeSubscriber.nodeKey2ConnMap[connKey] = &managedNodeConn{
 			nodeInfo: desiredNode,
 			grpcConn: grpcConn,
 		}
-		slog.Info("grpc connection ready", "kind", nodeKind, "routingId", desiredNode.RoutingID(), "addr", targetAddr)
+		slog.Info("建立节点 gRPC 连接", "kind", nodeKind, "process", desiredNode.ProcessName, "routingId", desiredNode.RoutingID(), "addr", targetAddr)
 	}
 
 	sortedNodes := make([]etcd.NodeInfo, 0, len(nodes))
@@ -268,8 +327,14 @@ func (nodeSubscriber *NodeSubscriber) reconcileKind(nodeKind etcd.NodeKind, node
 	nodeSubscriber.kind2NodeListMap[nodeKind] = sortedNodes
 	nodeSubscriber.mu.Unlock()
 
-	for _, oldConn := range staleConns {
-		_ = oldConn.Close()
+	for _, removed := range staleConns {
+		slog.Info("移除已下线节点 gRPC 连接",
+			"kind", nodeKind,
+			"process", removed.nodeInfo.ProcessName,
+			"routingId", removed.nodeInfo.RoutingID(),
+			"addr", fmt.Sprintf("%s:%d", removed.nodeInfo.PrivateIP, removed.nodeInfo.PrivateRPCPort),
+		)
+		_ = removed.grpcConn.Close()
 	}
 }
 

@@ -106,23 +106,31 @@ func ParseAllianceReplaceSpec(rawSpec string, shardCount int32) (map[int32]int32
 }
 
 /*
-功能: ApplyReplaceSpec 解析并原子更新联盟服热备覆写路由表（解析失败时保留原有映射并返回错误）
+功能: ApplyReplaceSpec 解析并原子更新联盟服热备覆写路由表（内容未变化时跳过写锁返回 changed=false；解析失败时保留原有映射）
 */
-func (allianceRouter *AllianceRouter) ApplyReplaceSpec(rawSpec string) error {
+func (allianceRouter *AllianceRouter) ApplyReplaceSpec(rawSpec string) (bool, error) {
 	allianceRouter.mu.RLock()
 	shardCount := allianceRouter.shardCount
+	currentRaw := allianceRouter.replaceRaw
 	allianceRouter.mu.RUnlock()
 
 	parsedMap, normalized, err := ParseAllianceReplaceSpec(rawSpec, shardCount)
 	if err != nil {
-		return err
+		return false, err
+	}
+	if normalized == currentRaw {
+		return false, nil
 	}
 
 	allianceRouter.mu.Lock()
+	if allianceRouter.replaceRaw == normalized {
+		allianceRouter.mu.Unlock()
+		return false, nil
+	}
 	allianceRouter.replaceMap = parsedMap
 	allianceRouter.replaceRaw = normalized
 	allianceRouter.mu.Unlock()
-	return nil
+	return true, nil
 }
 
 /*

@@ -507,6 +507,11 @@ function openMarch(marchType: number, targetName: string, x: number, y: number, 
 }
 
 function openRallyCreate(obj: SlgMapObjView) {
+  if (!game.myAllianceId) {
+    game.showToast('请先加入或创建联盟后再发起联盟集结！');
+    showAllianceModal.value = true;
+    return;
+  }
   marchModal.value = {
     visible: true,
     mode: 'rallyCreate',
@@ -734,7 +739,7 @@ function isStrategicBuilding(objType: number): boolean {
           >
             ⚔️ 攻击
           </button>
-          <button v-if="game.myAllianceId && !isAllyObj" class="slg-btn-secondary" @click="openRallyCreate(selectedObj)">🚩 发起集结</button>
+          <button v-if="!isAllyObj" class="slg-btn-secondary" @click="openRallyCreate(selectedObj)">🚩 发起集结</button>
           <button v-if="!isAllyObj" class="slg-btn-secondary" @click="slg.scoutTarget(selectedObj.objId, selectedObj.x, selectedObj.y)">🔍 斥候侦查</button>
           <button
             v-if="isAllyObj"

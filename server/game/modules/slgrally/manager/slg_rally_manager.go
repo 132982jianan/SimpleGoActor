@@ -89,7 +89,7 @@ func (slgRallyManager *SlgRallyManager) HandleCreateRallyRoom(
 	// 1. 校验集结准备时长与容量上限，解析队长战斗属性快照
 	rallyState := slgRallyActor.State
 	prepareSeconds := slgRallyCreateAsk.GetPrepareSec()
-	if prepareSeconds != 60 && prepareSeconds != 180 && prepareSeconds != 300 {
+	if prepareSeconds != 30 && prepareSeconds != 60 && prepareSeconds != 180 && prepareSeconds != 300 {
 		prepareSeconds = 60
 	}
 	maxTroops := slgRallyCreateAsk.GetMaxTroops()

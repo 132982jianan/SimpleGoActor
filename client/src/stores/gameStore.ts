@@ -603,6 +603,13 @@ export const useGameStore = defineStore('game', () => {
     const resp = C.AllianceInfoResp.decode(respBytes);
     if (resp.code === ErrorCode.ERROR_CODE_OK) {
       allianceDetail.value = mapAllianceDetail(resp.alliance);
+      if (brief.value && allianceDetail.value) {
+        brief.value = {
+          ...brief.value,
+          allianceId: allianceDetail.value.brief.allianceId,
+          allianceTag: allianceDetail.value.brief.tag,
+        };
+      }
     }
   }
 
@@ -615,6 +622,13 @@ export const useGameStore = defineStore('game', () => {
       return false;
     }
     allianceDetail.value = mapAllianceDetail(resp.alliance);
+    if (brief.value && allianceDetail.value) {
+      brief.value = {
+        ...brief.value,
+        allianceId: allianceDetail.value.brief.allianceId,
+        allianceTag: allianceDetail.value.brief.tag,
+      };
+    }
     showToast(`联盟 [${tag}] ${name} 创建成功！`);
     return true;
   }

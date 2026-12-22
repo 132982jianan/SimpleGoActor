@@ -35,8 +35,13 @@ func TestAllianceRouterReplaceSpecFailover(t *testing.T) {
 	allianceRouter := NewAllianceRouter(4)
 
 	// 1. 模拟 alliance-2（slot 1）故障，运维将其定向切至 99 号热备节点，并把 slot 3 切至 alliance-1
-	if err := allianceRouter.ApplyReplaceSpec("1;99|3;1"); err != nil {
-		t.Fatalf("apply replace spec failed: %v", err)
+	changed, err := allianceRouter.ApplyReplaceSpec("1;99|3;1")
+	if err != nil || !changed {
+		t.Fatalf("apply replace spec failed: changed=%v err=%v", changed, err)
+	}
+	// 相同规范表达式重复应用必须幂等返回 changed=false（避免周期刷屏与冗余写锁）
+	if repeatChanged, repeatErr := allianceRouter.ApplyReplaceSpec("3;1|1;99"); repeatErr != nil || repeatChanged {
+		t.Fatalf("duplicate replace spec should be no-op: changed=%v err=%v", repeatChanged, repeatErr)
 	}
 
 	expectedAfterReplace := map[int32]int32{
@@ -58,7 +63,7 @@ func TestAllianceRouterReplaceSpecFailover(t *testing.T) {
 	}
 
 	// 2. 非法表达式应报错且保留原有覆写路由不破坏
-	if err := allianceRouter.ApplyReplaceSpec("9;99"); err == nil {
+	if _, err := allianceRouter.ApplyReplaceSpec("9;99"); err == nil {
 		t.Fatalf("expected error for out-of-range slot, got nil")
 	}
 	if gotNodeID, _ := allianceRouter.ResolveNodeID(2); gotNodeID != 99 {
@@ -66,8 +71,8 @@ func TestAllianceRouterReplaceSpecFailover(t *testing.T) {
 	}
 
 	// 3. 清空覆写表后自动恢复默认槽位映射
-	if err := allianceRouter.ApplyReplaceSpec(""); err != nil {
-		t.Fatalf("clear replace spec failed: %v", err)
+	if cleared, err := allianceRouter.ApplyReplaceSpec(""); err != nil || !cleared {
+		t.Fatalf("clear replace spec failed: changed=%v err=%v", cleared, err)
 	}
 	if gotNodeID, _ := allianceRouter.ResolveNodeID(2); gotNodeID != 2 {
 		t.Fatalf("after clear sector 2: want 2, got %d", gotNodeID)
