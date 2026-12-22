@@ -24,8 +24,8 @@ import (
 战斗向大地图 SlgMapActor 异步反馈回调接口（由 SlgWorldService 自动按接口注入）
 */
 type BattleMapCallback interface {
-	PostBroadcastBattleFrame(frame *clientpb.SlgBattleFramePush)
-	PostBattleFinished(result BattleFinishResult)
+	PostSlgMapActorBroadcastBattleFrame(frame *clientpb.SlgBattleFramePush)
+	PostSlgMapActorBattleFinished(result BattleFinishResult)
 }
 
 /*
@@ -1068,7 +1068,7 @@ func (slgBattleManager *SlgBattleManager) finishBattle(slgBattleActor *battleact
 
 	// 4. 异步单向回调大地图回写战毕结果并关闭当前 SlgBattleActor
 	if slgBattleManager.battleMapCallback != nil {
-		slgBattleManager.battleMapCallback.PostBattleFinished(BattleFinishResult{
+		slgBattleManager.battleMapCallback.PostSlgMapActorBattleFinished(BattleFinishResult{
 			BattleID:        battleState.BattleID,
 			ServerID:        battleState.ServerID,
 			BattleKind:      battleState.BattleKind,
@@ -1125,7 +1125,7 @@ func (slgBattleManager *SlgBattleManager) emitFrame(battleState *battleactor.Slg
 		})
 	}
 	// 2. 通过异步回调将本拍完整战斗帧推送给大地图九宫格订阅者
-	slgBattleManager.battleMapCallback.PostBroadcastBattleFrame(&clientpb.SlgBattleFramePush{
+	slgBattleManager.battleMapCallback.PostSlgMapActorBroadcastBattleFrame(&clientpb.SlgBattleFramePush{
 		ServerId: battleState.ServerID,
 		BattleId: battleState.BattleID,
 		Round:    battleState.Round,

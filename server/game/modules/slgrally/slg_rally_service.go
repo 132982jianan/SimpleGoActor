@@ -1,7 +1,6 @@
 package slgrally
 
 import (
-	"sync"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -12,18 +11,18 @@ import (
 	"simplegoactor/server/common/proto/rpcpb"
 	rallyactor "simplegoactor/server/game/modules/slgrally/actor"
 	"simplegoactor/server/game/modules/slgrally/manager"
+	"simplegoactor/server/game/modules/slgrallymgr"
 )
 
 /*
 联盟集结独立仲裁领域对外唯一服务入口
 */
 type SlgRallyService struct {
-	idService       *id.IDService            `inject:""` //生成全局唯一的玩家、联盟、邮件、部队、战局等雪花 ID
-	slgRallyManager *manager.SlgRallyManager `inject:""` //在 SlgRallyActor 内串行仲裁集结全生命周期状态
+	idService          *id.IDService                   `inject:""` //生成全局唯一的玩家、联盟、邮件、部队、战局等雪花 ID
+	slgRallyManager    *manager.SlgRallyManager        `inject:""` //在 SlgRallyActor 内串行仲裁集结全生命周期状态
+	slgRallyMgrService *slgrallymgr.SlgRallyMgrService `inject:""` //通过 SlgRallyMgrActor 无锁维护联盟活跃集结 ID 索引表
 
-	mu              sync.RWMutex             //保护内部并发结构读写的互斥锁或读写锁
-	allianceRallies map[int64]map[int64]bool //联盟 ID 到进行中集结 ID 集合的索引表
-	stopCh          chan struct{}            //通知后台常驻协程优雅退出的关闭信号通道
+	stopCh chan struct{} //通知后台常驻协程优雅退出的关闭信号通道
 }
 
 /*
@@ -35,7 +34,6 @@ func (slgRallyService *SlgRallyService) Name() string { return "SlgRallyService"
 功能: Init 初始化当前服务的运行期内部数据结构与前置状态
 */
 func (slgRallyService *SlgRallyService) Init() error {
-	slgRallyService.allianceRallies = make(map[int64]map[int64]bool)
 	slgRallyService.stopCh = make(chan struct{})
 	return nil
 }
@@ -83,9 +81,9 @@ func (slgRallyService *SlgRallyService) ActiveRallyCount() int32 {
 }
 
 /*
-功能: CreateRally 创建新联盟集结并登记到联盟索引
+功能: CallSlgRallyActorCreate 同步调用 SlgRallyActor 创建新联盟集结并在 SlgRallyMgrActor 登记联盟索引
 */
-func (slgRallyService *SlgRallyService) CreateRally(allianceID int64, slgRallyCreateAsk *rpcpb.SlgRallyCreateAsk) (*clientpb.SlgRallyInfo, clientpb.ErrorCode) {
+func (slgRallyService *SlgRallyService) CallSlgRallyActorCreate(allianceID int64, slgRallyCreateAsk *rpcpb.SlgRallyCreateAsk) (*clientpb.SlgRallyInfo, clientpb.ErrorCode) {
 	// 1. 生成唯一集结 ID 并同步创建对应 SlgRallyActor 房间
 	rallyID, err := slgRallyService.idService.NextRallyID()
 	if err != nil {
@@ -99,16 +97,8 @@ func (slgRallyService *SlgRallyService) CreateRally(allianceID int64, slgRallyCr
 	if err != nil || slgRallyCreateAnswer == nil || !slgRallyCreateAnswer.GetOk() {
 		return nil, clientpb.ErrorCode_ERROR_CODE_UNKNOWN
 	}
-	// 2. 将新集结 ID 登记到联盟索引表并反序列化返回集结详情
-	slgRallyService.mu.Lock()
-	if slgRallyService.allianceRallies == nil {
-		slgRallyService.allianceRallies = make(map[int64]map[int64]bool)
-	}
-	if slgRallyService.allianceRallies[allianceID] == nil {
-		slgRallyService.allianceRallies[allianceID] = make(map[int64]bool)
-	}
-	slgRallyService.allianceRallies[allianceID][rallyID] = true
-	slgRallyService.mu.Unlock()
+	// 2. 向 SlgRallyMgrActor 串行登记新集结 ID 并反序列化返回集结详情
+	_ = slgRallyService.slgRallyMgrService.CallSlgRallyMgrActorRegister(allianceID, rallyID)
 
 	var slgRallyInfo clientpb.SlgRallyInfo
 	_ = proto.Unmarshal(slgRallyCreateAnswer.GetPayloadRaw(), &slgRallyInfo)
@@ -116,9 +106,9 @@ func (slgRallyService *SlgRallyService) CreateRally(allianceID int64, slgRallyCr
 }
 
 /*
-功能: JoinRally 加入指定集结
+功能: CallSlgRallyActorJoin 同步调用指定 SlgRallyActor 执行盟友加入集结仲裁
 */
-func (slgRallyService *SlgRallyService) JoinRally(rallyID int64, slgRallyJoinAsk *rpcpb.SlgRallyJoinAsk) (*clientpb.SlgRallyInfo, clientpb.ErrorCode) {
+func (slgRallyService *SlgRallyService) CallSlgRallyActorJoin(rallyID int64, slgRallyJoinAsk *rpcpb.SlgRallyJoinAsk) (*clientpb.SlgRallyInfo, clientpb.ErrorCode) {
 	// 1. 同步调用目标 SlgRallyActor 执行入队仲裁并校验返回状态
 	slgRallyJoinAnswer, err := actor.CallProto[*rpcpb.SlgRallyJoinAnswer](
 		rallyactor.SlgRallyActorID{RallyID: rallyID},
@@ -137,9 +127,9 @@ func (slgRallyService *SlgRallyService) JoinRally(rallyID int64, slgRallyJoinAsk
 }
 
 /*
-功能: KickOrCancel 集结踢人或解散
+功能: CallSlgRallyActorKickOrCancel 同步调用指定 SlgRallyActor 执行集结踢人或解散退兵
 */
-func (slgRallyService *SlgRallyService) KickOrCancel(rallyID int64, operatorID int64, cancelAll bool, targetID int64) (*clientpb.SlgRallyInfo, clientpb.ErrorCode) {
+func (slgRallyService *SlgRallyService) CallSlgRallyActorKickOrCancel(rallyID int64, operatorID int64, cancelAll bool, targetID int64) (*clientpb.SlgRallyInfo, clientpb.ErrorCode) {
 	// 1. 同步调用目标 SlgRallyActor 执行踢出成员或整场解散退兵
 	slgRallyKickCancelAnswer, err := actor.CallProto[*rpcpb.SlgRallyKickCancelAnswer](
 		rallyactor.SlgRallyActorID{RallyID: rallyID},
@@ -162,45 +152,33 @@ func (slgRallyService *SlgRallyService) KickOrCancel(rallyID int64, operatorID i
 }
 
 /*
-功能: ListAllianceRallies 查询指定联盟当前全部活跃集结列表
+功能: CallSlgRallyActorListByAlliance 同步查询 SlgRallyMgrActor 与各存活 SlgRallyActor 获取指定联盟全部活跃集结列表
 */
-func (slgRallyService *SlgRallyService) ListAllianceRallies(allianceID int64) []*clientpb.SlgRallyInfo {
-	// 1. 在读锁下快照指定联盟当前登记的全部集结 ID 列表
-	slgRallyService.mu.RLock()
-	rallyIDSet := slgRallyService.allianceRallies[allianceID]
-	rallyIDs := make([]int64, 0, len(rallyIDSet))
-	for rallyID := range rallyIDSet {
-		rallyIDs = append(rallyIDs, rallyID)
+func (slgRallyService *SlgRallyService) CallSlgRallyActorListByAlliance(allianceID int64) []*clientpb.SlgRallyInfo {
+	// 1. 通过 SlgRallyMgrActor 串行读取本联盟当前登记的全部活跃集结 ID 列表
+	rallyIDs := slgRallyService.slgRallyMgrService.CallSlgRallyMgrActorList(allianceID)
+	if len(rallyIDs) == 0 {
+		return nil
 	}
-	slgRallyService.mu.RUnlock()
 
-	// 2. 逐个查询 SlgRallyActor 实时详情，并收集已结束或失效的集结 ID
+	// 2. 逐个查询存活的 SlgRallyActor 实时详情（非拉起查询），并对已失效条目异步通知索引 Actor 清理
 	var result []*clientpb.SlgRallyInfo
-	var staleRallyIDs []int64
 	for _, rallyID := range rallyIDs {
 		slgRallyQueryAnswer, err := actor.CallProto[*rpcpb.SlgRallyQueryAnswer](
 			rallyactor.SlgRallyActorID{RallyID: rallyID},
 			&rpcpb.SlgRallyQueryAsk{},
 		)
 		if err != nil || slgRallyQueryAnswer == nil || !slgRallyQueryAnswer.GetOk() {
-			staleRallyIDs = append(staleRallyIDs, rallyID)
+			slgRallyService.slgRallyMgrService.PostSlgRallyMgrActorUnregister(allianceID, rallyID)
 			continue
 		}
 		var slgRallyInfo clientpb.SlgRallyInfo
 		_ = proto.Unmarshal(slgRallyQueryAnswer.GetPayloadRaw(), &slgRallyInfo)
-		if slgRallyInfo.GetState() >= 4 {
-			staleRallyIDs = append(staleRallyIDs, rallyID)
+		if slgRallyInfo.GetState() <= 0 || slgRallyInfo.GetState() >= 4 {
+			slgRallyService.slgRallyMgrService.PostSlgRallyMgrActorUnregister(allianceID, rallyID)
 			continue
 		}
 		result = append(result, &slgRallyInfo)
-	}
-	// 3. 懒清理联盟索引表中的失效集结条目并返回活跃列表
-	if len(staleRallyIDs) > 0 {
-		slgRallyService.mu.Lock()
-		for _, rallyID := range staleRallyIDs {
-			delete(slgRallyService.allianceRallies[allianceID], rallyID)
-		}
-		slgRallyService.mu.Unlock()
 	}
 	return result
 }

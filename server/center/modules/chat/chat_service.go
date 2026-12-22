@@ -59,9 +59,9 @@ func (chatService *ChatService) HandleShutdownCrossChat(chatActor *chatactor.Cha
 }
 
 /*
-功能: HandleSend 发送跨服战区或跨服联盟聊天消息
+功能: CallChatActorSend 同步调用 ChatActor 发送跨服战区或跨服联盟聊天消息
 */
-func (chatService *ChatService) HandleSend(centerCrossChatSendAsk *rpcpb.CenterCrossChatSendAsk) (*rpcpb.CenterCrossChatSendAnswer, error) {
+func (chatService *ChatService) CallChatActorSend(centerCrossChatSendAsk *rpcpb.CenterCrossChatSendAsk) (*rpcpb.CenterCrossChatSendAnswer, error) {
 	// 1. 将跨服战区或跨服联盟聊天请求投递至 ChatActor 串行处理
 	chatActorSendAnswer, err := actor.CallProto[*rpcpb.ChatActorSendAnswer](
 		chatactor.ChatActorID{},
@@ -85,9 +85,9 @@ func (chatService *ChatService) HandleSend(centerCrossChatSendAsk *rpcpb.CenterC
 }
 
 /*
-功能: HandleHistory 查询跨服战区或联盟聊天历史记录
+功能: CallChatActorHistory 同步调用 ChatActor 查询跨服战区或联盟聊天历史记录
 */
-func (chatService *ChatService) HandleHistory(centerCrossChatHistoryAsk *rpcpb.CenterCrossChatHistoryAsk) (*rpcpb.CenterCrossChatHistoryAnswer, error) {
+func (chatService *ChatService) CallChatActorHistory(centerCrossChatHistoryAsk *rpcpb.CenterCrossChatHistoryAsk) (*rpcpb.CenterCrossChatHistoryAnswer, error) {
 	chatActorHistoryAnswer, err := actor.CallProto[*rpcpb.ChatActorHistoryAnswer](
 		chatactor.ChatActorID{},
 		&rpcpb.ChatActorHistoryAsk{

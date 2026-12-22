@@ -272,7 +272,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleRallyList(playerActor 
 		return
 	}
 	// 2. 查询本联盟当前活跃集结详情列表并回发客户端
-	rallies := slgWorldActionManager.slgRallyService.ListAllianceRallies(playerEntity.Doc.AllianceID)
+	rallies := slgWorldActionManager.slgRallyService.CallSlgRallyActorListByAlliance(playerEntity.Doc.AllianceID)
 	slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_LIST_RESP, &clientpb.SlgRallyListResp{
 		Code:    clientpb.ErrorCode_ERROR_CODE_OK,
 		Rallies: rallies,
@@ -360,7 +360,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleRallyCreate(playerActo
 	maxTroops := int32(20000 + warHallLevel*5000)
 
 	attrSnapshotBytes, _ := json.Marshal(playerEntity.AttrTable.ToBattleSnapshot())
-	slgRallyInfo, errorCode := slgWorldActionManager.slgRallyService.CreateRally(playerEntity.Doc.AllianceID, &rpcpb.SlgRallyCreateAsk{
+	slgRallyInfo, errorCode := slgWorldActionManager.slgRallyService.CallSlgRallyActorCreate(playerEntity.Doc.AllianceID, &rpcpb.SlgRallyCreateAsk{
 		ServerId:        slgWorldActionManager.appConfig.Node.EffectiveServerID(),
 		AllianceId:      playerEntity.Doc.AllianceID,
 		AllianceTag:     playerEntity.Doc.AllianceTag,
@@ -431,7 +431,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleRallyJoin(playerActor 
 	// 2. 调用 SlgRallyActor 加入目标集结，失败时原地退还预扣兵力并回发结果
 	_, cityX, cityY := playerEntity.ActiveCityCoords(slgWorldActionManager.appConfig.Node.IsKvkMode())
 	attrSnapshotBytes, _ := json.Marshal(playerEntity.AttrTable.ToBattleSnapshot())
-	slgRallyInfo, errorCode := slgWorldActionManager.slgRallyService.JoinRally(slgRallyJoinReq.GetRallyId(), &rpcpb.SlgRallyJoinAsk{
+	slgRallyInfo, errorCode := slgWorldActionManager.slgRallyService.CallSlgRallyActorJoin(slgRallyJoinReq.GetRallyId(), &rpcpb.SlgRallyJoinAsk{
 		PlayerId:        playerEntity.Doc.PlayerID,
 		Nickname:        playerEntity.Doc.Nickname,
 		AllianceId:      playerEntity.Doc.AllianceID,
@@ -458,7 +458,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleRallyJoin(playerActor 
 功能: HandleRallyKickOrCancel 处理集结队长踢人或解散集结并安全退还全部成员兵力
 */
 func (slgWorldActionManager *SlgWorldActionManager) HandleRallyKickOrCancel(playerActor *playeractor.PlayerActor, slgRallyKickOrCancelReq *clientpb.SlgRallyKickOrCancelReq) {
-	slgRallyInfo, errorCode := slgWorldActionManager.slgRallyService.KickOrCancel(slgRallyKickOrCancelReq.GetRallyId(), playerActor.ID.PlayerID, slgRallyKickOrCancelReq.GetCancelAll(), slgRallyKickOrCancelReq.GetTargetPlayerId())
+	slgRallyInfo, errorCode := slgWorldActionManager.slgRallyService.CallSlgRallyActorKickOrCancel(slgRallyKickOrCancelReq.GetRallyId(), playerActor.ID.PlayerID, slgRallyKickOrCancelReq.GetCancelAll(), slgRallyKickOrCancelReq.GetTargetPlayerId())
 	slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_KICK_CANCEL_RESP, &clientpb.SlgRallyKickOrCancelResp{
 		Code:  errorCode,
 		Rally: slgRallyInfo,

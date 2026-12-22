@@ -2,6 +2,7 @@ package actor
 
 import (
 	"simplegoactor/server/common/db"
+	"simplegoactor/server/common/mongo"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/game/modules/slgworld/model"
 )
@@ -28,8 +29,10 @@ type SlgMapActorState struct {
 	MacroWatchers  map[int64]bool                                                //处于宏观缩放 LOD3 层的在线观察者集合
 	ReplenishSlice int32                                                         //时间片轮巡生态补刷分区游标（0..35）
 
-	DirtyObjIDs     map[int64]bool //待定时落盘的脏静态实体 ID 集合
-	DeletedObjIDs   map[int64]bool //待从数据库删除的静态实体 ID 集合
-	DirtyTroopIDs   map[int64]bool //待定时落盘的脏部队 ID 集合
-	DeletedTroopIDs map[int64]bool //待从数据库删除的部队 ID 集合
+	DirtyObjIDs     map[int64]bool                                   //待定时落盘的脏静态实体 ID 集合
+	DeletedObjIDs   map[int64]bool                                   //待从数据库删除的静态实体 ID 集合
+	DirtyTroopIDs   map[int64]bool                                   //待定时落盘的脏部队 ID 集合
+	DeletedTroopIDs map[int64]bool                                   //待从数据库删除的部队 ID 集合
+	ObjBuffer       *mongo.AsyncPersistBuffer[int64, db.DbSlgMapObj] //静态地图实体（城池/矿点/野怪/奇观）异步写回缓冲区
+	TroopBuffer     *mongo.AsyncPersistBuffer[int64, db.DbSlgTroop]  //在外部队（行军/采集/战斗/驻防）异步写回缓冲区
 }

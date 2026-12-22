@@ -36,6 +36,8 @@ import (
 	citymgr "simplegoactor/server/game/modules/slgcity/manager"
 	"simplegoactor/server/game/modules/slgrally"
 	rallymgr "simplegoactor/server/game/modules/slgrally/manager"
+	"simplegoactor/server/game/modules/slgrallymgr"
+	rallymgrmgr "simplegoactor/server/game/modules/slgrallymgr/manager"
 	"simplegoactor/server/game/modules/slgtransfer"
 	transferhandler "simplegoactor/server/game/modules/slgtransfer/handler"
 	transfermgr "simplegoactor/server/game/modules/slgtransfer/manager"
@@ -70,9 +72,11 @@ func Init(container *di.Container) {
 		&citymgr.SlgCityManager{},      //在 PlayerActor 内执行建筑、科技、造兵、治疗、英雄与编队养成
 		&slgcity.SlgCityService{},      //SLG 内城养成领域对外唯一服务入口
 
-		////////// 4. SLG 大地图（单一 SlgMapActor + Rally + 1Hz Battle）（12）//////////
+		////////// 4. SLG 大地图（单一 SlgMapActor + RallyMgr/Rally + 1Hz Battle）（14）//////////
 		&battlemgr.SlgBattleManager{},     //在 SlgBattleActor 内执行 1Hz 实时回合制战斗、技能 Buff 与拉扯结算
 		&slgbattle.SlgBattleService{},     //大地图实时战局 SlgBattleActor 对外唯一服务入口
+		&rallymgrmgr.SlgRallyMgrManager{}, //在 SlgRallyMgrActor 内无锁维护单联盟活跃集结 ID 索引表
+		&slgrallymgr.SlgRallyMgrService{}, //联盟集结索引 SlgRallyMgrActor 对外唯一服务入口
 		&rallymgr.SlgRallyProtoManager{},  //统计集结兵力并组装客户端集结列表与详情 Protobuf
 		&rallymgr.SlgRallyManager{},       //在 SlgRallyActor 内串行仲裁集结创建、加入、踢人退兵与到期发车
 		&slgrally.SlgRallyService{},       //联盟集结 SlgRallyActor 对外唯一服务入口
@@ -99,15 +103,17 @@ func Init(container *di.Container) {
 		&chatmgr.ChatManager{},                //在 ServerChatActor 内维护本服世界/联盟聊天历史与在线广播
 		&chat.ChatService{},                   //本服、联盟与跨服聊天统一服务入口
 
-		////////// 7. 本节点全部 ActorHandler 注册器（8）//////////
-		&actorhandler.SessionActorHandler{},   //向 ActorManager 绑定 SessionActor 邮箱消息处理器
-		&actorhandler.AccountActorHandler{},   //向 ActorManager 绑定 AccountActor 邮箱消息处理器
-		&actorhandler.PlayerActorHandler{},    //向 ActorManager 绑定 PlayerActor 邮箱消息处理器
-		&actorhandler.SlgMapActorHandler{},    //向 ActorManager 绑定唯一 SlgMapActor 邮箱消息处理器
-		&actorhandler.SlgRallyActorHandler{},  //向 ActorManager 绑定 SlgRallyActor 邮箱消息处理器
-		&actorhandler.SlgBattleActorHandler{}, //向 ActorManager 绑定 SlgBattleActor 邮箱消息处理器
-		&actorhandler.RankActorHandler{},      //向 ActorManager 绑定 ServerRankActor 邮箱消息处理器
-		&actorhandler.ChatActorHandler{},      //向 ActorManager 绑定 ServerChatActor 邮箱消息处理器
+		////////// 7. 本节点全部 ActorHandler 注册器（10）//////////
+		&actorhandler.SessionActorHandler{},     //向 ActorManager 绑定 SessionActor 邮箱消息处理器
+		&actorhandler.AccountActorHandler{},     //向 ActorManager 绑定 AccountActor 邮箱消息处理器
+		&actorhandler.PlayerActorHandler{},      //向 ActorManager 绑定 PlayerActor 邮箱消息处理器
+		&actorhandler.SlgMapActorHandler{},      //向 ActorManager 绑定唯一 SlgMapActor 邮箱消息处理器
+		&actorhandler.SlgRallyMgrActorHandler{}, //向 ActorManager 绑定 SlgRallyMgrActor 邮箱消息处理器
+		&actorhandler.SlgRallyActorHandler{},    //向 ActorManager 绑定 SlgRallyActor 邮箱消息处理器
+		&actorhandler.SlgBattleActorHandler{},   //向 ActorManager 绑定 SlgBattleActor 邮箱消息处理器
+		&actorhandler.SlgTransferActorHandler{}, //向 ActorManager 绑定 SlgTransferActor 邮箱消息处理器
+		&actorhandler.RankActorHandler{},        //向 ActorManager 绑定 ServerRankActor 邮箱消息处理器
+		&actorhandler.ChatActorHandler{},        //向 ActorManager 绑定 ServerChatActor 邮箱消息处理器
 
 		////////// 8. 对外 gRPC 服务（1）//////////
 		&gamerpc.GameRpcImpl{}, //Game 逻辑服对外 gRPC 接口实现（互踢、切服接档、推包、联盟回调与时钟同步）

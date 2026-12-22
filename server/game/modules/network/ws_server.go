@@ -20,9 +20,9 @@ import (
 WebSocket 连接生命周期事件处理接口（由 SessionService 自动按接口注入）
 */
 type WSConnectionHandler interface {
-	NotifySessionConnected(wsConn *WSConnection)
-	NotifyClientMsg(sessionID int64, clientMsg *clientpb.ClientMsg)
-	NotifySessionDisconnected(sessionID int64, reason string)
+	PostSessionActorConnected(wsConn *WSConnection)
+	PostSessionActorClientMsg(sessionID int64, clientMsg *clientpb.ClientMsg)
+	PostSessionActorDisconnected(sessionID int64, reason string)
 }
 
 /*
@@ -147,11 +147,11 @@ func (wsServerService *WSServerService) serveConnection(wsConnection *WSConnecti
 	}
 
 	wsConnection.StartWriteLoop()
-	wsServerService.wsConnectionHandler.NotifySessionConnected(wsConnection)
+	wsServerService.wsConnectionHandler.PostSessionActorConnected(wsConnection)
 
 	disconnectReason := wsConnection.ReadLoop(func(clientMessage *clientpb.ClientMsg) {
-		wsServerService.wsConnectionHandler.NotifyClientMsg(wsConnection.SessionID(), clientMessage)
+		wsServerService.wsConnectionHandler.PostSessionActorClientMsg(wsConnection.SessionID(), clientMessage)
 	})
 
-	wsServerService.wsConnectionHandler.NotifySessionDisconnected(wsConnection.SessionID(), disconnectReason)
+	wsServerService.wsConnectionHandler.PostSessionActorDisconnected(wsConnection.SessionID(), disconnectReason)
 }

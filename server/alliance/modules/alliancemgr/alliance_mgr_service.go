@@ -104,9 +104,9 @@ func normalizeSectorID(sectorID int32) int32 {
 }
 
 /*
-功能: HandleListAlliances 查询指定区服的联盟列表
+功能: CallAllianceMgrActorList 同步调用 AllianceMgrActor 查询指定区服的联盟列表
 */
-func (allianceMgrService *AllianceMgrService) HandleListAlliances(allianceRpcListAsk *rpcpb.AllianceRpcListAsk) (*rpcpb.AllianceRpcListAnswer, error) {
+func (allianceMgrService *AllianceMgrService) CallAllianceMgrActorList(allianceRpcListAsk *rpcpb.AllianceRpcListAsk) (*rpcpb.AllianceRpcListAnswer, error) {
 	sectorID := normalizeSectorID(allianceRpcListAsk.GetSectorId())
 	allianceMgrListAnswer, err := actor.CallProto[*rpcpb.AllianceMgrListAnswer](
 		mgractor.AllianceMgrActorID{SectorID: sectorID},
@@ -119,9 +119,9 @@ func (allianceMgrService *AllianceMgrService) HandleListAlliances(allianceRpcLis
 }
 
 /*
-功能: ReserveCreateAlliance 校验建盟重名与简称并预分配新联盟ID
+功能: CallAllianceMgrActorCreate 同步调用 AllianceMgrActor 校验建盟重名与简称并预分配新联盟ID
 */
-func (allianceMgrService *AllianceMgrService) ReserveCreateAlliance(allianceRpcCreateAsk *rpcpb.AllianceRpcCreateAsk) (int64, string, string, int32) {
+func (allianceMgrService *AllianceMgrService) CallAllianceMgrActorCreate(allianceRpcCreateAsk *rpcpb.AllianceRpcCreateAsk) (int64, string, string, int32) {
 	// 1. 规范化区服ID并调用本服 AllianceMgrActor 预占名称与新联盟ID
 	sectorID := normalizeSectorID(allianceRpcCreateAsk.GetSectorId())
 	allianceMgrCreateAnswer, err := actor.CallProto[*rpcpb.AllianceMgrCreateAnswer](
@@ -148,9 +148,9 @@ func (allianceMgrService *AllianceMgrService) ReserveCreateAlliance(allianceRpcC
 }
 
 /*
-功能: LookupPlayerAllianceID 反查指定区服内玩家所属的联盟ID
+功能: CallAllianceMgrActorLookupPlayer 同步调用 AllianceMgrActor 反查指定区服内玩家所属的联盟ID
 */
-func (allianceMgrService *AllianceMgrService) LookupPlayerAllianceID(sectorID int32, playerID int64) int64 {
+func (allianceMgrService *AllianceMgrService) CallAllianceMgrActorLookupPlayer(sectorID int32, playerID int64) int64 {
 	sectorID = normalizeSectorID(sectorID)
 	allianceMgrLookupPlayerAnswer, err := actor.CallProto[*rpcpb.AllianceMgrLookupPlayerAnswer](
 		mgractor.AllianceMgrActorID{SectorID: sectorID},

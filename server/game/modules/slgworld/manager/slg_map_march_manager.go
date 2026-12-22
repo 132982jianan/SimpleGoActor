@@ -96,7 +96,7 @@ func (slgMapMarchManager *SlgMapMarchManager) tryPushAttackWarning(mapState *map
 		return
 	}
 	// 2. 向守方在线玩家推送敌袭红光告警及预计到达时间
-	slgMapMarchManager.playerService.PushProtoToPlayer(targetObj.OwnerPlayerID, clientpb.MsgId_SLG_ATTACK_WARN_PUSH, &clientpb.SlgAttackWarnPush{
+	slgMapMarchManager.playerService.PostPlayerActorPushProto(targetObj.OwnerPlayerID, clientpb.MsgId_SLG_ATTACK_WARN_PUSH, &clientpb.SlgAttackWarnPush{
 		ServerId:        mapState.ServerID,
 		AttackerTroopId: troop.TroopID,
 		AttackerName:    troop.OwnerName,
@@ -277,7 +277,7 @@ func (slgMapMarchManager *SlgMapMarchManager) HandleRecallAllMapPlayerTroops(
 		}
 		slgMapMarchManager.slgMapManager.RemoveTroopFromState(mapState, troopID, true)
 		slgMapMarchManager.slgMapManager.SyncMarchLine(mapState, troop, true)
-		slgMapMarchManager.creditTroopBackHome(troop)
+		slgMapMarchManager.postPlayerActorMarchReturn(troop)
 	}
 	return &rpcpb.SlgMapRecallAllOfPlayerAnswer{Ok: true}, nil
 }
@@ -303,7 +303,7 @@ func (slgMapMarchManager *SlgMapMarchManager) HandleBroadcastMapBattleFrame(
 	}
 	// 2. 向去重后的观察者集合原样转发战斗帧字节载荷
 	for playerID := range watchers {
-		slgMapMarchManager.playerService.PushRawToPlayer(playerID, int32(clientpb.MsgId_SLG_BATTLE_FRAME_PUSH), slgMapBroadcastBattleAsk.GetFrameRaw())
+		slgMapMarchManager.playerService.PostPlayerActorPushRaw(playerID, int32(clientpb.MsgId_SLG_BATTLE_FRAME_PUSH), slgMapBroadcastBattleAsk.GetFrameRaw())
 	}
 	return &rpcpb.SlgMapBroadcastBattleAnswer{Ok: true}, nil
 }
@@ -433,7 +433,7 @@ func (slgMapMarchManager *SlgMapMarchManager) advanceTroop(mapState *mapactor.Sl
 		if isReturning {
 			slgMapMarchManager.slgMapManager.RemoveTroopFromState(mapState, troop.TroopID, true)
 			slgMapMarchManager.slgMapManager.SyncMarchLine(mapState, troop, true)
-			slgMapMarchManager.creditTroopBackHome(troop)
+			slgMapMarchManager.postPlayerActorMarchReturn(troop)
 			return
 		}
 		slgMapMarchManager.onTroopArrived(mapState, troop)
@@ -844,7 +844,7 @@ func (slgMapMarchManager *SlgMapMarchManager) launchTroopVsObjBattle(mapState *m
 
 	if existingBattleID := mapState.ObjBattleID[targetObj.ObjID]; existingBattleID > 0 {
 		mapState.TroopBattleID[troop.TroopID] = existingBattleID
-		slgMapMarchManager.slgBattleService.PostReinforceBattle(existingBattleID, slgMapMarchManager.troopToBattleParticipant(troop, 1))
+		slgMapMarchManager.slgBattleService.PostSlgBattleActorReinforce(existingBattleID, slgMapMarchManager.troopToBattleParticipant(troop, 1))
 		return
 	}
 
@@ -900,7 +900,7 @@ func (slgMapMarchManager *SlgMapMarchManager) launchTroopVsObjBattle(mapState *m
 	}
 
 	// 3. 异步拉起独立 SlgBattleActor 开启 1Hz 实时战斗
-	slgMapMarchManager.slgBattleService.PostStartBattle(battlemgr.BattleCreatePayload{
+	slgMapMarchManager.slgBattleService.PostSlgBattleActorCreate(battlemgr.BattleCreatePayload{
 		BattleID:     battleID,
 		ServerID:     mapState.ServerID,
 		BattleKind:   battleKind,
@@ -920,7 +920,7 @@ func (slgMapMarchManager *SlgMapMarchManager) launchTroopVsTroopBattle(mapState 
 	defenderTroop.State = int32(clientpb.SlgTroopState_SLG_TROOP_FIGHTING)
 	if existingBattleID := mapState.TroopBattleID[defenderTroop.TroopID]; existingBattleID > 0 {
 		mapState.TroopBattleID[attackerTroop.TroopID] = existingBattleID
-		slgMapMarchManager.slgBattleService.PostReinforceBattle(existingBattleID, slgMapMarchManager.troopToBattleParticipant(attackerTroop, maputil.BattleSideAttacker))
+		slgMapMarchManager.slgBattleService.PostSlgBattleActorReinforce(existingBattleID, slgMapMarchManager.troopToBattleParticipant(attackerTroop, maputil.BattleSideAttacker))
 		return
 	}
 	// 2. 分配新战局 ID、登记部队与关联矿点战局索引并异步拉起实时野外团战
@@ -930,7 +930,7 @@ func (slgMapMarchManager *SlgMapMarchManager) launchTroopVsTroopBattle(mapState 
 	if objID > 0 {
 		mapState.ObjBattleID[objID] = battleID
 	}
-	slgMapMarchManager.slgBattleService.PostStartBattle(battlemgr.BattleCreatePayload{
+	slgMapMarchManager.slgBattleService.PostSlgBattleActorCreate(battlemgr.BattleCreatePayload{
 		BattleID:    battleID,
 		ServerID:    mapState.ServerID,
 		BattleKind:  battleKind,
@@ -1065,9 +1065,9 @@ func (slgMapMarchManager *SlgMapMarchManager) settleBattleResult(mapState *mapac
 }
 
 /*
-功能: creditTroopBackHome 将归城部队兵力、重伤兵与携带战利品异步回写至所属 PlayerActor
+功能: postPlayerActorMarchReturn 将归城部队兵力、重伤兵与携带战利品异步投递至所属 PlayerActor
 */
-func (slgMapMarchManager *SlgMapMarchManager) creditTroopBackHome(troop *db.DbSlgTroop) {
+func (slgMapMarchManager *SlgMapMarchManager) postPlayerActorMarchReturn(troop *db.DbSlgTroop) {
 	// 1. 过滤系统野怪部队并按 KvK 模式换算击杀积分收益
 	if troop.OwnerPlayerID <= 0 {
 		return

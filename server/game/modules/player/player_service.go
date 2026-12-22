@@ -13,15 +13,13 @@ import (
 	"simplegoactor/server/common/proto/rpcpb"
 	playeractor "simplegoactor/server/game/modules/player/actor"
 	"simplegoactor/server/game/modules/player/manager"
-	"simplegoactor/server/game/modules/session"
 )
 
 /*
 玩家领域对外唯一服务入口（负责在线玩家路由、5分钟定时刷盘、1秒队列到期检查与广播）
 */
 type PlayerService struct {
-	playerManager  *manager.PlayerManager  `inject:""` //执行玩家上线初始化、离线队列结算、存盘与属性重算逻辑
-	sessionService *session.SessionService `inject:""` //向在线客户端 Session 下发加密协议帧或执行强制断线
+	playerManager *manager.PlayerManager `inject:""` //执行玩家上线初始化、离线队列结算、存盘与属性重算逻辑
 
 	stopCh chan struct{} //通知后台常驻协程优雅退出的关闭信号通道
 }
@@ -90,37 +88,54 @@ func (playerService *PlayerService) Stop() error {
 }
 
 /*
-功能: PushProtoToPlayer 向指定在线玩家推送客户端 Protobuf 消息（若在线直推 Session，零多余开销）
+功能: PostPlayerActorPushProto 异步向指定在线 PlayerActor 投递客户端 Protobuf 推送消息（通过 PlayerActor 邮箱串行路由至当前会话）
 */
-func (playerService *PlayerService) PushProtoToPlayer(playerID int64, messageID clientpb.MsgId, message proto.Message) {
-	sessionID := playerService.playerManager.GetOnlineSessionID(playerID)
-	if sessionID <= 0 {
+func (playerService *PlayerService) PostPlayerActorPushProto(playerID int64, messageID clientpb.MsgId, message proto.Message) {
+	if playerID <= 0 || message == nil {
 		return
 	}
-	playerService.sessionService.NotifySendProto(sessionID, messageID, message)
+	bodyBytes, err := proto.Marshal(message)
+	if err != nil {
+		return
+	}
+	playerService.PostPlayerActorPushRaw(playerID, int32(messageID), bodyBytes)
 }
 
 /*
-功能: PushRawToPlayer 向指定在线玩家推送已序列化消息字节
+功能: PostPlayerActorPushRaw 异步向指定在线 PlayerActor 投递已序列化消息字节（非拉起投递，玩家离线时直接返回 false）
 */
-func (playerService *PlayerService) PushRawToPlayer(playerID int64, messageID int32, body []byte) bool {
-	sessionID := playerService.playerManager.GetOnlineSessionID(playerID)
-	if sessionID <= 0 {
+func (playerService *PlayerService) PostPlayerActorPushRaw(playerID int64, messageID int32, body []byte) bool {
+	if playerID <= 0 || !actor.HasDefaultActorManager() {
 		return false
 	}
-	playerService.sessionService.NotifySendRaw(sessionID, messageID, body)
-	return true
+	err := actor.PostProto(
+		playeractor.PlayerActorID{PlayerID: playerID},
+		&rpcpb.PlayerPushRawAsk{
+			MsgId: messageID,
+			Body:  body,
+		},
+	)
+	return err == nil
 }
 
 /*
-功能: BroadcastRawToOnlinePlayers 实现 OnlineBroadcaster 接口，向本服全部在线玩家广播消息
+功能: BroadcastPlayerActorPushRaw 实现 OnlineBroadcaster 接口，通过 BroadcastProto 向本服全部在线 PlayerActor 广播消息
 */
-func (playerService *PlayerService) BroadcastRawToOnlinePlayers(messageID int32, body []byte) int32 {
-	sessionIDs := playerService.playerManager.AllOnlineSessions()
-	for _, sessionID := range sessionIDs {
-		playerService.sessionService.NotifySendRaw(sessionID, messageID, body)
+func (playerService *PlayerService) BroadcastPlayerActorPushRaw(messageID int32, body []byte) int32 {
+	if !actor.HasDefaultActorManager() {
+		return 0
 	}
-	return int32(len(sessionIDs))
+	onlineCount := playerService.OnlineCount()
+	if onlineCount <= 0 {
+		return 0
+	}
+	if err := actor.BroadcastProto[playeractor.PlayerActorID](&rpcpb.PlayerPushRawAsk{
+		MsgId: messageID,
+		Body:  body,
+	}); err != nil {
+		return 0
+	}
+	return onlineCount
 }
 
 /*
@@ -152,10 +167,13 @@ func (playerService *PlayerService) SettleFinishedQueues(playerActor *playeracto
 }
 
 /*
-功能: OnlineCount 返回本服当前在线玩家数
+功能: OnlineCount 返回本服当前活跃在线 PlayerActor 总数
 */
 func (playerService *PlayerService) OnlineCount() int32 {
-	return playerService.playerManager.OnlinePlayerCount()
+	if !actor.HasDefaultActorManager() {
+		return 0
+	}
+	return int32(actor.ActiveCount[playeractor.PlayerActorID]())
 }
 
 // ==================== ActorHandler 路由回调 ====================

@@ -51,9 +51,9 @@ func (sessionService *SessionService) Stop() error {
 }
 
 /*
-功能: NotifySessionConnected 握手成功后通过 PostProto 创建 SessionActor（initialState 透传底层连接写句柄）
+功能: PostSessionActorConnected 握手成功后异步向 SessionActor 投递建连初始化消息（initialState 透传底层连接写句柄）
 */
-func (sessionService *SessionService) NotifySessionConnected(wsConnection *network.WSConnection) {
+func (sessionService *SessionService) PostSessionActorConnected(wsConnection *network.WSConnection) {
 	// 1. 构造携带底层连接写句柄的 SessionActor 初始状态
 	initialState := &sessionactor.SessionActorState{
 		SessionID:  wsConnection.SessionID(),
@@ -76,9 +76,9 @@ func (sessionService *SessionService) NotifySessionConnected(wsConnection *netwo
 }
 
 /*
-功能: NotifyClientMsg 将解密后的客户端上行 ClientMsg 投递至对应 SessionActor 邮箱
+功能: PostSessionActorClientMsg 异步将解密后的客户端上行 ClientMsg 投递至对应 SessionActor 邮箱
 */
-func (sessionService *SessionService) NotifyClientMsg(sessionID int64, clientMessage *clientpb.ClientMsg) {
+func (sessionService *SessionService) PostSessionActorClientMsg(sessionID int64, clientMessage *clientpb.ClientMsg) {
 	_ = actor.PostProto(
 		sessionactor.SessionActorID{SessionID: sessionID},
 		&rpcpb.SessionRecvClientMsgAsk{
@@ -97,9 +97,9 @@ func (sessionService *SessionService) SendProtoDirect(sessionActor *sessionactor
 }
 
 /*
-功能: NotifySendProto 将 Protobuf 响应或推送消息序列化并异步发送至指定会话
+功能: PostSessionActorSendProto 将 Protobuf 响应或推送消息序列化并异步投递至指定 SessionActor
 */
-func (sessionService *SessionService) NotifySendProto(sessionID int64, messageID clientpb.MsgId, protoMessage proto.Message) {
+func (sessionService *SessionService) PostSessionActorSendProto(sessionID int64, messageID clientpb.MsgId, protoMessage proto.Message) {
 	if sessionID <= 0 || protoMessage == nil {
 		return
 	}
@@ -108,13 +108,13 @@ func (sessionService *SessionService) NotifySendProto(sessionID int64, messageID
 		slog.Error("marshal client response failed", "sessionId", sessionID, "msgId", messageID.String(), "error", err)
 		return
 	}
-	sessionService.NotifySendRaw(sessionID, int32(messageID), bodyBytes)
+	sessionService.PostSessionActorSendRaw(sessionID, int32(messageID), bodyBytes)
 }
 
 /*
-功能: NotifySendRaw 将已序列化的客户端消息字节异步发送至指定会话
+功能: PostSessionActorSendRaw 将已序列化的客户端消息字节异步投递至指定 SessionActor
 */
-func (sessionService *SessionService) NotifySendRaw(sessionID int64, messageID int32, bodyBytes []byte) {
+func (sessionService *SessionService) PostSessionActorSendRaw(sessionID int64, messageID int32, bodyBytes []byte) {
 	if sessionID <= 0 {
 		return
 	}
@@ -128,9 +128,9 @@ func (sessionService *SessionService) NotifySendRaw(sessionID int64, messageID i
 }
 
 /*
-功能: NotifySessionDisconnected 通知 SessionActor 底层连接已断开
+功能: PostSessionActorDisconnected 异步通知 SessionActor 底层连接已断开
 */
-func (sessionService *SessionService) NotifySessionDisconnected(sessionID int64, reason string) {
+func (sessionService *SessionService) PostSessionActorDisconnected(sessionID int64, reason string) {
 	_ = actor.PostProto(
 		sessionactor.SessionActorID{SessionID: sessionID},
 		&rpcpb.SessionDisconnectedAsk{Reason: reason},

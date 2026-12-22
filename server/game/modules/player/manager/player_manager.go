@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
-	"sync"
 
 	"google.golang.org/protobuf/proto"
 
@@ -29,8 +28,8 @@ import (
 进程内大地图主城回调接口（由 SlgWorldService 实现，避免 player <-> slgworld 循环导入）
 */
 type WorldCityHooks interface {
-	EnsurePlayerCity(playerID int64, nickname string, allianceID int64, allianceTag string, homeSectorID int32, castleLevel int32, power int64, existingCityObjID int64) (int64, int32, int32, bool)
-	SyncPlayerCityMeta(playerID int64, nickname string, allianceID int64, allianceTag string, castleLevel int32, power int64, shieldEndMs int64, wallHP int32, maxWallHP int32, burnEndMs int64)
+	CallSlgMapActorEnsureCity(playerID int64, nickname string, allianceID int64, allianceTag string, homeSectorID int32, castleLevel int32, power int64, existingCityObjID int64) (int64, int32, int32, bool)
+	PostSlgMapActorSyncCityMeta(playerID int64, nickname string, allianceID int64, allianceTag string, castleLevel int32, power int64, shieldEndMs int64, wallHP int32, maxWallHP int32, burnEndMs int64)
 }
 
 /*
@@ -50,72 +49,6 @@ type PlayerManager struct {
 	rankService         *rank.RankService            `inject:""`         //维护本服内存跳表三榜并代理查询 KvK 跨服三榜
 	worldCityHooks      WorldCityHooks               `inject:"optional"` //玩家建城/摘城/迁城等大地图联动回调接口
 	forceKvkReturnHook  ForceKvkReturnHook           `inject:"optional"` //在 PlayerActor 内触发 KvK 赛季结束强制离开战场返乡逻辑
-
-	onlineMu           sync.RWMutex    //保护在线玩家与 Session 映射并发读写的读写锁
-	playerID2SessionID map[int64]int64 //在线玩家 ID 到当前活跃 WebSocket 会话 ID 的实时路由表
-}
-
-/*
-功能: ensureOnlineMap 确保在线玩家与 Session 映射表已初始化
-*/
-func (playerManager *PlayerManager) ensureOnlineMap() {
-	playerManager.onlineMu.Lock()
-	if playerManager.playerID2SessionID == nil {
-		playerManager.playerID2SessionID = make(map[int64]int64)
-	}
-	playerManager.onlineMu.Unlock()
-}
-
-/*
-功能: RegisterOnlineSession 记录在线玩家对应的会话 ID（供广播与下推使用）
-*/
-func (playerManager *PlayerManager) RegisterOnlineSession(playerID int64, sessionID int64) {
-	playerManager.ensureOnlineMap()
-	playerManager.onlineMu.Lock()
-	playerManager.playerID2SessionID[playerID] = sessionID
-	playerManager.onlineMu.Unlock()
-}
-
-/*
-功能: UnregisterOnlineSession 移除玩家在线会话索引
-*/
-func (playerManager *PlayerManager) UnregisterOnlineSession(playerID int64) {
-	playerManager.onlineMu.Lock()
-	delete(playerManager.playerID2SessionID, playerID)
-	playerManager.onlineMu.Unlock()
-}
-
-/*
-功能: GetOnlineSessionID 查询玩家当前在线会话 ID（离线返回 0）
-*/
-func (playerManager *PlayerManager) GetOnlineSessionID(playerID int64) int64 {
-	playerManager.onlineMu.RLock()
-	defer playerManager.onlineMu.RUnlock()
-	return playerManager.playerID2SessionID[playerID]
-}
-
-/*
-功能: OnlinePlayerCount 返回本服当前在线玩家总数
-*/
-func (playerManager *PlayerManager) OnlinePlayerCount() int32 {
-	playerManager.onlineMu.RLock()
-	defer playerManager.onlineMu.RUnlock()
-	return int32(len(playerManager.playerID2SessionID))
-}
-
-/*
-功能: AllOnlineSessions 返回所有在线玩家对应的会话 ID 列表快照
-*/
-func (playerManager *PlayerManager) AllOnlineSessions() []int64 {
-	playerManager.onlineMu.RLock()
-	defer playerManager.onlineMu.RUnlock()
-	sessionIDs := make([]int64, 0, len(playerManager.playerID2SessionID))
-	for _, sessionID := range playerManager.playerID2SessionID {
-		if sessionID > 0 {
-			sessionIDs = append(sessionIDs, sessionID)
-		}
-	}
-	return sessionIDs
 }
 
 /*
@@ -162,7 +95,7 @@ func (playerManager *PlayerManager) SendProtoToActor(playerActor *playeractor.Pl
 	if playerActor.State.SessionID <= 0 {
 		return
 	}
-	playerManager.sessionService.NotifySendProto(playerActor.State.SessionID, messageID, message)
+	playerManager.sessionService.PostSessionActorSendProto(playerActor.State.SessionID, messageID, message)
 }
 
 /*
@@ -176,7 +109,7 @@ func (playerManager *PlayerManager) SyncPowerAndCityMeta(playerActor *playeracto
 	}
 	power := playerModel.RecalcAllAttrs()
 	if !playerManager.appConfig.Node.IsKvkMode() {
-		playerManager.rankService.PostUpdateScore(
+		playerManager.rankService.PostServerRankActorUpsert(
 			clientpb.RankType_RANK_TYPE_SLG_POWER,
 			playerModel.Doc.PlayerID,
 			playerModel.Doc.Nickname,
@@ -187,7 +120,7 @@ func (playerManager *PlayerManager) SyncPowerAndCityMeta(playerActor *playeracto
 	}
 	// 2. 同步最新主城等级、护盾、城墙耐久与燃烧状态至大地图实体
 	if playerManager.worldCityHooks != nil {
-		playerManager.worldCityHooks.SyncPlayerCityMeta(
+		playerManager.worldCityHooks.PostSlgMapActorSyncCityMeta(
 			playerModel.Doc.PlayerID,
 			playerModel.Doc.Nickname,
 			playerModel.Doc.AllianceID,
@@ -225,18 +158,20 @@ func (playerManager *PlayerManager) HandlePlayerOnline(
 	selfServerID := playerManager.appConfig.Node.EffectiveServerID()
 	isKvk := playerManager.appConfig.Node.IsKvkMode()
 
-	// 1. 加载本服玩家主档或首次建档（KvK 战场服禁止直接创角），并绑定在线会话索引
+	// 1. 加载本服玩家主档或首次建档（KvK 战场服禁止直接创角），并绑定在线会话
 	if playerActor.State.Player == nil {
 		var playerDoc *db.DbPlayer
 		if mongo.Db.DbPlayer != nil {
 			loadedPlayerDoc, err := mongo.Db.DbPlayer.FindOne(playerID)
 			if err != nil {
+				playerActor.Close()
 				return &rpcpb.PlayerOnlineAnswer{Ok: false, Code: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)}, nil
 			}
 			playerDoc = loadedPlayerDoc
 		}
 		if playerDoc == nil {
 			if isKvk {
+				playerActor.Close()
 				return &rpcpb.PlayerOnlineAnswer{Ok: false, Code: int32(clientpb.ErrorCode_LOGIN_KVK_DIRECT_FORBIDDEN)}, nil
 			}
 			newPlayerModel := model.NewDefaultPlayerModel(playerID, playerOnlineAsk.GetAccount(), playerOnlineAsk.GetNickname(), playerOnlineAsk.GetHomeSectorId(), selfServerID)
@@ -252,7 +187,6 @@ func (playerManager *PlayerManager) HandlePlayerOnline(
 	playerModel := playerActor.State.Player
 	playerActor.State.SessionID = playerOnlineAsk.GetSessionId()
 	playerActor.State.Transferring = false
-	playerManager.RegisterOnlineSession(playerID, playerOnlineAsk.GetSessionId())
 
 	// 2. 同步独立联盟服中的最新联盟归属与联盟科技等级，并更新成员当前所在服（支持本服与 KvK 1001 互通）
 	if rpc.HasDefaultCluster() {
@@ -283,7 +217,7 @@ func (playerManager *PlayerManager) HandlePlayerOnline(
 	// 3. 幂等校验并自愈本服大地图主城坐标（防孤儿态无城、防双城）
 	cityObjectID, cityX, cityY := playerModel.ActiveCityCoords(isKvk)
 	if playerManager.worldCityHooks != nil {
-		ensuredObjectID, ensuredX, ensuredY, ok := playerManager.worldCityHooks.EnsurePlayerCity(
+		ensuredObjectID, ensuredX, ensuredY, ok := playerManager.worldCityHooks.CallSlgMapActorEnsureCity(
 			playerID,
 			playerModel.Doc.Nickname,
 			playerModel.Doc.AllianceID,
@@ -317,13 +251,9 @@ func (playerManager *PlayerManager) HandlePlayerOnline(
 		playerManager.PersistPlayer(playerActor)
 	}
 
-	// 5. 序列化主档摘要、注册关闭清理钩子并返回上线结果
+	// 5. 序列化主档摘要并返回上线结果
 	playerBrief := playerModel.ToBriefProto()
 	briefBytes, _ := proto.Marshal(playerBrief)
-
-	playerActor.OnClose(func() {
-		playerManager.UnregisterOnlineSession(playerID)
-	})
 
 	return &rpcpb.PlayerOnlineAnswer{
 		Ok:        true,
@@ -459,7 +389,6 @@ func (playerManager *PlayerManager) HandlePlayerOffline(playerActor *playeractor
 		return &rpcpb.PlayerOfflineAnswer{Ok: true}, nil
 	}
 	playerActor.State.SessionID = 0
-	playerManager.UnregisterOnlineSession(playerActor.ID.PlayerID)
 	// 2. 若已加入联盟则异步向联盟服上报成员离线状态
 	if playerActor.State.Player != nil && playerActor.State.Player.Doc.AllianceID > 0 {
 		rpc.PostAlliance(playerActor.State.Player.Doc.HomeSectorID, rpcpb.AllianceRpcServiceClient.UpdateMemberServer, &rpcpb.AllianceRpcUpdateMemberServerAsk{
@@ -545,7 +474,7 @@ func (playerManager *PlayerManager) HandlePlayerAllianceNotify(
 
 	// 3. 向在线会话转发联盟推送帧，并在入盟/被踢时补充同步玩家摘要
 	if len(playerAllianceNotifyAsk.GetAlliancePushRaw()) > 0 && playerActor.State.SessionID > 0 {
-		playerManager.sessionService.NotifySendRaw(playerActor.State.SessionID, int32(clientpb.MsgId_ALLIANCE_UPDATE_PUSH), playerAllianceNotifyAsk.GetAlliancePushRaw())
+		playerManager.sessionService.PostSessionActorSendRaw(playerActor.State.SessionID, int32(clientpb.MsgId_ALLIANCE_UPDATE_PUSH), playerAllianceNotifyAsk.GetAlliancePushRaw())
 	}
 	if playerAllianceNotifyAsk.GetEventType() == define.AllianceEventJoinApproved || playerAllianceNotifyAsk.GetEventType() == define.AllianceEventKicked {
 		playerManager.SendProtoToActor(playerActor, clientpb.MsgId_PLAYER_INFO_PUSH, &clientpb.PlayerInfoPush{
@@ -636,7 +565,7 @@ func (playerManager *PlayerManager) HandlePlayerMarchReturn(
 	if playerMarchReturnAsk.GetKillsGain() > 0 {
 		playerModel.Doc.SlgData.TotalKills += playerMarchReturnAsk.GetKillsGain()
 		if !playerManager.appConfig.Node.IsKvkMode() {
-			playerManager.rankService.PostUpdateScore(
+			playerManager.rankService.PostServerRankActorUpsert(
 				clientpb.RankType_RANK_TYPE_SLG_KILL,
 				playerModel.Doc.PlayerID,
 				playerModel.Doc.Nickname,
@@ -779,7 +708,7 @@ func (playerManager *PlayerManager) HandlePlayerPushRaw(playerActor *playeractor
 	if playerActor.State.SessionID <= 0 {
 		return &rpcpb.PlayerPushRawAnswer{Ok: false}, nil
 	}
-	playerManager.sessionService.NotifySendRaw(playerActor.State.SessionID, playerPushRawAsk.GetMsgId(), playerPushRawAsk.GetBody())
+	playerManager.sessionService.PostSessionActorSendRaw(playerActor.State.SessionID, playerPushRawAsk.GetMsgId(), playerPushRawAsk.GetBody())
 	return &rpcpb.PlayerPushRawAnswer{Ok: true}, nil
 }
 

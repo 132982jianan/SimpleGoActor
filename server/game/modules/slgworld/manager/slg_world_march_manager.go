@@ -40,9 +40,9 @@ func (slgWorldMarchManager *SlgWorldMarchManager) mapActorID() mapactor.SlgMapAc
 }
 
 /*
-功能: resolveTargetObjBrief 通过 SlgMapActor 权威反查目标静态实体的真实坐标与占地信息
+功能: callSlgMapActorQueryObjDetail 同步调用 SlgMapActor 权威反查目标静态实体的真实坐标与占地信息
 */
-func (slgWorldMarchManager *SlgWorldMarchManager) resolveTargetObjBrief(objID int64) (*clientpb.SlgMapObjBrief, bool) {
+func (slgWorldMarchManager *SlgWorldMarchManager) callSlgMapActorQueryObjDetail(objID int64) (*clientpb.SlgMapObjBrief, bool) {
 	// 1. 校验目标实体 ID 并同步调用 SlgMapActor 获取实体详情
 	if objID <= 0 {
 		return nil, false
@@ -87,7 +87,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchCreate(playerActor 
 	targetY := slgMarchCreateReq.GetTargetY()
 	targetFootprint := int32(1)
 	if slgMarchCreateReq.GetTargetObjId() > 0 {
-		targetBrief, ok := slgWorldMarchManager.resolveTargetObjBrief(slgMarchCreateReq.GetTargetObjId())
+		targetBrief, ok := slgWorldMarchManager.callSlgMapActorQueryObjDetail(slgMarchCreateReq.GetTargetObjId())
 		if !ok {
 			slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MARCH_CREATE_RESP, &clientpb.SlgMarchCreateResp{
 				Code: clientpb.ErrorCode_SLG_TARGET_INVALID,
@@ -424,7 +424,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleScout(playerActor *playe
 	targetY := slgScoutReq.GetTargetY()
 	targetFootprint := int32(1)
 	if slgScoutReq.GetTargetObjId() > 0 {
-		targetBrief, ok := slgWorldMarchManager.resolveTargetObjBrief(slgScoutReq.GetTargetObjId())
+		targetBrief, ok := slgWorldMarchManager.callSlgMapActorQueryObjDetail(slgScoutReq.GetTargetObjId())
 		if !ok {
 			slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_SCOUT_RESP, &clientpb.SlgScoutResp{
 				Code: clientpb.ErrorCode_SLG_TARGET_INVALID,

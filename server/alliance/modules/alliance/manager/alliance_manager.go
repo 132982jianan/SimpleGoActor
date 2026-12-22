@@ -168,9 +168,9 @@ func (allianceManager *AllianceManager) appendLog(allianceActorState *allianceac
 }
 
 /*
-功能: recalcPowerAndSyncSummary 重算联盟总战力并异步同步摘要索引至所属分服 AllianceMgrActor
+功能: recalcPowerAndPostAllianceMgrActorSyncSummary 重算联盟总战力并异步向分服 AllianceMgrActor 投递更新摘要索引
 */
-func (allianceManager *AllianceManager) recalcPowerAndSyncSummary(allianceActorState *allianceactor.AllianceActorState) {
+func (allianceManager *AllianceManager) recalcPowerAndPostAllianceMgrActorSyncSummary(allianceActorState *allianceactor.AllianceActorState) {
 	// 1. 汇总全盟成员战力并更新保存联盟主文档
 	if allianceActorState.Alliance == nil {
 		return
@@ -424,7 +424,7 @@ func (allianceManager *AllianceManager) HandleReviewAllianceApply(
 		_ = mongo.Db.DbAllianceMember.Replace(newMemberDoc.PlayerID, newMemberDoc)
 	}
 	allianceManager.appendLog(allianceActorState, fmt.Sprintf("%s 批准了 %s 加入联盟", operatorMemberDoc.Nickname, newMemberDoc.Nickname))
-	allianceManager.recalcPowerAndSyncSummary(allianceActorState)
+	allianceManager.recalcPowerAndPostAllianceMgrActorSyncSummary(allianceActorState)
 
 	allianceDetail := allianceManager.buildDetailProto(allianceActorState)
 	allianceUpdatePushBytes, _ := proto.Marshal(&clientpb.AllianceUpdatePush{
@@ -529,7 +529,7 @@ func (allianceManager *AllianceManager) HandleLeaveOrKickMember(
 		)
 		allianceActor.Close()
 	} else {
-		allianceManager.recalcPowerAndSyncSummary(allianceActorState)
+		allianceManager.recalcPowerAndPostAllianceMgrActorSyncSummary(allianceActorState)
 	}
 	return &rpcpb.AllianceActorLeaveOrKickAnswer{Ok: true}, nil
 }
@@ -573,7 +573,7 @@ func (allianceManager *AllianceManager) HandleChangeMemberRank(
 		_ = mongo.Db.DbAllianceMember.Replace(targetMemberDoc.PlayerID, targetMemberDoc)
 	}
 	allianceManager.appendLog(allianceActorState, fmt.Sprintf("%s 将 %s 任命为 R%d", operatorMemberDoc.Nickname, targetMemberDoc.Nickname, targetMemberDoc.Rank))
-	allianceManager.recalcPowerAndSyncSummary(allianceActorState)
+	allianceManager.recalcPowerAndPostAllianceMgrActorSyncSummary(allianceActorState)
 
 	// 3. 推送目标成员所在游戏服更新职级并返回最新联盟详情
 	allianceDetail := allianceManager.buildDetailProto(allianceActorState)
@@ -902,7 +902,7 @@ func (allianceManager *AllianceManager) HandleSyncAllianceMemberState(
 		if mongo.Db.DbAllianceMember != nil {
 			_ = mongo.Db.DbAllianceMember.Replace(memberDoc.PlayerID, memberDoc)
 		}
-		allianceManager.recalcPowerAndSyncSummary(allianceActorState)
+		allianceManager.recalcPowerAndPostAllianceMgrActorSyncSummary(allianceActorState)
 	}
 	return &rpcpb.AllianceActorUpdateMemberAnswer{Ok: true}, nil
 }

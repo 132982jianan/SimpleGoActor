@@ -578,6 +578,85 @@ message SlgRallyShutdownAnswer {
   bool ok = 1;  // 是否完成
 }
 
+// ==================== Game SlgRallyMgrActor 内部消息 ====================
+
+// 向联盟集结索引 Actor 登记新创建的活跃集结 ID
+message SlgRallyMgrRegisterAsk {
+  int64 rally_id = 1;  // 集结房间ID
+}
+message SlgRallyMgrRegisterAnswer {
+  bool ok = 1;  // 是否登记成功
+}
+
+// 从联盟集结索引 Actor 移除已发车、解散或关闭的集结 ID
+message SlgRallyMgrUnregisterAsk {
+  int64 rally_id = 1;  // 集结房间ID
+}
+message SlgRallyMgrUnregisterAnswer {
+  bool ok = 1;  // 是否移除成功
+}
+
+// 查询指定联盟当前登记的全部活跃集结 ID 列表
+message SlgRallyMgrListAsk {
+}
+message SlgRallyMgrListAnswer {
+  bool           ok        = 1;  // 是否查询成功
+  repeated int64 rally_ids = 2;  // 活跃集结房间ID列表
+}
+
+// 优雅停服关闭 SlgRallyMgrActor
+message SlgRallyMgrShutdownAsk {
+}
+message SlgRallyMgrShutdownAnswer {
+  bool ok = 1;  // 是否完成
+}
+
+// ==================== Game SlgTransferActor 内部消息 ====================
+
+// 签发 30 秒一次性跨服切服登录票据并惰性清理过期条目
+message SlgTransferTokenIssueAsk {
+  string account        = 1;  // 玩家登录账号名
+  int64  player_id      = 2;  // 玩家唯一ID
+  int32  home_sector_id = 3;  // 玩家归属常驻区服ID
+}
+message SlgTransferTokenIssueAnswer {
+  bool   ok    = 1;  // 是否签发成功
+  string token = 2;  // 一次性切服票据字符串
+}
+
+// 只读查询跨服切服登录票据对应的账号信息（不核销票据）
+message SlgTransferTokenPeekAsk {
+  string token = 1;  // 一次性切服票据字符串
+}
+message SlgTransferTokenPeekAnswer {
+  bool   ok             = 1;  // 票据是否存在且未过期
+  string token          = 2;  // 票据字符串
+  string account        = 3;  // 玩家登录账号名
+  int64  player_id      = 4;  // 玩家唯一ID
+  int32  home_sector_id = 5;  // 玩家归属常驻区服ID
+  int64  expire_at_ms   = 6;  // 票据失效逻辑时间戳（毫秒）
+}
+
+// 原子核销一次性跨服切服登录票据（仅允许消费一次，过期无效）
+message SlgTransferTokenConsumeAsk {
+  string token = 1;  // 一次性切服票据字符串
+}
+message SlgTransferTokenConsumeAnswer {
+  bool   ok             = 1;  // 票据是否核销成功
+  string token          = 2;  // 票据字符串
+  string account        = 3;  // 玩家登录账号名
+  int64  player_id      = 4;  // 玩家唯一ID
+  int32  home_sector_id = 5;  // 玩家归属常驻区服ID
+  int64  expire_at_ms   = 6;  // 票据失效逻辑时间戳（毫秒）
+}
+
+// 优雅停服关闭 SlgTransferActor
+message SlgTransferShutdownAsk {
+}
+message SlgTransferShutdownAnswer {
+  bool ok = 1;  // 是否完成
+}
+
 // ==================== Game SlgBattleActor 内部消息 ====================
 
 // 创建新实时战局并触发第 0 拍开战被动技能

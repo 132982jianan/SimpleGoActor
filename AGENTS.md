@@ -43,7 +43,7 @@
 
 ## 3. Actor 并发模型与防死锁红线
 
-1. **串行无锁保证**：每个 Actor 由单一 goroutine 串行消费无锁 MPSC 邮箱，状态独占、零互斥锁、零分布式锁。
+1. **串行无锁保证**：每个 Actor 由单一 goroutine 串行消费无锁 MPSC 邮箱，状态独占、零互斥锁、零分布式锁。业务层 Service/Manager 严禁使用 `sync.Mutex` / `sync.RWMutex` 维护共享内存状态（所有运行期可变状态一律归属独立 Actor 状态，例如联盟集结索引归属 `SlgRallyMgrActor`、跨服一次性票据归属 `SlgTransferActor`、在线推送直投 `PlayerActor`、大地图异步落盘缓冲句柄归属 `SlgMapActorState`）。
 2. **大地图 3 类 Actor 严格单向 DAG 与 LF 风格纯内存异步落盘**：
    - **单一 `SlgMapActor` + 30×30 纯内存九宫格 AOI**：每张 600×600 大地图由单一 `SlgMapActor` 独占全部静态实体、在外部队、主城索引与 30×30（20×20 格/桶）纯内存 AOI 桶，彻底消除跨块 Handover 与边界割裂 Bug；生态补刷采用 36 区时间片轮巡，城防归零原子打飞远离原地 `>= 80` 格。
    - **LF 风格异步写回落盘（`common/mongo.AsyncPersistBuffer` + `SlgMapPersistManager`）**：大地图热路径零同步 DB 阻塞，通过主键写合并、`I+D` 短命实体零 IO 抵消、`25s + rand(0..5s)` 随机错峰抖动、100 条分页 `BulkWrite`（先删后写防唯一索引冲突）、失败自动回填与优雅停服全量排空持久化。
@@ -55,6 +55,6 @@
    - 源码、YAML、Markdown 使用 UTF-8（无 BOM）+ LF；Windows `.bat` 脚本使用 UTF-8（无 BOM）+ CRLF 且仅使用 `%~dp0` 相对路径。
    - 禁止在业务包中使用 `init()` 做隐式注册；所有 DI Bean 统一在 `*_start.go` 中显式注册，且所有奇数客户端请求 `MsgId` 必须在 `game_start.go` 的 `network.BindHandlers` 中全量绑定（由 `TestAllNodeKindsDIWiring` 强制验收）。
    - **包与职责拆分**：尽量 1 个 `type ... struct` 独立 1 个 `.go` 文件；Controller/Handler 只负责薄入口，Service + Manager 经 DI 负责领域逻辑；1 个 Actor 独立 1 个包与 1 个 `*ActorHandler`（以 `/***************玩家请求***************/` 与 `/***************非玩家请求***************/` 分组并标明 `//功能：（来源 -> 目标Actor）说明。`，统一直接传入服务回调不写匿名闭包）；每个业务模块的 `actor/` 目录严格仅保留 3 个核心文件（`*_actor.go`、`*_actor_id.go`、`*_actor_state.go`），其余数据模型一律放至模块 `model/` 包；`common/db/subdoc/<module>` 按领域分包；每个客户端协议 Handler 独立 1 个 `msg_*_handler.go` 文件；Protobuf 视图转换拆分至 `*_proto_manager.go`；纯无状态数值公式与计算辅助独立至 `util/` 包。
-   - **协议职责单一与显式调用**：严禁在 Actor 内部协议中使用 `OpType`/`CmdType` 聚合多操作大 `switch`，每个操作必须对应独立一对 `<Action>Ask` / `<Action>Answer`；跨进程 RPC 在调用点显式使用 `rpc.CallGame` / `rpc.CallAlliance` / `rpc.CallCenter` / `rpc.Post*`，进程内 Actor 通信显式使用 `actor.CallProto` / `actor.PostProto` / `actor.BroadcastProto` / `actor.FinalizeProto` / `actor.Serve`（与 Kotlin 版对齐，`*With` 变体仅用于单元测试多实例隔离）；禁止在方法体内嵌套定义局部匿名函数（`:= func(...)`）或内联匿名结构体（`var ... struct { ... }`）。
+   - **协议职责单一与显式调用**：严禁在 Actor 内部协议中使用 `OpType`/`CmdType` 聚合多操作大 `switch`，每个操作必须对应独立一对 `<Action>Ask` / `<Action>Answer`；跨进程 RPC 在调用点显式使用 `rpc.CallGame` / `rpc.CallAlliance` / `rpc.CallCenter` / `rpc.Post*`，进程内 Actor 通信显式使用 `actor.CallProto` / `actor.PostProto` / `actor.BroadcastProto` / `actor.FinalizeProto` / `actor.Serve`（与 Kotlin 版对齐，`*With` 变体仅用于单元测试多实例隔离）；**凡内部封装了 Actor 调用的 Service/Manager 辅助方法必须见名知意地以 `Call<XxxActor><Action>` / `Post<XxxActor><Action>` / `Broadcast<XxxActor><Action>`（私有方法用 `call...`/`post...`）命名**，使调用点一眼识别同步/异步及目标 Actor；禁止在方法体内嵌套定义局部匿名函数（`:= func(...)`）或内联匿名结构体（`var ... struct { ... }`）。
    - **严禁魔法数字与严格全名小驼峰**：业务枚举与状态分支一律使用 Protobuf 枚举、`common/xls` 枚举或 `common/define` / 模块 `util` 命名常量，严禁散落魔法数字；方法接收者、`` `inject:""` `` 注入字段及核心领域局部变量必须使用完整小驼峰（如 `gameRpcImpl *GameRpcImpl`、`slgCityService *slgcity.SlgCityService`、`player := playerActor.State.Player`），禁止使用 `impl` / `svc` / `mgr` / `pm` 等缩写；Service/Manager 处理请求入口统一采用见名知意的 `Handle<Verb><DomainObject>` 命名。
    - **三级注释与步骤注释风格**：类/结构体/接口使用 `/*\n描述\n*/`；方法与函数使用 `/*\n功能: MethodName 描述\n*/`；结构体成员、依赖注入字段与 `const` 常量均使用行尾 `//描述`（注入字段需说明使用了目标 Bean 的哪项能力）；`main` 入口及 Service/Manager/Rpc 内多步骤业务流程均按 `// 1. ...`、`// 2. ...` 分步注释。

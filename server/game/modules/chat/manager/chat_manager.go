@@ -18,7 +18,7 @@ import (
 本节点在线玩家广播接口（由 PlayerService 自动按接口注入）
 */
 type OnlineBroadcaster interface {
-	BroadcastRawToOnlinePlayers(msgID int32, body []byte) int32
+	BroadcastPlayerActorPushRaw(msgID int32, body []byte) int32
 }
 
 /*
@@ -69,7 +69,7 @@ func (chatManager *ChatManager) HandleSendWorldChat(
 	}
 	if chatManager.onlineBroadcaster != nil {
 		pushBytes, _ := proto.Marshal(&clientpb.ChatMsgPush{Message: chatMessage})
-		chatManager.onlineBroadcaster.BroadcastRawToOnlinePlayers(int32(clientpb.MsgId_CHAT_MSG_PUSH), pushBytes)
+		chatManager.onlineBroadcaster.BroadcastPlayerActorPushRaw(int32(clientpb.MsgId_CHAT_MSG_PUSH), pushBytes)
 	}
 	payloadBytes, _ := proto.Marshal(chatMessage)
 	return &rpcpb.ServerChatSendAnswer{Ok: true, PayloadRaw: payloadBytes}, nil

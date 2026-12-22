@@ -1,4 +1,4 @@
-package manager
+package model
 
 /*
 目标服内存暂存的 30 秒一次性切服票据（免密无缝接管 PlayerActor）

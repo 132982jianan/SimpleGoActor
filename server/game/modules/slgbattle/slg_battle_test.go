@@ -22,13 +22,13 @@ type mockBattleCallback struct {
 	finished *manager.BattleFinishResult
 }
 
-func (m *mockBattleCallback) PostBroadcastBattleFrame(frame *clientpb.SlgBattleFramePush) {
+func (m *mockBattleCallback) PostSlgMapActorBroadcastBattleFrame(frame *clientpb.SlgBattleFramePush) {
 	m.mu.Lock()
 	m.frames = append(m.frames, frame)
 	m.mu.Unlock()
 }
 
-func (m *mockBattleCallback) PostBattleFinished(result manager.BattleFinishResult) {
+func (m *mockBattleCallback) PostSlgMapActorBattleFinished(result manager.BattleFinishResult) {
 	m.mu.Lock()
 	copied := result
 	m.finished = &copied

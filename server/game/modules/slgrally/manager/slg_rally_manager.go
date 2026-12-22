@@ -13,21 +13,33 @@ import (
 	playeractor "simplegoactor/server/game/modules/player/actor"
 	rallyactor "simplegoactor/server/game/modules/slgrally/actor"
 	rallymodel "simplegoactor/server/game/modules/slgrally/model"
+	"simplegoactor/server/game/modules/slgrallymgr"
 )
 
 /*
 集结发车时回调大地图 SlgMapActor 生成集结大军的接口（由 SlgWorldService 自动注入）
 */
 type RallyLaunchCallback interface {
-	PostLaunchRallyArmy(launch RallyLaunchPayload)
+	PostSlgMapActorLaunchRallyArmy(launch RallyLaunchPayload)
 }
 
 /*
 在 SlgRallyActor 邮箱内串行仲裁集结全生命周期（绝不吞兵）
 */
 type SlgRallyManager struct {
-	rallyLaunchCallback  RallyLaunchCallback   `inject:"optional"` //回调 SlgWorldService 在大地图生成集结大军
-	slgRallyProtoManager *SlgRallyProtoManager `inject:""`         //统计集结兵力并组装客户端集结视图 Protobuf
+	rallyLaunchCallback  RallyLaunchCallback             `inject:"optional"` //回调 SlgWorldService 在大地图生成集结大军
+	slgRallyMgrService   *slgrallymgr.SlgRallyMgrService `inject:"optional"` //在集结解散、发车或停服时异步通知 SlgRallyMgrActor 清理联盟索引
+	slgRallyProtoManager *SlgRallyProtoManager           `inject:""`         //统计集结兵力并组装客户端集结视图 Protobuf
+}
+
+/*
+功能: postSlgRallyMgrActorUnregister 集结结束时异步通知 SlgRallyMgrActor 清理联盟索引（单向非阻塞防死锁）
+*/
+func (slgRallyManager *SlgRallyManager) postSlgRallyMgrActorUnregister(allianceID int64, rallyID int64) {
+	if slgRallyManager.slgRallyMgrService == nil || allianceID <= 0 || rallyID <= 0 {
+		return
+	}
+	slgRallyManager.slgRallyMgrService.PostSlgRallyMgrActorUnregister(allianceID, rallyID)
 }
 
 /*
@@ -38,9 +50,9 @@ func (slgRallyManager *SlgRallyManager) SetLaunchCallback(rallyLaunchCallback Ra
 }
 
 /*
-功能: refundMember 集结解散或踢人时将指定成员投入的兵力与统帅安全退还回城
+功能: postPlayerActorRefundMember 集结解散或踢人时异步通知 PlayerActor 将成员投入的兵力与统帅安全退还回城
 */
-func (slgRallyManager *SlgRallyManager) refundMember(member *rallymodel.RallyMember) {
+func (slgRallyManager *SlgRallyManager) postPlayerActorRefundMember(member *rallymodel.RallyMember) {
 	if !actor.HasDefaultActorManager() || member == nil {
 		return
 	}
@@ -202,7 +214,7 @@ func (slgRallyManager *SlgRallyManager) HandleMarkRallyMemberArrived(
 	// 2. 若集结已发车或解散则自动全额退还迟到成员兵力，否则标记已抵达
 	if rallyState.State != 1 {
 		delete(rallyState.Members, slgRallyArriveAsk.GetPlayerId())
-		slgRallyManager.refundMember(member)
+		slgRallyManager.postPlayerActorRefundMember(member)
 		return &rpcpb.SlgRallyArriveAnswer{Ok: false}, nil
 	}
 	member.Arrived = true
@@ -230,11 +242,12 @@ func (slgRallyManager *SlgRallyManager) HandleKickOrCancelRally(
 		rallyState.State = 4
 		for _, playerID := range rallyState.MemberOrder {
 			if member, ok := rallyState.Members[playerID]; ok {
-				slgRallyManager.refundMember(member)
+				slgRallyManager.postPlayerActorRefundMember(member)
 			}
 		}
 		rallyState.Members = map[int64]*rallymodel.RallyMember{}
 		rallyInfoBytes, _ := proto.Marshal(slgRallyManager.slgRallyProtoManager.ToRallyInfoProto(rallyState))
+		slgRallyManager.postSlgRallyMgrActorUnregister(rallyState.AllianceID, rallyState.RallyID)
 		slgRallyActor.Close()
 		return &rpcpb.SlgRallyKickCancelAnswer{Ok: true, PayloadRaw: rallyInfoBytes}, nil
 	}
@@ -243,7 +256,7 @@ func (slgRallyManager *SlgRallyManager) HandleKickOrCancelRally(
 	}
 	if member, ok := rallyState.Members[slgRallyKickCancelAsk.GetTargetId()]; ok {
 		delete(rallyState.Members, slgRallyKickCancelAsk.GetTargetId())
-		slgRallyManager.refundMember(member)
+		slgRallyManager.postPlayerActorRefundMember(member)
 	}
 	rallyInfoBytes, _ := proto.Marshal(slgRallyManager.slgRallyProtoManager.ToRallyInfoProto(rallyState))
 	return &rpcpb.SlgRallyKickCancelAnswer{Ok: true, PayloadRaw: rallyInfoBytes}, nil
@@ -268,7 +281,7 @@ func (slgRallyManager *SlgRallyManager) HandleTickRallyCountdown(
 				continue
 			}
 			if !member.Arrived {
-				slgRallyManager.refundMember(member)
+				slgRallyManager.postPlayerActorRefundMember(member)
 				delete(rallyState.Members, playerID)
 				continue
 			}
@@ -278,7 +291,7 @@ func (slgRallyManager *SlgRallyManager) HandleTickRallyCountdown(
 		}
 		// 2. 通过异步回调通知大地图生成集结大军并关闭当前集结房间 Actor
 		if slgRallyManager.rallyLaunchCallback != nil && leader != nil && len(mergedUnits) > 0 {
-			slgRallyManager.rallyLaunchCallback.PostLaunchRallyArmy(RallyLaunchPayload{
+			slgRallyManager.rallyLaunchCallback.PostSlgMapActorLaunchRallyArmy(RallyLaunchPayload{
 				RallyID:        rallyState.RallyID,
 				AllianceID:     rallyState.AllianceID,
 				AllianceTag:    rallyState.AllianceTag,
@@ -296,6 +309,7 @@ func (slgRallyManager *SlgRallyManager) HandleTickRallyCountdown(
 				AttrSnapshot:   leader.AttrSnapshot,
 			})
 		}
+		slgRallyManager.postSlgRallyMgrActorUnregister(rallyState.AllianceID, rallyState.RallyID)
 		slgRallyActor.Close()
 	}
 	return &rpcpb.SlgRallyTickAnswer{Ok: true}, nil
@@ -308,6 +322,9 @@ func (slgRallyManager *SlgRallyManager) HandleQueryRallyDetail(
 	slgRallyActor *rallyactor.SlgRallyActor,
 	_ *rpcpb.SlgRallyQueryAsk,
 ) (*rpcpb.SlgRallyQueryAnswer, error) {
+	if slgRallyActor.State == nil || slgRallyActor.State.State <= 0 {
+		return &rpcpb.SlgRallyQueryAnswer{Ok: false}, nil
+	}
 	rallyInfoBytes, _ := proto.Marshal(slgRallyManager.slgRallyProtoManager.ToRallyInfoProto(slgRallyActor.State))
 	return &rpcpb.SlgRallyQueryAnswer{Ok: true, PayloadRaw: rallyInfoBytes}, nil
 }
@@ -316,10 +333,13 @@ func (slgRallyManager *SlgRallyManager) HandleQueryRallyDetail(
 功能: HandleShutdownRallyRoom 优雅停服时安全退还集结内全部兵力并关闭 SlgRallyActor
 */
 func (slgRallyManager *SlgRallyManager) HandleShutdownRallyRoom(slgRallyActor *rallyactor.SlgRallyActor) (*rpcpb.SlgRallyShutdownAnswer, error) {
-	if slgRallyActor.State != nil && slgRallyActor.State.State == 1 {
-		for _, member := range slgRallyActor.State.Members {
-			slgRallyManager.refundMember(member)
+	if slgRallyActor.State != nil {
+		if slgRallyActor.State.State == 1 {
+			for _, member := range slgRallyActor.State.Members {
+				slgRallyManager.postPlayerActorRefundMember(member)
+			}
 		}
+		slgRallyManager.postSlgRallyMgrActorUnregister(slgRallyActor.State.AllianceID, slgRallyActor.State.RallyID)
 	}
 	slgRallyActor.Close()
 	return &rpcpb.SlgRallyShutdownAnswer{Ok: true}, nil

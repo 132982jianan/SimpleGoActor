@@ -50,7 +50,7 @@ func (gameRpcImpl *GameRpcImpl) RegisterGRPC(grpcServer *grpc.Server) {
 功能: KickAccount 跨服同账号互踢（确保旧服刷盘并关闭连接）
 */
 func (gameRpcImpl *GameRpcImpl) KickAccount(_ context.Context, gameKickAccountAsk *rpcpb.GameKickAccountAsk) (*rpcpb.GameKickAccountAnswer, error) {
-	ok := gameRpcImpl.accountService.RequestKickAccount(gameKickAccountAsk.GetAccount(), gameKickAccountAsk.GetReason())
+	ok := gameRpcImpl.accountService.CallAccountActorKick(gameKickAccountAsk.GetAccount(), gameKickAccountAsk.GetReason())
 	return &rpcpb.GameKickAccountAnswer{Ok: ok}, nil
 }
 
@@ -65,7 +65,7 @@ func (gameRpcImpl *GameRpcImpl) TransferPlayerIn(_ context.Context, gameTransfer
 功能: SetCrossShadow 设置或解除本服主城跨服虚影保护态（CROSS_WAR_SHADOW）
 */
 func (gameRpcImpl *GameRpcImpl) SetCrossShadow(_ context.Context, gameSetCrossShadowAsk *rpcpb.GameSetCrossShadowAsk) (*rpcpb.GameSetCrossShadowAnswer, error) {
-	ok := gameRpcImpl.slgWorldService.SetCityCrossShadow(gameSetCrossShadowAsk.GetPlayerId(), gameSetCrossShadowAsk.GetCrossShadow())
+	ok := gameRpcImpl.slgWorldService.CallSlgMapActorSetCityShadow(gameSetCrossShadowAsk.GetPlayerId(), gameSetCrossShadowAsk.GetCrossShadow())
 	return &rpcpb.GameSetCrossShadowAnswer{Ok: ok}, nil
 }
 
@@ -83,15 +83,15 @@ func (gameRpcImpl *GameRpcImpl) PushClientMsg(_ context.Context, gamePushClientM
 	// 1. 按全服广播、指定玩家列表或单玩家分支推送消息并统计送达数
 	var pushedCount int32
 	if gamePushClientMsgAsk.GetBroadcast() {
-		pushedCount = gameRpcImpl.playerService.BroadcastRawToOnlinePlayers(gamePushClientMsgAsk.GetMsgId(), gamePushClientMsgAsk.GetBody())
+		pushedCount = gameRpcImpl.playerService.BroadcastPlayerActorPushRaw(gamePushClientMsgAsk.GetMsgId(), gamePushClientMsgAsk.GetBody())
 	} else if len(gamePushClientMsgAsk.GetPlayerIds()) > 0 {
 		for _, playerID := range gamePushClientMsgAsk.GetPlayerIds() {
-			if gameRpcImpl.playerService.PushRawToPlayer(playerID, gamePushClientMsgAsk.GetMsgId(), gamePushClientMsgAsk.GetBody()) {
+			if gameRpcImpl.playerService.PostPlayerActorPushRaw(playerID, gamePushClientMsgAsk.GetMsgId(), gamePushClientMsgAsk.GetBody()) {
 				pushedCount++
 			}
 		}
 	} else if gamePushClientMsgAsk.GetPlayerId() > 0 {
-		if gameRpcImpl.playerService.PushRawToPlayer(gamePushClientMsgAsk.GetPlayerId(), gamePushClientMsgAsk.GetMsgId(), gamePushClientMsgAsk.GetBody()) {
+		if gameRpcImpl.playerService.PostPlayerActorPushRaw(gamePushClientMsgAsk.GetPlayerId(), gamePushClientMsgAsk.GetMsgId(), gamePushClientMsgAsk.GetBody()) {
 			pushedCount = 1
 		}
 	}
@@ -136,7 +136,7 @@ func (gameRpcImpl *GameRpcImpl) SyncClockOffset(_ context.Context, gameSyncClock
 		ServerTimeMs: nowMillis,
 		OffsetMs:     clock.OffsetMillis(),
 	}); err == nil {
-		gameRpcImpl.playerService.BroadcastRawToOnlinePlayers(int32(clientpb.MsgId_CLOCK_SYNC_PUSH), payloadBytes)
+		gameRpcImpl.playerService.BroadcastPlayerActorPushRaw(int32(clientpb.MsgId_CLOCK_SYNC_PUSH), payloadBytes)
 	}
 	return &rpcpb.GameSyncClockOffsetAnswer{
 		Ok:           true,

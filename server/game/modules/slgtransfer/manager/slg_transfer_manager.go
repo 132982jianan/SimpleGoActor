@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"sort"
 	"strings"
-	"sync"
 
 	"google.golang.org/protobuf/proto"
 
@@ -26,6 +25,8 @@ import (
 	playeractor "simplegoactor/server/game/modules/player/actor"
 	"simplegoactor/server/game/modules/rank"
 	sessionactor "simplegoactor/server/game/modules/session/actor"
+	transferactor "simplegoactor/server/game/modules/slgtransfer/actor"
+	"simplegoactor/server/game/modules/slgtransfer/model"
 	"simplegoactor/server/game/modules/slgworld"
 )
 
@@ -37,98 +38,193 @@ type SlgTransferManager struct {
 	playerService   *player.PlayerService     `inject:""` //调度 PlayerActor 回发客户端消息、更新数据与持久化主档
 	slgWorldService *slgworld.SlgWorldService `inject:""` //协调大地图落城、摘城、迁城、视口订阅、出征与部队召回
 	rankService     *rank.RankService         `inject:""` //维护本服内存跳表三榜并代理查询 KvK 跨服三榜
-
-	tokenMu  sync.Mutex                     //保护跨服切服 Token 缓存表并发读写的互斥锁
-	tokenMap map[string]*TransferTokenEntry //跨服切服一次性登录 Token 缓存表（token -> 凭证条目）
 }
 
 /*
-功能: ensureTokenMap 确保跨服切服一次性 Token 映射表已初始化
+功能: transferActorID 构造本服唯一切服票据管理 SlgTransferActorID
 */
-func (slgTransferManager *SlgTransferManager) ensureTokenMap() {
-	if slgTransferManager.tokenMap == nil {
-		slgTransferManager.tokenMap = make(map[string]*TransferTokenEntry)
+func (slgTransferManager *SlgTransferManager) transferActorID() transferactor.SlgTransferActorID {
+	if slgTransferManager.appConfig == nil {
+		return transferactor.SlgTransferActorID{ServerID: 0}
 	}
+	return transferactor.SlgTransferActorID{ServerID: slgTransferManager.appConfig.Node.EffectiveServerID()}
 }
 
 /*
-功能: IssueTransferToken 签发 30 秒一次性安全切服票据
+功能: CallSlgTransferActorIssueToken 同步调用 SlgTransferActor 串行签发 30 秒一次性安全切服票据
 */
-func (slgTransferManager *SlgTransferManager) IssueTransferToken(account string, playerID int64, homeSectorID int32) string {
-	// 1. 生成 128 位随机十六进制一次性切服票据
+func (slgTransferManager *SlgTransferManager) CallSlgTransferActorIssueToken(account string, playerID int64, homeSectorID int32) string {
+	// 1. 校验 Actor 运行时可用并同步向 SlgTransferActor 请求签发一次性票据
+	if !actor.HasDefaultActorManager() {
+		return ""
+	}
+	slgTransferTokenIssueAnswer, err := actor.CallProto[*rpcpb.SlgTransferTokenIssueAnswer](
+		slgTransferManager.transferActorID(),
+		&rpcpb.SlgTransferTokenIssueAsk{
+			Account:      account,
+			PlayerId:     playerID,
+			HomeSectorId: homeSectorID,
+		},
+	)
+	if err != nil || slgTransferTokenIssueAnswer == nil || !slgTransferTokenIssueAnswer.GetOk() {
+		return ""
+	}
+	// 2. 返回签发的一次性切服票据字符串
+	return slgTransferTokenIssueAnswer.GetToken()
+}
+
+/*
+功能: CallSlgTransferActorPeekToken 同步调用 SlgTransferActor 只读查询跨服切服票据（用于解析真实账号路由，不核销票据）
+*/
+func (slgTransferManager *SlgTransferManager) CallSlgTransferActorPeekToken(token string) (*model.TransferTokenEntry, bool) {
+	// 1. 校验票据非空并向 SlgTransferActor 发起只读查询（不拉起空闲 Actor）
+	if token == "" || !actor.HasDefaultActorManager() {
+		return nil, false
+	}
+	slgTransferTokenPeekAnswer, err := actor.CallProto[*rpcpb.SlgTransferTokenPeekAnswer](
+		slgTransferManager.transferActorID(),
+		&rpcpb.SlgTransferTokenPeekAsk{Token: token},
+	)
+	if err != nil || slgTransferTokenPeekAnswer == nil || !slgTransferTokenPeekAnswer.GetOk() {
+		return nil, false
+	}
+	// 2. 组装只读凭证条目副本并返回
+	return &model.TransferTokenEntry{
+		Token:        slgTransferTokenPeekAnswer.GetToken(),
+		Account:      slgTransferTokenPeekAnswer.GetAccount(),
+		PlayerID:     slgTransferTokenPeekAnswer.GetPlayerId(),
+		HomeSectorID: slgTransferTokenPeekAnswer.GetHomeSectorId(),
+		ExpireAtMs:   slgTransferTokenPeekAnswer.GetExpireAtMs(),
+	}, true
+}
+
+/*
+功能: CallSlgTransferActorConsumeToken 同步调用 SlgTransferActor 原子核销一次性切服票据（仅允许消费一次，过期无效）
+*/
+func (slgTransferManager *SlgTransferManager) CallSlgTransferActorConsumeToken(token string) (*model.TransferTokenEntry, bool) {
+	// 1. 校验票据非空并向 SlgTransferActor 请求原子核销（不拉起空闲 Actor）
+	if token == "" || !actor.HasDefaultActorManager() {
+		return nil, false
+	}
+	slgTransferTokenConsumeAnswer, err := actor.CallProto[*rpcpb.SlgTransferTokenConsumeAnswer](
+		slgTransferManager.transferActorID(),
+		&rpcpb.SlgTransferTokenConsumeAsk{Token: token},
+	)
+	if err != nil || slgTransferTokenConsumeAnswer == nil || !slgTransferTokenConsumeAnswer.GetOk() {
+		return nil, false
+	}
+	// 2. 组装核销后的凭证条目并返回
+	return &model.TransferTokenEntry{
+		Token:        slgTransferTokenConsumeAnswer.GetToken(),
+		Account:      slgTransferTokenConsumeAnswer.GetAccount(),
+		PlayerID:     slgTransferTokenConsumeAnswer.GetPlayerId(),
+		HomeSectorID: slgTransferTokenConsumeAnswer.GetHomeSectorId(),
+		ExpireAtMs:   slgTransferTokenConsumeAnswer.GetExpireAtMs(),
+	}, true
+}
+
+/*
+功能: HandleIssueTransferToken 在 SlgTransferActor 邮箱内串行签发 30 秒一次性切服票据并惰性清理过期条目
+*/
+func (slgTransferManager *SlgTransferManager) HandleIssueTransferToken(
+	slgTransferActor *transferactor.SlgTransferActor,
+	slgTransferTokenIssueAsk *rpcpb.SlgTransferTokenIssueAsk,
+) (*rpcpb.SlgTransferTokenIssueAnswer, error) {
+	// 1. 生成 128 位随机十六进制一次性切服票据并懒初始化票据缓存表
 	var randomBytes [16]byte
 	_, _ = rand.Read(randomBytes[:])
 	token := hex.EncodeToString(randomBytes[:])
 
-	// 2. 加锁惰性清理过期票据并登记新票据（30 秒有效期）
-	slgTransferManager.tokenMu.Lock()
-	slgTransferManager.ensureTokenMap()
+	if slgTransferActor.State.TokenMap == nil {
+		slgTransferActor.State.TokenMap = make(map[string]*model.TransferTokenEntry)
+	}
+	// 2. 串行惰性清理过期票据并登记新票据（30 秒有效期）
 	nowMillis := clock.NowMillis()
-	for cachedToken, tokenEntry := range slgTransferManager.tokenMap {
+	for cachedToken, tokenEntry := range slgTransferActor.State.TokenMap {
 		if tokenEntry.ExpireAtMs < nowMillis {
-			delete(slgTransferManager.tokenMap, cachedToken)
+			delete(slgTransferActor.State.TokenMap, cachedToken)
 		}
 	}
-	slgTransferManager.tokenMap[token] = &TransferTokenEntry{
+	slgTransferActor.State.TokenMap[token] = &model.TransferTokenEntry{
 		Token:        token,
-		Account:      account,
-		PlayerID:     playerID,
-		HomeSectorID: homeSectorID,
+		Account:      slgTransferTokenIssueAsk.GetAccount(),
+		PlayerID:     slgTransferTokenIssueAsk.GetPlayerId(),
+		HomeSectorID: slgTransferTokenIssueAsk.GetHomeSectorId(),
 		ExpireAtMs:   nowMillis + 30_000,
 	}
-	slgTransferManager.tokenMu.Unlock()
-	return token
+	return &rpcpb.SlgTransferTokenIssueAnswer{Ok: true, Token: token}, nil
 }
 
 /*
-功能: PeekTransferToken 只读查询跨服切服票据（用于解析真实账号路由，不核销票据）
+功能: HandlePeekTransferToken 在 SlgTransferActor 邮箱内只读查询一次性切服票据（不核销）
 */
-func (slgTransferManager *SlgTransferManager) PeekTransferToken(token string) (*TransferTokenEntry, bool) {
-	// 1. 校验票据非空并在锁保护下查找缓存条目
-	if token == "" {
-		return nil, false
+func (slgTransferManager *SlgTransferManager) HandlePeekTransferToken(
+	slgTransferActor *transferactor.SlgTransferActor,
+	slgTransferTokenPeekAsk *rpcpb.SlgTransferTokenPeekAsk,
+) (*rpcpb.SlgTransferTokenPeekAnswer, error) {
+	// 1. 校验票据存在性
+	token := slgTransferTokenPeekAsk.GetToken()
+	if token == "" || slgTransferActor.State.TokenMap == nil {
+		return &rpcpb.SlgTransferTokenPeekAnswer{Ok: false}, nil
 	}
-	slgTransferManager.tokenMu.Lock()
-	defer slgTransferManager.tokenMu.Unlock()
-	if slgTransferManager.tokenMap == nil {
-		return nil, false
-	}
-	tokenEntry, ok := slgTransferManager.tokenMap[token]
+	tokenEntry, ok := slgTransferActor.State.TokenMap[token]
 	if !ok {
-		return nil, false
+		return &rpcpb.SlgTransferTokenPeekAnswer{Ok: false}, nil
 	}
-	// 2. 过期时清理并返回无效，有效时返回只读副本不核销原票据
+	// 2. 过期时清理并返回无效，有效时返回只读字段不核销原票据
 	if tokenEntry.ExpireAtMs < clock.NowMillis() {
-		delete(slgTransferManager.tokenMap, token)
-		return nil, false
+		delete(slgTransferActor.State.TokenMap, token)
+		return &rpcpb.SlgTransferTokenPeekAnswer{Ok: false}, nil
 	}
-	copiedEntry := *tokenEntry
-	return &copiedEntry, true
+	return &rpcpb.SlgTransferTokenPeekAnswer{
+		Ok:           true,
+		Token:        tokenEntry.Token,
+		Account:      tokenEntry.Account,
+		PlayerId:     tokenEntry.PlayerID,
+		HomeSectorId: tokenEntry.HomeSectorID,
+		ExpireAtMs:   tokenEntry.ExpireAtMs,
+	}, nil
 }
 
 /*
-功能: ConsumeTransferToken 原子核销一次性切服票据（仅允许消费一次，过期无效）
+功能: HandleConsumeTransferToken 在 SlgTransferActor 邮箱内原子核销一次性切服票据
 */
-func (slgTransferManager *SlgTransferManager) ConsumeTransferToken(token string) (*TransferTokenEntry, bool) {
-	// 1. 校验票据非空并在锁保护下查找缓存条目
-	if token == "" {
-		return nil, false
+func (slgTransferManager *SlgTransferManager) HandleConsumeTransferToken(
+	slgTransferActor *transferactor.SlgTransferActor,
+	slgTransferTokenConsumeAsk *rpcpb.SlgTransferTokenConsumeAsk,
+) (*rpcpb.SlgTransferTokenConsumeAnswer, error) {
+	// 1. 校验票据存在性
+	token := slgTransferTokenConsumeAsk.GetToken()
+	if token == "" || slgTransferActor.State.TokenMap == nil {
+		return &rpcpb.SlgTransferTokenConsumeAnswer{Ok: false}, nil
 	}
-	slgTransferManager.tokenMu.Lock()
-	defer slgTransferManager.tokenMu.Unlock()
-	if slgTransferManager.tokenMap == nil {
-		return nil, false
-	}
-	tokenEntry, ok := slgTransferManager.tokenMap[token]
+	tokenEntry, ok := slgTransferActor.State.TokenMap[token]
 	if !ok {
-		return nil, false
+		return &rpcpb.SlgTransferTokenConsumeAnswer{Ok: false}, nil
 	}
 	// 2. 立即删除实现一次性原子核销并校验未过期
-	delete(slgTransferManager.tokenMap, token)
+	delete(slgTransferActor.State.TokenMap, token)
 	if tokenEntry.ExpireAtMs < clock.NowMillis() {
-		return nil, false
+		return &rpcpb.SlgTransferTokenConsumeAnswer{Ok: false}, nil
 	}
-	return tokenEntry, true
+	return &rpcpb.SlgTransferTokenConsumeAnswer{
+		Ok:           true,
+		Token:        tokenEntry.Token,
+		Account:      tokenEntry.Account,
+		PlayerId:     tokenEntry.PlayerID,
+		HomeSectorId: tokenEntry.HomeSectorID,
+		ExpireAtMs:   tokenEntry.ExpireAtMs,
+	}, nil
+}
+
+/*
+功能: HandleShutdownTransfer 优雅停服关闭 SlgTransferActor
+*/
+func (slgTransferManager *SlgTransferManager) HandleShutdownTransfer(
+	slgTransferActor *transferactor.SlgTransferActor,
+) (*rpcpb.SlgTransferShutdownAnswer, error) {
+	slgTransferActor.Close()
+	return &rpcpb.SlgTransferShutdownAnswer{Ok: true}, nil
 }
 
 // ==================== 目标服接收迁入（GameRpc.TransferPlayerIn） ====================
@@ -164,7 +260,7 @@ func (slgTransferManager *SlgTransferManager) HandleTransferPlayerIn(gameTransfe
 		playerDoc.LastMigrateAtMs = nowMillis
 		playerDoc.UpdatedAt = nowMillis
 
-		cityObjID, newX, newY, ok := slgTransferManager.slgWorldService.EnsurePlayerCity(
+		cityObjID, newX, newY, ok := slgTransferManager.slgWorldService.CallSlgMapActorEnsureCity(
 			playerDoc.PlayerID, playerDoc.Nickname, playerDoc.AllianceID, playerDoc.AllianceTag,
 			playerDoc.HomeSectorID, playerDoc.SlgData.Buildings[1], playerDoc.SlgData.Power, 0,
 		)
@@ -183,12 +279,12 @@ func (slgTransferManager *SlgTransferManager) HandleTransferPlayerIn(gameTransfe
 				return &rpcpb.GameTransferPlayerInAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN), Message: err.Error()}, nil
 			}
 		}
-		slgTransferManager.rankService.PostUpdateScore(clientpb.RankType_RANK_TYPE_SLG_POWER, playerDoc.PlayerID, playerDoc.Nickname, playerDoc.AllianceTag, playerDoc.HomeSectorID, playerDoc.SlgData.Power)
-		slgTransferManager.rankService.PostUpdateScore(clientpb.RankType_RANK_TYPE_SLG_KILL, playerDoc.PlayerID, playerDoc.Nickname, playerDoc.AllianceTag, playerDoc.HomeSectorID, playerDoc.SlgData.TotalKills)
+		slgTransferManager.rankService.PostServerRankActorUpsert(clientpb.RankType_RANK_TYPE_SLG_POWER, playerDoc.PlayerID, playerDoc.Nickname, playerDoc.AllianceTag, playerDoc.HomeSectorID, playerDoc.SlgData.Power)
+		slgTransferManager.rankService.PostServerRankActorUpsert(clientpb.RankType_RANK_TYPE_SLG_KILL, playerDoc.PlayerID, playerDoc.Nickname, playerDoc.AllianceTag, playerDoc.HomeSectorID, playerDoc.SlgData.TotalKills)
 
 		var transferToken string
 		if gameTransferPlayerInAsk.GetIssueRedirectTok() {
-			transferToken = slgTransferManager.IssueTransferToken(playerDoc.Account, playerDoc.PlayerID, playerDoc.HomeSectorID)
+			transferToken = slgTransferManager.CallSlgTransferActorIssueToken(playerDoc.Account, playerDoc.PlayerID, playerDoc.HomeSectorID)
 		}
 		return &rpcpb.GameTransferPlayerInAnswer{
 			Ok:            true,
@@ -209,7 +305,7 @@ func (slgTransferManager *SlgTransferManager) HandleTransferPlayerIn(gameTransfe
 		playerDoc.CrossCityObjID = 0
 		playerDoc.UpdatedAt = nowMillis
 
-		cityObjID, newX, newY, ok := slgTransferManager.slgWorldService.EnsurePlayerCity(
+		cityObjID, newX, newY, ok := slgTransferManager.slgWorldService.CallSlgMapActorEnsureCity(
 			playerDoc.PlayerID, playerDoc.Nickname, playerDoc.AllianceID, playerDoc.AllianceTag,
 			playerDoc.HomeSectorID, playerDoc.SlgData.Buildings[1], playerDoc.SlgData.Power, 0,
 		)
@@ -227,7 +323,7 @@ func (slgTransferManager *SlgTransferManager) HandleTransferPlayerIn(gameTransfe
 
 		var transferToken string
 		if gameTransferPlayerInAsk.GetIssueRedirectTok() {
-			transferToken = slgTransferManager.IssueTransferToken(playerDoc.Account, playerDoc.PlayerID, playerDoc.HomeSectorID)
+			transferToken = slgTransferManager.CallSlgTransferActorIssueToken(playerDoc.Account, playerDoc.PlayerID, playerDoc.HomeSectorID)
 		}
 		return &rpcpb.GameTransferPlayerInAnswer{
 			Ok:            true,
@@ -248,7 +344,7 @@ func (slgTransferManager *SlgTransferManager) HandleTransferPlayerIn(gameTransfe
 		playerDoc.UpdatedAt = nowMillis
 
 		// 确保原服主城存在并解除 CROSS_WAR_SHADOW 虚影
-		cityObjID, homeX, homeY, ok := slgTransferManager.slgWorldService.EnsurePlayerCity(
+		cityObjID, homeX, homeY, ok := slgTransferManager.slgWorldService.CallSlgMapActorEnsureCity(
 			playerDoc.PlayerID, playerDoc.Nickname, playerDoc.AllianceID, playerDoc.AllianceTag,
 			playerDoc.HomeSectorID, playerDoc.SlgData.Buildings[1], playerDoc.SlgData.Power, playerDoc.SlgCityObjID,
 		)
@@ -256,19 +352,19 @@ func (slgTransferManager *SlgTransferManager) HandleTransferPlayerIn(gameTransfe
 			playerDoc.SlgCityObjID = cityObjID
 			playerDoc.SlgCityX = homeX
 			playerDoc.SlgCityY = homeY
-			slgTransferManager.slgWorldService.SetCityCrossShadow(playerDoc.PlayerID, false)
+			slgTransferManager.slgWorldService.CallSlgMapActorSetCityShadow(playerDoc.PlayerID, false)
 		}
 		if mongo.Db.DbPlayer != nil {
 			if err := mongo.Db.DbPlayer.Replace(playerDoc.PlayerID, &playerDoc); err != nil {
 				return &rpcpb.GameTransferPlayerInAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN), Message: err.Error()}, nil
 			}
 		}
-		slgTransferManager.rankService.PostUpdateScore(clientpb.RankType_RANK_TYPE_SLG_POWER, playerDoc.PlayerID, playerDoc.Nickname, playerDoc.AllianceTag, playerDoc.HomeSectorID, playerDoc.SlgData.Power)
-		slgTransferManager.rankService.PostUpdateScore(clientpb.RankType_RANK_TYPE_SLG_KILL, playerDoc.PlayerID, playerDoc.Nickname, playerDoc.AllianceTag, playerDoc.HomeSectorID, playerDoc.SlgData.TotalKills)
+		slgTransferManager.rankService.PostServerRankActorUpsert(clientpb.RankType_RANK_TYPE_SLG_POWER, playerDoc.PlayerID, playerDoc.Nickname, playerDoc.AllianceTag, playerDoc.HomeSectorID, playerDoc.SlgData.Power)
+		slgTransferManager.rankService.PostServerRankActorUpsert(clientpb.RankType_RANK_TYPE_SLG_KILL, playerDoc.PlayerID, playerDoc.Nickname, playerDoc.AllianceTag, playerDoc.HomeSectorID, playerDoc.SlgData.TotalKills)
 
 		var transferToken string
 		if gameTransferPlayerInAsk.GetIssueRedirectTok() {
-			transferToken = slgTransferManager.IssueTransferToken(playerDoc.Account, playerDoc.PlayerID, playerDoc.HomeSectorID)
+			transferToken = slgTransferManager.CallSlgTransferActorIssueToken(playerDoc.Account, playerDoc.PlayerID, playerDoc.HomeSectorID)
 		}
 		return &rpcpb.GameTransferPlayerInAnswer{
 			Ok:            true,
@@ -301,7 +397,7 @@ func (slgTransferManager *SlgTransferManager) HandleMigratePreview(playerActor *
 		}
 	}
 
-	activeTroops := slgTransferManager.slgWorldService.CountActiveTroops(playerEntity.Doc.PlayerID)
+	activeTroops := slgTransferManager.slgWorldService.CallSlgMapActorCountPlayerTroops(playerEntity.Doc.PlayerID)
 	itemCount := playerEntity.ItemCount(globalConfig.SlgMigrateItemId)
 
 	// 2. 加载账号各服角色分布与 etcd 在线常规游戏服节点，筛选可选目标区服列表
@@ -465,7 +561,7 @@ func (slgTransferManager *SlgTransferManager) HandleMigrateServer(playerActor *p
 	// 1. 冻结 PlayerActor 内城/出征操作并二次校验无在外部队后摘除源服主城
 	playerActor.State.Transferring = true
 	oldCityObjID := playerEntity.Doc.SlgCityObjID
-	if ok, errorCode := slgTransferManager.slgWorldService.RemoveCityForTransfer(playerEntity.Doc.PlayerID, oldCityObjID, true); !ok {
+	if ok, errorCode := slgTransferManager.slgWorldService.CallSlgMapActorRemoveCity(playerEntity.Doc.PlayerID, oldCityObjID, true); !ok {
 		slgTransferManager.rollbackMigrateOut(playerActor, globalConfig.SlgMigrateItemId, errorCode)
 		return
 	}
@@ -482,7 +578,7 @@ func (slgTransferManager *SlgTransferManager) HandleMigrateServer(playerActor *p
 		IssueRedirectTok: true,
 	})
 	if err != nil || gameTransferPlayerInAnswer == nil || !gameTransferPlayerInAnswer.GetOk() {
-		_, _, _, _ = slgTransferManager.slgWorldService.EnsurePlayerCity(
+		_, _, _, _ = slgTransferManager.slgWorldService.CallSlgMapActorEnsureCity(
 			playerEntity.Doc.PlayerID, playerEntity.Doc.Nickname, playerEntity.Doc.AllianceID, playerEntity.Doc.AllianceTag,
 			playerEntity.Doc.HomeSectorID, playerEntity.CastleLevel(), playerEntity.Doc.SlgData.Power, oldCityObjID,
 		)
@@ -515,7 +611,7 @@ func (slgTransferManager *SlgTransferManager) HandleMigrateServer(playerActor *p
 	if mongo.Db.DbPlayer != nil {
 		_, _ = mongo.Db.DbPlayer.DeleteOne(playerEntity.Doc.PlayerID)
 	}
-	slgTransferManager.rankService.PostRemovePlayer(playerEntity.Doc.PlayerID)
+	slgTransferManager.rankService.PostServerRankActorDelete(playerEntity.Doc.PlayerID)
 	rpc.PostCenter(rpcpb.CenterRpcServiceClient.NotifyPlayerMigrated, &rpcpb.CenterNotifyMigratedAsk{
 		PlayerId:   playerEntity.Doc.PlayerID,
 		FromSector: fromSector,
@@ -607,7 +703,7 @@ func (slgTransferManager *SlgTransferManager) HandleKvkEnter(playerActor *player
 		slgTransferManager.replyKvkEnterError(playerActor, clientpb.ErrorCode_SLG_KVK_NOT_FIGHTING)
 		return
 	}
-	if slgTransferManager.slgWorldService.CountActiveTroops(playerEntity.Doc.PlayerID) > 0 {
+	if slgTransferManager.slgWorldService.CallSlgMapActorCountPlayerTroops(playerEntity.Doc.PlayerID) > 0 {
 		slgTransferManager.replyKvkEnterError(playerActor, clientpb.ErrorCode_SLG_MIGRATE_HAS_ACTIVE_MARCH)
 		return
 	}
@@ -618,7 +714,7 @@ func (slgTransferManager *SlgTransferManager) HandleKvkEnter(playerActor *player
 
 	// 2. 原服主城置为 CROSS_WAR_SHADOW 虚影并跨服投递完整快照至 1001 战场
 	playerActor.State.Transferring = true
-	slgTransferManager.slgWorldService.SetCityCrossShadow(playerEntity.Doc.PlayerID, true)
+	slgTransferManager.slgWorldService.CallSlgMapActorSetCityShadow(playerEntity.Doc.PlayerID, true)
 
 	snapshotBytes, _ := json.Marshal(playerEntity.Doc)
 	gameTransferPlayerInAnswer, err := rpc.CallGame(kvkServerID, rpcpb.GameRpcServiceClient.TransferPlayerIn, &rpcpb.GameTransferPlayerInAsk{
@@ -631,7 +727,7 @@ func (slgTransferManager *SlgTransferManager) HandleKvkEnter(playerActor *player
 		IssueRedirectTok: true,
 	})
 	if err != nil || gameTransferPlayerInAnswer == nil || !gameTransferPlayerInAnswer.GetOk() {
-		slgTransferManager.slgWorldService.SetCityCrossShadow(playerEntity.Doc.PlayerID, false)
+		slgTransferManager.slgWorldService.CallSlgMapActorSetCityShadow(playerEntity.Doc.PlayerID, false)
 		playerEntity.AddItem(globalConfig.SlgKvkTeleportItemId, 1)
 		playerActor.State.Transferring = false
 		slgTransferManager.replyKvkEnterError(playerActor, clientpb.ErrorCode_ERROR_CODE_SERVICE_UNAVAILABLE)
@@ -718,8 +814,8 @@ func (slgTransferManager *SlgTransferManager) RunPlayerKvkExit(playerActor *play
 		return false
 	}
 	playerActor.State.Transferring = true
-	slgTransferManager.slgWorldService.ForceRecallAllTroops(playerEntity.Doc.PlayerID)
-	_, _ = slgTransferManager.slgWorldService.RemoveCityForTransfer(playerEntity.Doc.PlayerID, playerEntity.Doc.CrossCityObjID, false)
+	slgTransferManager.slgWorldService.CallSlgMapActorRecallAllPlayerTroops(playerEntity.Doc.PlayerID)
+	_, _ = slgTransferManager.slgWorldService.CallSlgMapActorRemoveCity(playerEntity.Doc.PlayerID, playerEntity.Doc.CrossCityObjID, false)
 
 	// 2. 序列化最新完整内城快照并跨服 gRPC 迁回原归属服（同时解除原服虚影）
 	homeSector := playerEntity.Doc.HomeSectorID
@@ -829,8 +925,8 @@ func (slgTransferManager *SlgTransferManager) HandleForceKvkReturnBatch(gameForc
 			continue
 		}
 		// 离线战场玩家直接执行快照回写本服库 + 摘除临时城 + 清理 s1001
-		slgTransferManager.slgWorldService.ForceRecallAllTroops(playerDoc.PlayerID)
-		_, _ = slgTransferManager.slgWorldService.RemoveCityForTransfer(playerDoc.PlayerID, playerDoc.CrossCityObjID, false)
+		slgTransferManager.slgWorldService.CallSlgMapActorRecallAllPlayerTroops(playerDoc.PlayerID)
+		_, _ = slgTransferManager.slgWorldService.CallSlgMapActorRemoveCity(playerDoc.PlayerID, playerDoc.CrossCityObjID, false)
 		snapshotBytes, _ := json.Marshal(playerDoc)
 		gameTransferPlayerInAnswer, callErr := rpc.CallGame(playerDoc.HomeSectorID, rpcpb.GameRpcServiceClient.TransferPlayerIn, &rpcpb.GameTransferPlayerInAsk{
 			ChangeType:       rpcpb.ChangeServerType_CHANGE_SERVER_CROSS_FIGHT_EXIT,

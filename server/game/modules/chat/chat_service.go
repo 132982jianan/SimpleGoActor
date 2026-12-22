@@ -103,7 +103,14 @@ func (chatService *ChatService) History(channel clientpb.ChatChannel, allianceID
 		return &chatHistoryResp
 	}
 
-	// 3. 世界频道查询本服 ServerChatActor 维护的内存历史记录
+	// 3. 世界频道调用本服 ServerChatActor 维护的内存历史记录
+	return chatService.CallServerChatActorHistory(channel)
+}
+
+/*
+功能: CallServerChatActorHistory 同步调用本服 ServerChatActor 查询世界频道聊天历史
+*/
+func (chatService *ChatService) CallServerChatActorHistory(channel clientpb.ChatChannel) *clientpb.ChatHistoryResp {
 	serverChatHistoryAnswer, err := actor.CallProto[*rpcpb.ServerChatHistoryAnswer](
 		chatService.actorID(),
 		&rpcpb.ServerChatHistoryAsk{},
@@ -181,7 +188,20 @@ func (chatService *ChatService) Send(
 		return &clientpb.ChatSendResp{Code: clientpb.ErrorCode_ERROR_CODE_OK, Message: &chatMessage}
 	}
 
-	// 3. 世界频道：交由本服 ServerChatActor 写入历史并在本服在线玩家间广播
+	// 3. 世界频道：调用本服 ServerChatActor 写入历史并在本服在线玩家间广播
+	return chatService.CallServerChatActorSend(senderID, senderName, senderSector, allianceTag, content)
+}
+
+/*
+功能: CallServerChatActorSend 同步调用本服 ServerChatActor 发送世界频道消息并广播在线玩家
+*/
+func (chatService *ChatService) CallServerChatActorSend(
+	senderID int64,
+	senderName string,
+	senderSector int32,
+	allianceTag string,
+	content string,
+) *clientpb.ChatSendResp {
 	serverChatSendAnswer, err := actor.CallProto[*rpcpb.ServerChatSendAnswer](
 		chatService.actorID(),
 		&rpcpb.ServerChatSendAsk{

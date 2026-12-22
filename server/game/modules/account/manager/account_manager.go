@@ -58,7 +58,7 @@ func (accountManager *AccountManager) HandlePlayerLoginRequest(
 		return
 	}
 	if accountName == "" {
-		tokenEntry, ok := accountManager.slgTransferService.PeekTransferToken(transferToken)
+		tokenEntry, ok := accountManager.slgTransferService.CallSlgTransferActorPeekToken(transferToken)
 		if !ok || strings.TrimSpace(tokenEntry.Account) == "" {
 			accountManager.replySessionLoginError(sessionActor, clientpb.ErrorCode_LOGIN_TRANSFER_TOKEN_INVALID, selfServerID, isKvk)
 			return
@@ -167,7 +167,7 @@ func (accountManager *AccountManager) HandleAccountLogin(
 
 	// 1. 分支 A：切服一次性票据登录（30s TTL，秒级接管新服 PlayerActor）；分支 B：常规选服直连登录与跨服互踢
 	if token := strings.TrimSpace(accountLoginAsk.GetTransferToken()); token != "" {
-		tokenEntry, ok := accountManager.slgTransferService.ConsumeTransferToken(token)
+		tokenEntry, ok := accountManager.slgTransferService.CallSlgTransferActorConsumeToken(token)
 		if !ok || (accountName != "" && tokenEntry.Account != accountName) {
 			return accountManager.failAccountLogin(accountActor, clientpb.ErrorCode_LOGIN_TRANSFER_TOKEN_INVALID)
 		}

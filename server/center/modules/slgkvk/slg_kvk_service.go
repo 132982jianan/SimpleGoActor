@@ -98,9 +98,9 @@ func (slgKvkService *SlgKvkService) HandleShutdownKvkSupervisor(slgKvkSupervisor
 }
 
 /*
-功能: HandleGetInfo 查询当前 KvK 赛季状态与阵营积分
+功能: CallSlgKvkSupervisorActorGetInfo 同步调用 SlgKvkSupervisorActor 查询当前 KvK 赛季状态与阵营积分
 */
-func (slgKvkService *SlgKvkService) HandleGetInfo(playerID int64) (*rpcpb.CenterKvkGetInfoAnswer, error) {
+func (slgKvkService *SlgKvkService) CallSlgKvkSupervisorActorGetInfo(playerID int64) (*rpcpb.CenterKvkGetInfoAnswer, error) {
 	// 1. 向 KvK 协调者 Actor 查询当前赛季状态与个人积分快照
 	kvkActorGetInfoAnswer, err := actor.CallProto[*rpcpb.KvkActorGetInfoAnswer](
 		kvkactor.SlgKvkSupervisorActorID{},
@@ -125,9 +125,9 @@ func (slgKvkService *SlgKvkService) HandleGetInfo(playerID int64) (*rpcpb.Center
 }
 
 /*
-功能: HandleAdminAdvancePhase GM 手动推进 KvK 阶段
+功能: CallSlgKvkSupervisorActorAdvancePhase 同步调用 SlgKvkSupervisorActor 手动推进 KvK 阶段
 */
-func (slgKvkService *SlgKvkService) HandleAdminAdvancePhase(targetPhase int32) (*rpcpb.CenterKvkAdminAdvanceAnswer, error) {
+func (slgKvkService *SlgKvkService) CallSlgKvkSupervisorActorAdvancePhase(targetPhase int32) (*rpcpb.CenterKvkAdminAdvanceAnswer, error) {
 	// 1. 向 KvK 协调者 Actor 投递阶段推进指令
 	kvkActorAdvanceAnswer, err := actor.CallProto[*rpcpb.KvkActorAdvanceAnswer](
 		kvkactor.SlgKvkSupervisorActorID{},

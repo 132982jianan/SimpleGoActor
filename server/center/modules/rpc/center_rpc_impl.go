@@ -72,14 +72,14 @@ func (centerRpcImpl *CenterRpcImpl) RegisterGRPC(grpcServer *grpc.Server) {
 功能: KvkGetInfo 查询当前 KvK 赛季阶段与阵营积分
 */
 func (centerRpcImpl *CenterRpcImpl) KvkGetInfo(_ context.Context, centerKvkGetInfoAsk *rpcpb.CenterKvkGetInfoAsk) (*rpcpb.CenterKvkGetInfoAnswer, error) {
-	return centerRpcImpl.slgKvkService.HandleGetInfo(centerKvkGetInfoAsk.GetPlayerId())
+	return centerRpcImpl.slgKvkService.CallSlgKvkSupervisorActorGetInfo(centerKvkGetInfoAsk.GetPlayerId())
 }
 
 /*
 功能: KvkReportScore 上报 KvK 个人、联盟与阵营积分
 */
 func (centerRpcImpl *CenterRpcImpl) KvkReportScore(_ context.Context, centerKvkReportScoreAsk *rpcpb.CenterKvkReportScoreAsk) (*rpcpb.CenterKvkReportScoreAnswer, error) {
-	totalScore, err := centerRpcImpl.rankService.HandleReportScore(centerKvkReportScoreAsk)
+	totalScore, err := centerRpcImpl.rankService.CallRankActorAddScore(centerKvkReportScoreAsk)
 	if err != nil {
 		return &rpcpb.CenterKvkReportScoreAnswer{Ok: false}, nil
 	}
@@ -90,63 +90,63 @@ func (centerRpcImpl *CenterRpcImpl) KvkReportScore(_ context.Context, centerKvkR
 功能: KvkAdminAdvancePhase GM 推进或切换 KvK 赛程阶段
 */
 func (centerRpcImpl *CenterRpcImpl) KvkAdminAdvancePhase(_ context.Context, centerKvkAdminAdvanceAsk *rpcpb.CenterKvkAdminAdvanceAsk) (*rpcpb.CenterKvkAdminAdvanceAnswer, error) {
-	return centerRpcImpl.slgKvkService.HandleAdminAdvancePhase(centerKvkAdminAdvanceAsk.GetTargetPhase())
+	return centerRpcImpl.slgKvkService.CallSlgKvkSupervisorActorAdvancePhase(centerKvkAdminAdvanceAsk.GetTargetPhase())
 }
 
 /*
 功能: SendMail 发送跨服战报、侦查、采集或系统邮件
 */
 func (centerRpcImpl *CenterRpcImpl) SendMail(_ context.Context, centerSendMailAsk *rpcpb.CenterSendMailAsk) (*rpcpb.CenterSendMailAnswer, error) {
-	return centerRpcImpl.mailService.HandleSendMail(centerSendMailAsk)
+	return centerRpcImpl.mailService.CallMailActorSend(centerSendMailAsk)
 }
 
 /*
 功能: ListMail 查询玩家跨服邮箱列表
 */
 func (centerRpcImpl *CenterRpcImpl) ListMail(_ context.Context, centerListMailAsk *rpcpb.CenterListMailAsk) (*rpcpb.CenterListMailAnswer, error) {
-	return centerRpcImpl.mailService.HandleListMail(centerListMailAsk)
+	return centerRpcImpl.mailService.CallMailActorList(centerListMailAsk)
 }
 
 /*
 功能: ReadMail 标记邮件已读
 */
 func (centerRpcImpl *CenterRpcImpl) ReadMail(_ context.Context, centerReadMailAsk *rpcpb.CenterReadMailAsk) (*rpcpb.CenterReadMailAnswer, error) {
-	return centerRpcImpl.mailService.HandleReadMail(centerReadMailAsk)
+	return centerRpcImpl.mailService.CallMailActorRead(centerReadMailAsk)
 }
 
 /*
 功能: ClaimMail 幂等核销并返回待发放邮件附件
 */
 func (centerRpcImpl *CenterRpcImpl) ClaimMail(_ context.Context, centerClaimMailAsk *rpcpb.CenterClaimMailAsk) (*rpcpb.CenterClaimMailAnswer, error) {
-	return centerRpcImpl.mailService.HandleClaimMail(centerClaimMailAsk)
+	return centerRpcImpl.mailService.CallMailActorClaim(centerClaimMailAsk)
 }
 
 /*
 功能: DeleteMail 删除指定邮件或批量清理已读邮件
 */
 func (centerRpcImpl *CenterRpcImpl) DeleteMail(_ context.Context, centerDeleteMailAsk *rpcpb.CenterDeleteMailAsk) (*rpcpb.CenterDeleteMailAnswer, error) {
-	return centerRpcImpl.mailService.HandleDeleteMail(centerDeleteMailAsk)
+	return centerRpcImpl.mailService.CallMailActorDelete(centerDeleteMailAsk)
 }
 
 /*
 功能: CrossChatSend 发送跨服战区或跨服联盟聊天消息
 */
 func (centerRpcImpl *CenterRpcImpl) CrossChatSend(_ context.Context, centerCrossChatSendAsk *rpcpb.CenterCrossChatSendAsk) (*rpcpb.CenterCrossChatSendAnswer, error) {
-	return centerRpcImpl.chatService.HandleSend(centerCrossChatSendAsk)
+	return centerRpcImpl.chatService.CallChatActorSend(centerCrossChatSendAsk)
 }
 
 /*
 功能: CrossChatHistory 查询跨服战区或联盟聊天历史
 */
 func (centerRpcImpl *CenterRpcImpl) CrossChatHistory(_ context.Context, centerCrossChatHistoryAsk *rpcpb.CenterCrossChatHistoryAsk) (*rpcpb.CenterCrossChatHistoryAnswer, error) {
-	return centerRpcImpl.chatService.HandleHistory(centerCrossChatHistoryAsk)
+	return centerRpcImpl.chatService.CallChatActorHistory(centerCrossChatHistoryAsk)
 }
 
 /*
 功能: CrossRankQuery 查询 KvK 跨服跳表三榜
 */
 func (centerRpcImpl *CenterRpcImpl) CrossRankQuery(_ context.Context, centerCrossRankQueryAsk *rpcpb.CenterCrossRankQueryAsk) (*rpcpb.CenterCrossRankQueryAnswer, error) {
-	return centerRpcImpl.rankService.HandleQueryRank(centerCrossRankQueryAsk)
+	return centerRpcImpl.rankService.CallRankActorQuery(centerCrossRankQueryAsk)
 }
 
 /*

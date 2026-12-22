@@ -82,9 +82,9 @@ func (slgBattleService *SlgBattleService) ActiveBattleCount() int32 {
 }
 
 /*
-功能: PostStartBattle 异步开启一场新实时战斗（由 Region 严格 PostProto 调用，绝不阻塞 Region）
+功能: PostSlgBattleActorCreate 异步向 SlgBattleActor 投递创建新实时战斗（由 SlgMapActor 严格 PostProto 调用，绝不阻塞大地图）
 */
-func (slgBattleService *SlgBattleService) PostStartBattle(payload manager.BattleCreatePayload) {
+func (slgBattleService *SlgBattleService) PostSlgBattleActorCreate(payload manager.BattleCreatePayload) {
 	payloadBytes, _ := json.Marshal(payload)
 	_ = actor.PostProto(
 		battleactor.SlgBattleActorID{BattleID: payload.BattleID},
@@ -93,9 +93,9 @@ func (slgBattleService *SlgBattleService) PostStartBattle(payload manager.Battle
 }
 
 /*
-功能: PostReinforceBattle 异步将增援/围殴部队加入进行中的实时战斗
+功能: PostSlgBattleActorReinforce 异步向 SlgBattleActor 投递增援/围殴部队入团
 */
-func (slgBattleService *SlgBattleService) PostReinforceBattle(battleID int64, participant *battlemodel.BattleParticipant) {
+func (slgBattleService *SlgBattleService) PostSlgBattleActorReinforce(battleID int64, participant *battlemodel.BattleParticipant) {
 	participantBytes, _ := json.Marshal(participant)
 	_ = actor.PostProto(
 		battleactor.SlgBattleActorID{BattleID: battleID},

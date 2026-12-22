@@ -1,10 +1,13 @@
 package slgtransfer
 
 import (
+	"simplegoactor/server/common/actor"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 	playeractor "simplegoactor/server/game/modules/player/actor"
+	transferactor "simplegoactor/server/game/modules/slgtransfer/actor"
 	"simplegoactor/server/game/modules/slgtransfer/manager"
+	"simplegoactor/server/game/modules/slgtransfer/model"
 )
 
 /*
@@ -15,17 +18,39 @@ type SlgTransferService struct {
 }
 
 /*
-功能: PeekTransferToken 只读查询跨服切服登录 Token 对应的账号信息（不核销票据）
+功能: Name 返回当前生命周期服务名称用于日志与停服追踪
 */
-func (slgTransferService *SlgTransferService) PeekTransferToken(token string) (*manager.TransferTokenEntry, bool) {
-	return slgTransferService.slgTransferManager.PeekTransferToken(token)
+func (slgTransferService *SlgTransferService) Name() string { return "SlgTransferService" }
+
+/*
+功能: Init 初始化当前服务的运行期内部数据结构与前置状态
+*/
+func (slgTransferService *SlgTransferService) Init() error { return nil }
+
+/*
+功能: Start 启动当前服务的后台协程、监听端口或定时任务
+*/
+func (slgTransferService *SlgTransferService) Start() error { return nil }
+
+/*
+功能: Stop 优雅停止当前服务并关闭本服切服票据 SlgTransferActor
+*/
+func (slgTransferService *SlgTransferService) Stop() error {
+	return actor.FinalizeProto[transferactor.SlgTransferActorID](&rpcpb.SlgTransferShutdownAsk{})
 }
 
 /*
-功能: ConsumeTransferToken 核验并一次性消费跨服切服登录 Token 防止重放
+功能: CallSlgTransferActorPeekToken 同步调用 SlgTransferActor 只读查询跨服切服登录 Token 对应的账号信息（不核销票据）
 */
-func (slgTransferService *SlgTransferService) ConsumeTransferToken(token string) (*manager.TransferTokenEntry, bool) {
-	return slgTransferService.slgTransferManager.ConsumeTransferToken(token)
+func (slgTransferService *SlgTransferService) CallSlgTransferActorPeekToken(token string) (*model.TransferTokenEntry, bool) {
+	return slgTransferService.slgTransferManager.CallSlgTransferActorPeekToken(token)
+}
+
+/*
+功能: CallSlgTransferActorConsumeToken 同步调用 SlgTransferActor 核验并一次性消费跨服切服登录 Token 防止重放
+*/
+func (slgTransferService *SlgTransferService) CallSlgTransferActorConsumeToken(token string) (*model.TransferTokenEntry, bool) {
+	return slgTransferService.slgTransferManager.CallSlgTransferActorConsumeToken(token)
 }
 
 /*
@@ -82,4 +107,46 @@ func (slgTransferService *SlgTransferService) HandleKvkEnter(playerActor *player
 */
 func (slgTransferService *SlgTransferService) HandleKvkExit(playerActor *playeractor.PlayerActor) {
 	slgTransferService.slgTransferManager.HandleKvkExit(playerActor)
+}
+
+// ==================== SlgTransferActor 邮箱回调薄入口 ====================
+
+/*
+功能: HandleIssueTransferToken Actor 邮箱回调：串行签发 30 秒一次性跨服切服票据
+*/
+func (slgTransferService *SlgTransferService) HandleIssueTransferToken(
+	slgTransferActor *transferactor.SlgTransferActor,
+	slgTransferTokenIssueAsk *rpcpb.SlgTransferTokenIssueAsk,
+) (*rpcpb.SlgTransferTokenIssueAnswer, error) {
+	return slgTransferService.slgTransferManager.HandleIssueTransferToken(slgTransferActor, slgTransferTokenIssueAsk)
+}
+
+/*
+功能: HandlePeekTransferToken Actor 邮箱回调：只读查询一次性跨服切服票据
+*/
+func (slgTransferService *SlgTransferService) HandlePeekTransferToken(
+	slgTransferActor *transferactor.SlgTransferActor,
+	slgTransferTokenPeekAsk *rpcpb.SlgTransferTokenPeekAsk,
+) (*rpcpb.SlgTransferTokenPeekAnswer, error) {
+	return slgTransferService.slgTransferManager.HandlePeekTransferToken(slgTransferActor, slgTransferTokenPeekAsk)
+}
+
+/*
+功能: HandleConsumeTransferToken Actor 邮箱回调：原子核销一次性跨服切服票据
+*/
+func (slgTransferService *SlgTransferService) HandleConsumeTransferToken(
+	slgTransferActor *transferactor.SlgTransferActor,
+	slgTransferTokenConsumeAsk *rpcpb.SlgTransferTokenConsumeAsk,
+) (*rpcpb.SlgTransferTokenConsumeAnswer, error) {
+	return slgTransferService.slgTransferManager.HandleConsumeTransferToken(slgTransferActor, slgTransferTokenConsumeAsk)
+}
+
+/*
+功能: HandleShutdownTransfer Actor 邮箱回调：优雅停服关闭 SlgTransferActor
+*/
+func (slgTransferService *SlgTransferService) HandleShutdownTransfer(
+	slgTransferActor *transferactor.SlgTransferActor,
+	_ *rpcpb.SlgTransferShutdownAsk,
+) (*rpcpb.SlgTransferShutdownAnswer, error) {
+	return slgTransferService.slgTransferManager.HandleShutdownTransfer(slgTransferActor)
 }

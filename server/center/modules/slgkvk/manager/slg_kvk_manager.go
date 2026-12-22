@@ -151,7 +151,7 @@ func phaseLabel(phase int32) string {
 */
 func (slgKvkManager *SlgKvkManager) buildSectorScores() []*clientpb.SlgKvkSectorScore {
 	// 1. 从排行榜服务导出已有积分的区服阵营统计映射
-	_, sectors := slgKvkManager.rankService.ExportSnapshot()
+	_, sectors := slgKvkManager.rankService.CallRankActorExportSnapshot()
 	sectorScoreByID := make(map[int32]*clientpb.SlgKvkSectorScore, len(sectors))
 	for _, sectorMeta := range sectors {
 		sectorScoreByID[sectorMeta.SectorID] = &clientpb.SlgKvkSectorScore{
@@ -212,7 +212,7 @@ func (slgKvkManager *SlgKvkManager) transitionToPhase(supervisorActorState *kvka
 	if targetPhase == KvkPhaseIdle {
 		kvkStateDoc.SeasonID++
 		kvkStateDoc.Settled = false
-		slgKvkManager.rankService.ResetAll()
+		slgKvkManager.rankService.CallRankActorResetAll()
 	}
 
 	// 2. 组装全服公告并在进入结算期时触发奖励邮件与防雪崩分批返乡
@@ -249,7 +249,7 @@ func (slgKvkManager *SlgKvkManager) transitionToPhase(supervisorActorState *kvka
 func (slgKvkManager *SlgKvkManager) settleRewardsAndLaunchBatchReturn() {
 	// 1. 导出个人积分榜并逐名发送赛季参与奖与榜首额外奖励邮件
 	slgKvkConfig := slgKvkManager.firstSeasonCfg()
-	players, _ := slgKvkManager.rankService.ExportSnapshot()
+	players, _ := slgKvkManager.rankService.CallRankActorExportSnapshot()
 	for playerIndex, playerMeta := range players {
 		rankPosition := playerIndex + 1
 		attachments := []*rpcpb.CenterMailAttachment{
@@ -261,7 +261,7 @@ func (slgKvkManager *SlgKvkManager) settleRewardsAndLaunchBatchReturn() {
 				Count:  int64(slgKvkConfig.Top1RewardCount),
 			})
 		}
-		_, _ = slgKvkManager.mailService.HandleSendMail(&rpcpb.CenterSendMailAsk{
+		_, _ = slgKvkManager.mailService.CallMailActorSend(&rpcpb.CenterSendMailAsk{
 			ReceiverId:  playerMeta.EntityID,
 			Category:    int32(clientpb.MailCategory_MAIL_CATEGORY_SYSTEM),
 			Title:       "KvK 跨服王座争霸赛季结算奖励",
@@ -314,7 +314,7 @@ func (slgKvkManager *SlgKvkManager) HandleQueryKvkSeasonInfo(
 	if kvkServerID <= 0 {
 		kvkServerID = 1001
 	}
-	players, _ := slgKvkManager.rankService.ExportSnapshot()
+	players, _ := slgKvkManager.rankService.CallRankActorExportSnapshot()
 	var myScore int64
 	for _, playerMeta := range players {
 		if playerMeta.EntityID == kvkActorGetInfoAsk.GetPlayerId() {

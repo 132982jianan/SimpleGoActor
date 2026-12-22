@@ -105,6 +105,9 @@ func (slgMapManager *SlgMapManager) HandleInitMap(
 			mapState.AoiCells[cellX][cellY] = model.NewSlgAoiCell()
 		}
 	}
+	if slgMapManager.slgMapPersistManager != nil {
+		slgMapManager.slgMapPersistManager.Start(mapState)
+	}
 
 	// 2. 从本服独占库恢复全部已持久化地图实体与在外部队（重启零丢失）
 	if mongo.Db.DbSlgMapObj != nil {
@@ -312,7 +315,7 @@ func (slgMapManager *SlgMapManager) AddObjToState(mapState *mapactor.SlgMapActor
 		delete(mapState.DirtyObjIDs, mapObj.ObjID)
 		delete(mapState.DeletedObjIDs, mapObj.ObjID)
 		if slgMapManager.slgMapPersistManager != nil {
-			slgMapManager.slgMapPersistManager.RecordObjInsert(mapObj, false)
+			slgMapManager.slgMapPersistManager.RecordObjInsert(mapState, mapObj, false)
 		}
 	}
 }
@@ -343,7 +346,7 @@ func (slgMapManager *SlgMapManager) RemoveObjFromState(mapState *mapactor.SlgMap
 	delete(mapState.DirtyObjIDs, objID)
 	delete(mapState.DeletedObjIDs, objID)
 	if slgMapManager.slgMapPersistManager != nil {
-		slgMapManager.slgMapPersistManager.RecordObjDelete(objID, false)
+		slgMapManager.slgMapPersistManager.RecordObjDelete(mapState, objID, false)
 	}
 	slgMapManager.BroadcastObjLeave(mapState, cellX, cellY, objID)
 	return mapObj
@@ -360,7 +363,7 @@ func (slgMapManager *SlgMapManager) AddTroopToState(mapState *mapactor.SlgMapAct
 		delete(mapState.DirtyTroopIDs, troop.TroopID)
 		delete(mapState.DeletedTroopIDs, troop.TroopID)
 		if slgMapManager.slgMapPersistManager != nil {
-			slgMapManager.slgMapPersistManager.RecordTroopInsert(troop)
+			slgMapManager.slgMapPersistManager.RecordTroopInsert(mapState, troop)
 		}
 	}
 }
@@ -387,7 +390,7 @@ func (slgMapManager *SlgMapManager) RemoveTroopFromState(mapState *mapactor.SlgM
 		delete(mapState.DirtyTroopIDs, troopID)
 		delete(mapState.DeletedTroopIDs, troopID)
 		if slgMapManager.slgMapPersistManager != nil {
-			slgMapManager.slgMapPersistManager.RecordTroopDelete(troopID)
+			slgMapManager.slgMapPersistManager.RecordTroopDelete(mapState, troopID)
 		}
 	}
 	slgMapManager.BroadcastTroopLeave(mapState, cellX, cellY, troopID)
@@ -513,7 +516,7 @@ func (slgMapManager *SlgMapManager) HandleEnsureMapCity(
 	}
 	slgMapManager.AddObjToState(mapState, cityObj, false)
 	if slgMapManager.slgMapPersistManager != nil {
-		slgMapManager.slgMapPersistManager.RecordObjInsert(cityObj, true)
+		slgMapManager.slgMapPersistManager.RecordObjInsert(mapState, cityObj, true)
 	}
 	cellX, cellY := slgMapManager.aoiCellOf(placeX, placeY)
 	slgMapManager.BroadcastObjEnter(mapState, cellX, cellY, cityObj)
@@ -550,7 +553,7 @@ func (slgMapManager *SlgMapManager) HandleRemoveMapCity(
 	// 2. 从全图状态与 AOI 桶摘除主城并触发异步删除立即落盘
 	removedObj := slgMapManager.RemoveObjFromState(mapState, cityObjID)
 	if removedObj != nil && slgMapManager.slgMapPersistManager != nil {
-		slgMapManager.slgMapPersistManager.RecordObjDelete(cityObjID, true)
+		slgMapManager.slgMapPersistManager.RecordObjDelete(mapState, cityObjID, true)
 	}
 	return &rpcpb.SlgMapRemoveCityAnswer{Ok: true}, nil
 }
@@ -570,7 +573,7 @@ func (slgMapManager *SlgMapManager) HandleSetMapCityShadow(
 		cityObj.UpdatedAt = clock.NowMillis()
 		// 2. 投递持久化更新并向所在 AOI 桶广播主城最新外观状态
 		if slgMapManager.slgMapPersistManager != nil {
-			slgMapManager.slgMapPersistManager.RecordObjUpdate(cityObj, true)
+			slgMapManager.slgMapPersistManager.RecordObjUpdate(mapState, cityObj, true)
 		}
 		cellX, cellY := slgMapManager.aoiCellOf(cityObj.X, cityObj.Y)
 		slgMapManager.BroadcastObjEnter(mapState, cellX, cellY, cityObj)
@@ -695,7 +698,7 @@ func (slgMapManager *SlgMapManager) MoveCityObjAtomically(
 	delete(mapState.DirtyObjIDs, cityObj.ObjID)
 	delete(mapState.DeletedObjIDs, cityObj.ObjID)
 	if slgMapManager.slgMapPersistManager != nil {
-		slgMapManager.slgMapPersistManager.RecordObjUpdate(cityObj, true)
+		slgMapManager.slgMapPersistManager.RecordObjUpdate(mapState, cityObj, true)
 	}
 	slgMapManager.BroadcastObjEnter(mapState, newCellX, newCellY, cityObj)
 
@@ -710,7 +713,7 @@ func (slgMapManager *SlgMapManager) ClearAttackWarning(mapState *mapactor.SlgMap
 	if defenderPlayerID <= 0 || attackerTroopID <= 0 || slgMapManager.playerService == nil {
 		return
 	}
-	slgMapManager.playerService.PushProtoToPlayer(defenderPlayerID, clientpb.MsgId_SLG_ATTACK_WARN_PUSH, &clientpb.SlgAttackWarnPush{
+	slgMapManager.playerService.PostPlayerActorPushProto(defenderPlayerID, clientpb.MsgId_SLG_ATTACK_WARN_PUSH, &clientpb.SlgAttackWarnPush{
 		ServerId:        mapState.ServerID,
 		AttackerTroopId: attackerTroopID,
 		Active:          false,
@@ -915,7 +918,7 @@ func (slgMapManager *SlgMapManager) HandleSubscribeMapViewport(
 			}
 		}
 	}
-	slgMapManager.playerService.PushProtoToPlayer(playerID, clientpb.MsgId_SLG_VIEWPORT_SNAPSHOT_PUSH, snapshot)
+	slgMapManager.playerService.PostPlayerActorPushProto(playerID, clientpb.MsgId_SLG_VIEWPORT_SNAPSHOT_PUSH, snapshot)
 	return &rpcpb.SlgMapViewportSubscribeAnswer{Ok: true}, nil
 }
 
@@ -1136,7 +1139,7 @@ func (slgMapManager *SlgMapManager) pushMacroSnapshotToPlayers(mapState *mapacto
 		return
 	}
 	for _, playerID := range playerIDs {
-		slgMapManager.playerService.PushRawToPlayer(playerID, int32(clientpb.MsgId_SLG_MACRO_MAP_PUSH), snapshotBytes)
+		slgMapManager.playerService.PostPlayerActorPushRaw(playerID, int32(clientpb.MsgId_SLG_MACRO_MAP_PUSH), snapshotBytes)
 	}
 }
 
@@ -1172,7 +1175,7 @@ func (slgMapManager *SlgMapManager) HandleShutdownMap(slgMapActor *mapactor.SlgM
 	}
 	// 2. 停止异步刷盘定时器、同步排空全部待写变更并关闭 SlgMapActor
 	if slgMapManager.slgMapPersistManager != nil {
-		slgMapManager.slgMapPersistManager.StopAndDrain()
+		slgMapManager.slgMapPersistManager.StopAndDrain(slgMapActor.State)
 	}
 	slgMapActor.Close()
 	return &rpcpb.SlgMapShutdownAnswer{Ok: true}, nil
@@ -1235,7 +1238,7 @@ func (slgMapManager *SlgMapManager) pushDeltaToWatchers(watchers map[int64]bool,
 		return
 	}
 	for playerID := range watchers {
-		slgMapManager.playerService.PushRawToPlayer(playerID, int32(clientpb.MsgId_SLG_MAP_DELTA_PUSH), deltaBytes)
+		slgMapManager.playerService.PostPlayerActorPushRaw(playerID, int32(clientpb.MsgId_SLG_MAP_DELTA_PUSH), deltaBytes)
 	}
 }
 

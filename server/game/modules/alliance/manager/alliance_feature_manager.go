@@ -260,7 +260,7 @@ func (allianceFeatureManager *AllianceFeatureManager) HandleFlagBuild(playerActo
 	}
 
 	// 3. 在本服大地图落位领地建筑，落点失败则异步回滚已预占配额并回发结果
-	mapObjectID, errorCode := allianceFeatureManager.slgWorldService.PlaceAllianceFlag(
+	mapObjectID, errorCode := allianceFeatureManager.slgWorldService.CallSlgMapActorPlaceFlag(
 		playerEntity.Doc.PlayerID, playerEntity.Doc.Nickname, playerEntity.Doc.AllianceID, playerEntity.Doc.AllianceTag,
 		playerEntity.Doc.HomeSectorID, mapObjectType, allianceFlagBuildReq.GetX(), allianceFlagBuildReq.GetY(),
 	)

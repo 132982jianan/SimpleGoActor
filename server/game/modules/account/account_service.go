@@ -50,9 +50,9 @@ func (accountService *AccountService) Stop() error {
 // ==================== 实现 sessionmgr.SessionEventListener ====================
 
 /*
-功能: NotifySessionClosed 通知账号与玩家领域指定 WebSocket 会话已断开连接
+功能: CallAccountActorSessionClosed 同步调用 AccountActor 或 PlayerActor 处理 WebSocket 会话断开下线
 */
-func (accountService *AccountService) NotifySessionClosed(sessionID int64, accountName string, playerID int64) {
+func (accountService *AccountService) CallAccountActorSessionClosed(sessionID int64, accountName string, playerID int64) {
 	// 1. 已绑定账号时优先经 AccountActor 串行处理断线与玩家离线
 	if accountName != "" {
 		_, _ = actor.CallProto[*rpcpb.AccountSessionClosedAnswer](
@@ -73,9 +73,9 @@ func (accountService *AccountService) NotifySessionClosed(sessionID int64, accou
 }
 
 /*
-功能: NotifyPlayerClientMsg 将已认证会话收到的业务上行消息转发至对应 PlayerActor 邮箱
+功能: PostPlayerActorClientMsg 异步将已认证会话收到的业务上行消息投递至对应 PlayerActor 邮箱
 */
-func (accountService *AccountService) NotifyPlayerClientMsg(playerID int64, sessionID int64, msgID int32, seq int32, body []byte) {
+func (accountService *AccountService) PostPlayerActorClientMsg(playerID int64, sessionID int64, msgID int32, seq int32, body []byte) {
 	_ = actor.PostProto(
 		playeractor.PlayerActorID{PlayerID: playerID},
 		&rpcpb.PlayerClientMsgAsk{
@@ -97,9 +97,9 @@ func (accountService *AccountService) HandlePlayerLoginRequest(sessionActor *ses
 }
 
 /*
-功能: RequestKickAccount 跨服互踢入口（GameRpc.KickAccount 调用）
+功能: CallAccountActorKick 同步调用 AccountActor 执行跨服互踢驱逐旧会话（GameRpc.KickAccount 调用）
 */
-func (accountService *AccountService) RequestKickAccount(accountName string, reason string) bool {
+func (accountService *AccountService) CallAccountActorKick(accountName string, reason string) bool {
 	if strings.TrimSpace(accountName) == "" {
 		return true
 	}

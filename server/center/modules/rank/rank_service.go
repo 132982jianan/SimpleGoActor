@@ -74,9 +74,9 @@ func (rankService *RankService) HandleShutdownCrossRank(rankActor *rankactor.Ran
 }
 
 /*
-功能: HandleReportScore 上报 KvK 个人/联盟/区服阵营积分
+功能: CallRankActorAddScore 同步调用 RankActor 上报 KvK 个人/联盟/区服阵营积分
 */
-func (rankService *RankService) HandleReportScore(centerKvkReportScoreAsk *rpcpb.CenterKvkReportScoreAsk) (int64, error) {
+func (rankService *RankService) CallRankActorAddScore(centerKvkReportScoreAsk *rpcpb.CenterKvkReportScoreAsk) (int64, error) {
 	// 1. 将个人、联盟与区服阵营增量积分投递至 RankActor 串行累加
 	rankActorAddScoreAnswer, err := actor.CallProto[*rpcpb.RankActorAddScoreAnswer](
 		rankactor.RankActorID{},
@@ -100,9 +100,9 @@ func (rankService *RankService) HandleReportScore(centerKvkReportScoreAsk *rpcpb
 }
 
 /*
-功能: HandleQueryRank 查询 KvK 跨服排行榜 Top-N 与自身名次
+功能: CallRankActorQuery 同步调用 RankActor 查询 KvK 跨服排行榜 Top-N 与自身名次
 */
-func (rankService *RankService) HandleQueryRank(centerCrossRankQueryAsk *rpcpb.CenterCrossRankQueryAsk) (*rpcpb.CenterCrossRankQueryAnswer, error) {
+func (rankService *RankService) CallRankActorQuery(centerCrossRankQueryAsk *rpcpb.CenterCrossRankQueryAsk) (*rpcpb.CenterCrossRankQueryAnswer, error) {
 	// 1. 向 RankActor 查询指定榜单的 Top-N 条目与自身排名
 	rankActorQueryAnswer, err := actor.CallProto[*rpcpb.RankActorQueryAnswer](
 		rankactor.RankActorID{},
@@ -124,9 +124,9 @@ func (rankService *RankService) HandleQueryRank(centerCrossRankQueryAsk *rpcpb.C
 }
 
 /*
-功能: ExportSnapshot 导出当前全部 KvK 榜单快照（供 KvK 赛季结算与信息面板读取）
+功能: CallRankActorExportSnapshot 同步调用 RankActor 导出当前全部 KvK 榜单快照（供 KvK 赛季结算与信息面板读取）
 */
-func (rankService *RankService) ExportSnapshot() ([]rankmodel.RankMeta, []rankmodel.RankMeta) {
+func (rankService *RankService) CallRankActorExportSnapshot() ([]rankmodel.RankMeta, []rankmodel.RankMeta) {
 	// 1. 从 RankActor 导出个人榜与区服榜原始有序快照
 	rankActorExportAnswer, err := actor.CallProto[*rpcpb.RankActorExportAnswer](
 		rankactor.RankActorID{},
@@ -165,9 +165,9 @@ func (rankService *RankService) ExportSnapshot() ([]rankmodel.RankMeta, []rankmo
 }
 
 /*
-功能: ResetAll 重置新赛季 KvK 三榜
+功能: CallRankActorResetAll 同步调用 RankActor 重置新赛季 KvK 三榜
 */
-func (rankService *RankService) ResetAll() {
+func (rankService *RankService) CallRankActorResetAll() {
 	_, _ = actor.CallProto[*rpcpb.RankActorResetAnswer](
 		rankactor.RankActorID{},
 		&rpcpb.RankActorResetAsk{},

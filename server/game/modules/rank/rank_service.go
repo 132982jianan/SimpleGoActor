@@ -121,9 +121,9 @@ func (rankService *RankService) HandleShutdownServerRank(serverRankActor *rankac
 }
 
 /*
-功能: PostUpdateScore 异步更新本服跳表分值（战力/击杀/联盟战力）
+功能: PostServerRankActorUpsert 异步向 ServerRankActor 投递更新本服跳表分值（战力/击杀/联盟战力）
 */
-func (rankService *RankService) PostUpdateScore(rankType clientpb.RankType, entityID int64, name string, tag string, sectorID int32, score int64) {
+func (rankService *RankService) PostServerRankActorUpsert(rankType clientpb.RankType, entityID int64, name string, tag string, sectorID int32, score int64) {
 	_ = actor.PostProto(rankService.actorID(), &rpcpb.ServerRankUpsertAsk{
 		RankType: int32(rankType),
 		EntityId: entityID,
@@ -135,9 +135,9 @@ func (rankService *RankService) PostUpdateScore(rankType clientpb.RankType, enti
 }
 
 /*
-功能: PostRemovePlayer 迁服时从本服跳表摘除玩家条目
+功能: PostServerRankActorDelete 迁服时异步向 ServerRankActor 投递摘除玩家条目
 */
-func (rankService *RankService) PostRemovePlayer(playerID int64) {
+func (rankService *RankService) PostServerRankActorDelete(playerID int64) {
 	_ = actor.PostProto(rankService.actorID(), &rpcpb.ServerRankDeleteAsk{
 		RankType: 0,
 		EntityId: playerID,
@@ -173,7 +173,14 @@ func (rankService *RankService) QueryRank(rankType clientpb.RankType, topN int32
 		return &rankListResp
 	}
 
-	// 3. 本服常规榜单直接调用进程内 ServerRankActor 内存跳表查询
+	// 3. 本服常规榜单直接同步调用进程内 ServerRankActor 内存跳表查询
+	return rankService.CallServerRankActorQuery(rankType, topN, entityID)
+}
+
+/*
+功能: CallServerRankActorQuery 同步调用本服 ServerRankActor 查询内存跳表 Top-N 与自身名次
+*/
+func (rankService *RankService) CallServerRankActorQuery(rankType clientpb.RankType, topN int32, entityID int64) *clientpb.RankListResp {
 	serverRankQueryAnswer, err := actor.CallProto[*rpcpb.ServerRankQueryAnswer](
 		rankService.actorID(),
 		&rpcpb.ServerRankQueryAsk{

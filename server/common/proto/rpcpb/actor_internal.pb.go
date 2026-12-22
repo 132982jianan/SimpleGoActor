@@ -5833,6 +5833,806 @@ func (x *SlgRallyShutdownAnswer) GetOk() bool {
 	return false
 }
 
+// 向联盟集结索引 Actor 登记新创建的活跃集结 ID
+type SlgRallyMgrRegisterAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RallyId       int64                  `protobuf:"varint,1,opt,name=rally_id,json=rallyId,proto3" json:"rally_id,omitempty"` // 集结房间ID
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgRallyMgrRegisterAsk) Reset() {
+	*x = SlgRallyMgrRegisterAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[104]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgRallyMgrRegisterAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgRallyMgrRegisterAsk) ProtoMessage() {}
+
+func (x *SlgRallyMgrRegisterAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[104]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgRallyMgrRegisterAsk.ProtoReflect.Descriptor instead.
+func (*SlgRallyMgrRegisterAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{104}
+}
+
+func (x *SlgRallyMgrRegisterAsk) GetRallyId() int64 {
+	if x != nil {
+		return x.RallyId
+	}
+	return 0
+}
+
+type SlgRallyMgrRegisterAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否登记成功
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgRallyMgrRegisterAnswer) Reset() {
+	*x = SlgRallyMgrRegisterAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[105]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgRallyMgrRegisterAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgRallyMgrRegisterAnswer) ProtoMessage() {}
+
+func (x *SlgRallyMgrRegisterAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[105]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgRallyMgrRegisterAnswer.ProtoReflect.Descriptor instead.
+func (*SlgRallyMgrRegisterAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{105}
+}
+
+func (x *SlgRallyMgrRegisterAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+// 从联盟集结索引 Actor 移除已发车、解散或关闭的集结 ID
+type SlgRallyMgrUnregisterAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RallyId       int64                  `protobuf:"varint,1,opt,name=rally_id,json=rallyId,proto3" json:"rally_id,omitempty"` // 集结房间ID
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgRallyMgrUnregisterAsk) Reset() {
+	*x = SlgRallyMgrUnregisterAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[106]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgRallyMgrUnregisterAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgRallyMgrUnregisterAsk) ProtoMessage() {}
+
+func (x *SlgRallyMgrUnregisterAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[106]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgRallyMgrUnregisterAsk.ProtoReflect.Descriptor instead.
+func (*SlgRallyMgrUnregisterAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{106}
+}
+
+func (x *SlgRallyMgrUnregisterAsk) GetRallyId() int64 {
+	if x != nil {
+		return x.RallyId
+	}
+	return 0
+}
+
+type SlgRallyMgrUnregisterAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否移除成功
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgRallyMgrUnregisterAnswer) Reset() {
+	*x = SlgRallyMgrUnregisterAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[107]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgRallyMgrUnregisterAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgRallyMgrUnregisterAnswer) ProtoMessage() {}
+
+func (x *SlgRallyMgrUnregisterAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[107]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgRallyMgrUnregisterAnswer.ProtoReflect.Descriptor instead.
+func (*SlgRallyMgrUnregisterAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{107}
+}
+
+func (x *SlgRallyMgrUnregisterAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+// 查询指定联盟当前登记的全部活跃集结 ID 列表
+type SlgRallyMgrListAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgRallyMgrListAsk) Reset() {
+	*x = SlgRallyMgrListAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[108]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgRallyMgrListAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgRallyMgrListAsk) ProtoMessage() {}
+
+func (x *SlgRallyMgrListAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[108]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgRallyMgrListAsk.ProtoReflect.Descriptor instead.
+func (*SlgRallyMgrListAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{108}
+}
+
+type SlgRallyMgrListAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`                                    // 是否查询成功
+	RallyIds      []int64                `protobuf:"varint,2,rep,packed,name=rally_ids,json=rallyIds,proto3" json:"rally_ids,omitempty"` // 活跃集结房间ID列表
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgRallyMgrListAnswer) Reset() {
+	*x = SlgRallyMgrListAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[109]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgRallyMgrListAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgRallyMgrListAnswer) ProtoMessage() {}
+
+func (x *SlgRallyMgrListAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[109]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgRallyMgrListAnswer.ProtoReflect.Descriptor instead.
+func (*SlgRallyMgrListAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{109}
+}
+
+func (x *SlgRallyMgrListAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *SlgRallyMgrListAnswer) GetRallyIds() []int64 {
+	if x != nil {
+		return x.RallyIds
+	}
+	return nil
+}
+
+// 优雅停服关闭 SlgRallyMgrActor
+type SlgRallyMgrShutdownAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgRallyMgrShutdownAsk) Reset() {
+	*x = SlgRallyMgrShutdownAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[110]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgRallyMgrShutdownAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgRallyMgrShutdownAsk) ProtoMessage() {}
+
+func (x *SlgRallyMgrShutdownAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[110]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgRallyMgrShutdownAsk.ProtoReflect.Descriptor instead.
+func (*SlgRallyMgrShutdownAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{110}
+}
+
+type SlgRallyMgrShutdownAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgRallyMgrShutdownAnswer) Reset() {
+	*x = SlgRallyMgrShutdownAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[111]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgRallyMgrShutdownAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgRallyMgrShutdownAnswer) ProtoMessage() {}
+
+func (x *SlgRallyMgrShutdownAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[111]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgRallyMgrShutdownAnswer.ProtoReflect.Descriptor instead.
+func (*SlgRallyMgrShutdownAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{111}
+}
+
+func (x *SlgRallyMgrShutdownAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+// 签发 30 秒一次性跨服切服登录票据并惰性清理过期条目
+type SlgTransferTokenIssueAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Account       string                 `protobuf:"bytes,1,opt,name=account,proto3" json:"account,omitempty"`                                  // 玩家登录账号名
+	PlayerId      int64                  `protobuf:"varint,2,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`               // 玩家唯一ID
+	HomeSectorId  int32                  `protobuf:"varint,3,opt,name=home_sector_id,json=homeSectorId,proto3" json:"home_sector_id,omitempty"` // 玩家归属常驻区服ID
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgTransferTokenIssueAsk) Reset() {
+	*x = SlgTransferTokenIssueAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[112]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgTransferTokenIssueAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgTransferTokenIssueAsk) ProtoMessage() {}
+
+func (x *SlgTransferTokenIssueAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[112]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgTransferTokenIssueAsk.ProtoReflect.Descriptor instead.
+func (*SlgTransferTokenIssueAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{112}
+}
+
+func (x *SlgTransferTokenIssueAsk) GetAccount() string {
+	if x != nil {
+		return x.Account
+	}
+	return ""
+}
+
+func (x *SlgTransferTokenIssueAsk) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *SlgTransferTokenIssueAsk) GetHomeSectorId() int32 {
+	if x != nil {
+		return x.HomeSectorId
+	}
+	return 0
+}
+
+type SlgTransferTokenIssueAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`      // 是否签发成功
+	Token         string                 `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"` // 一次性切服票据字符串
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgTransferTokenIssueAnswer) Reset() {
+	*x = SlgTransferTokenIssueAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[113]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgTransferTokenIssueAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgTransferTokenIssueAnswer) ProtoMessage() {}
+
+func (x *SlgTransferTokenIssueAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[113]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgTransferTokenIssueAnswer.ProtoReflect.Descriptor instead.
+func (*SlgTransferTokenIssueAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{113}
+}
+
+func (x *SlgTransferTokenIssueAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *SlgTransferTokenIssueAnswer) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+// 只读查询跨服切服登录票据对应的账号信息（不核销票据）
+type SlgTransferTokenPeekAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"` // 一次性切服票据字符串
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgTransferTokenPeekAsk) Reset() {
+	*x = SlgTransferTokenPeekAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[114]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgTransferTokenPeekAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgTransferTokenPeekAsk) ProtoMessage() {}
+
+func (x *SlgTransferTokenPeekAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[114]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgTransferTokenPeekAsk.ProtoReflect.Descriptor instead.
+func (*SlgTransferTokenPeekAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{114}
+}
+
+func (x *SlgTransferTokenPeekAsk) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+type SlgTransferTokenPeekAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`                                           // 票据是否存在且未过期
+	Token         string                 `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`                                      // 票据字符串
+	Account       string                 `protobuf:"bytes,3,opt,name=account,proto3" json:"account,omitempty"`                                  // 玩家登录账号名
+	PlayerId      int64                  `protobuf:"varint,4,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`               // 玩家唯一ID
+	HomeSectorId  int32                  `protobuf:"varint,5,opt,name=home_sector_id,json=homeSectorId,proto3" json:"home_sector_id,omitempty"` // 玩家归属常驻区服ID
+	ExpireAtMs    int64                  `protobuf:"varint,6,opt,name=expire_at_ms,json=expireAtMs,proto3" json:"expire_at_ms,omitempty"`       // 票据失效逻辑时间戳（毫秒）
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgTransferTokenPeekAnswer) Reset() {
+	*x = SlgTransferTokenPeekAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[115]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgTransferTokenPeekAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgTransferTokenPeekAnswer) ProtoMessage() {}
+
+func (x *SlgTransferTokenPeekAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[115]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgTransferTokenPeekAnswer.ProtoReflect.Descriptor instead.
+func (*SlgTransferTokenPeekAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{115}
+}
+
+func (x *SlgTransferTokenPeekAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *SlgTransferTokenPeekAnswer) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+func (x *SlgTransferTokenPeekAnswer) GetAccount() string {
+	if x != nil {
+		return x.Account
+	}
+	return ""
+}
+
+func (x *SlgTransferTokenPeekAnswer) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *SlgTransferTokenPeekAnswer) GetHomeSectorId() int32 {
+	if x != nil {
+		return x.HomeSectorId
+	}
+	return 0
+}
+
+func (x *SlgTransferTokenPeekAnswer) GetExpireAtMs() int64 {
+	if x != nil {
+		return x.ExpireAtMs
+	}
+	return 0
+}
+
+// 原子核销一次性跨服切服登录票据（仅允许消费一次，过期无效）
+type SlgTransferTokenConsumeAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"` // 一次性切服票据字符串
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgTransferTokenConsumeAsk) Reset() {
+	*x = SlgTransferTokenConsumeAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[116]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgTransferTokenConsumeAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgTransferTokenConsumeAsk) ProtoMessage() {}
+
+func (x *SlgTransferTokenConsumeAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[116]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgTransferTokenConsumeAsk.ProtoReflect.Descriptor instead.
+func (*SlgTransferTokenConsumeAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{116}
+}
+
+func (x *SlgTransferTokenConsumeAsk) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+type SlgTransferTokenConsumeAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`                                           // 票据是否核销成功
+	Token         string                 `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`                                      // 票据字符串
+	Account       string                 `protobuf:"bytes,3,opt,name=account,proto3" json:"account,omitempty"`                                  // 玩家登录账号名
+	PlayerId      int64                  `protobuf:"varint,4,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`               // 玩家唯一ID
+	HomeSectorId  int32                  `protobuf:"varint,5,opt,name=home_sector_id,json=homeSectorId,proto3" json:"home_sector_id,omitempty"` // 玩家归属常驻区服ID
+	ExpireAtMs    int64                  `protobuf:"varint,6,opt,name=expire_at_ms,json=expireAtMs,proto3" json:"expire_at_ms,omitempty"`       // 票据失效逻辑时间戳（毫秒）
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgTransferTokenConsumeAnswer) Reset() {
+	*x = SlgTransferTokenConsumeAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[117]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgTransferTokenConsumeAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgTransferTokenConsumeAnswer) ProtoMessage() {}
+
+func (x *SlgTransferTokenConsumeAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[117]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgTransferTokenConsumeAnswer.ProtoReflect.Descriptor instead.
+func (*SlgTransferTokenConsumeAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{117}
+}
+
+func (x *SlgTransferTokenConsumeAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *SlgTransferTokenConsumeAnswer) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+func (x *SlgTransferTokenConsumeAnswer) GetAccount() string {
+	if x != nil {
+		return x.Account
+	}
+	return ""
+}
+
+func (x *SlgTransferTokenConsumeAnswer) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *SlgTransferTokenConsumeAnswer) GetHomeSectorId() int32 {
+	if x != nil {
+		return x.HomeSectorId
+	}
+	return 0
+}
+
+func (x *SlgTransferTokenConsumeAnswer) GetExpireAtMs() int64 {
+	if x != nil {
+		return x.ExpireAtMs
+	}
+	return 0
+}
+
+// 优雅停服关闭 SlgTransferActor
+type SlgTransferShutdownAsk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgTransferShutdownAsk) Reset() {
+	*x = SlgTransferShutdownAsk{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[118]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgTransferShutdownAsk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgTransferShutdownAsk) ProtoMessage() {}
+
+func (x *SlgTransferShutdownAsk) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[118]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgTransferShutdownAsk.ProtoReflect.Descriptor instead.
+func (*SlgTransferShutdownAsk) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{118}
+}
+
+type SlgTransferShutdownAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否完成
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlgTransferShutdownAnswer) Reset() {
+	*x = SlgTransferShutdownAnswer{}
+	mi := &file_rpc_actor_internal_proto_msgTypes[119]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlgTransferShutdownAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlgTransferShutdownAnswer) ProtoMessage() {}
+
+func (x *SlgTransferShutdownAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_rpc_actor_internal_proto_msgTypes[119]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlgTransferShutdownAnswer.ProtoReflect.Descriptor instead.
+func (*SlgTransferShutdownAnswer) Descriptor() ([]byte, []int) {
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{119}
+}
+
+func (x *SlgTransferShutdownAnswer) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
 // 创建新实时战局并触发第 0 拍开战被动技能
 type SlgBattleCreateAsk struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -5843,7 +6643,7 @@ type SlgBattleCreateAsk struct {
 
 func (x *SlgBattleCreateAsk) Reset() {
 	*x = SlgBattleCreateAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[104]
+	mi := &file_rpc_actor_internal_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5855,7 +6655,7 @@ func (x *SlgBattleCreateAsk) String() string {
 func (*SlgBattleCreateAsk) ProtoMessage() {}
 
 func (x *SlgBattleCreateAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[104]
+	mi := &file_rpc_actor_internal_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5868,7 +6668,7 @@ func (x *SlgBattleCreateAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SlgBattleCreateAsk.ProtoReflect.Descriptor instead.
 func (*SlgBattleCreateAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{104}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *SlgBattleCreateAsk) GetPayloadJson() []byte {
@@ -5887,7 +6687,7 @@ type SlgBattleCreateAnswer struct {
 
 func (x *SlgBattleCreateAnswer) Reset() {
 	*x = SlgBattleCreateAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[105]
+	mi := &file_rpc_actor_internal_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5899,7 +6699,7 @@ func (x *SlgBattleCreateAnswer) String() string {
 func (*SlgBattleCreateAnswer) ProtoMessage() {}
 
 func (x *SlgBattleCreateAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[105]
+	mi := &file_rpc_actor_internal_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5912,7 +6712,7 @@ func (x *SlgBattleCreateAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SlgBattleCreateAnswer.ProtoReflect.Descriptor instead.
 func (*SlgBattleCreateAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{105}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *SlgBattleCreateAnswer) GetOk() bool {
@@ -5932,7 +6732,7 @@ type SlgBattleReinforceAsk struct {
 
 func (x *SlgBattleReinforceAsk) Reset() {
 	*x = SlgBattleReinforceAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[106]
+	mi := &file_rpc_actor_internal_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5944,7 +6744,7 @@ func (x *SlgBattleReinforceAsk) String() string {
 func (*SlgBattleReinforceAsk) ProtoMessage() {}
 
 func (x *SlgBattleReinforceAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[106]
+	mi := &file_rpc_actor_internal_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5957,7 +6757,7 @@ func (x *SlgBattleReinforceAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SlgBattleReinforceAsk.ProtoReflect.Descriptor instead.
 func (*SlgBattleReinforceAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{106}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{122}
 }
 
 func (x *SlgBattleReinforceAsk) GetParticipantJson() []byte {
@@ -5976,7 +6776,7 @@ type SlgBattleReinforceAnswer struct {
 
 func (x *SlgBattleReinforceAnswer) Reset() {
 	*x = SlgBattleReinforceAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[107]
+	mi := &file_rpc_actor_internal_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5988,7 +6788,7 @@ func (x *SlgBattleReinforceAnswer) String() string {
 func (*SlgBattleReinforceAnswer) ProtoMessage() {}
 
 func (x *SlgBattleReinforceAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[107]
+	mi := &file_rpc_actor_internal_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6001,7 +6801,7 @@ func (x *SlgBattleReinforceAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SlgBattleReinforceAnswer.ProtoReflect.Descriptor instead.
 func (*SlgBattleReinforceAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{107}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{123}
 }
 
 func (x *SlgBattleReinforceAnswer) GetOk() bool {
@@ -6024,7 +6824,7 @@ type SlgBattleRedirectAsk struct {
 
 func (x *SlgBattleRedirectAsk) Reset() {
 	*x = SlgBattleRedirectAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[108]
+	mi := &file_rpc_actor_internal_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6036,7 +6836,7 @@ func (x *SlgBattleRedirectAsk) String() string {
 func (*SlgBattleRedirectAsk) ProtoMessage() {}
 
 func (x *SlgBattleRedirectAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[108]
+	mi := &file_rpc_actor_internal_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6049,7 +6849,7 @@ func (x *SlgBattleRedirectAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SlgBattleRedirectAsk.ProtoReflect.Descriptor instead.
 func (*SlgBattleRedirectAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{108}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{124}
 }
 
 func (x *SlgBattleRedirectAsk) GetUnitEntityId() int64 {
@@ -6089,7 +6889,7 @@ type SlgBattleRedirectAnswer struct {
 
 func (x *SlgBattleRedirectAnswer) Reset() {
 	*x = SlgBattleRedirectAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[109]
+	mi := &file_rpc_actor_internal_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6101,7 +6901,7 @@ func (x *SlgBattleRedirectAnswer) String() string {
 func (*SlgBattleRedirectAnswer) ProtoMessage() {}
 
 func (x *SlgBattleRedirectAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[109]
+	mi := &file_rpc_actor_internal_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6114,7 +6914,7 @@ func (x *SlgBattleRedirectAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SlgBattleRedirectAnswer.ProtoReflect.Descriptor instead.
 func (*SlgBattleRedirectAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{109}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{125}
 }
 
 func (x *SlgBattleRedirectAnswer) GetOk() bool {
@@ -6134,7 +6934,7 @@ type SlgBattleRetreatAsk struct {
 
 func (x *SlgBattleRetreatAsk) Reset() {
 	*x = SlgBattleRetreatAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[110]
+	mi := &file_rpc_actor_internal_proto_msgTypes[126]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6146,7 +6946,7 @@ func (x *SlgBattleRetreatAsk) String() string {
 func (*SlgBattleRetreatAsk) ProtoMessage() {}
 
 func (x *SlgBattleRetreatAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[110]
+	mi := &file_rpc_actor_internal_proto_msgTypes[126]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6159,7 +6959,7 @@ func (x *SlgBattleRetreatAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SlgBattleRetreatAsk.ProtoReflect.Descriptor instead.
 func (*SlgBattleRetreatAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{110}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{126}
 }
 
 func (x *SlgBattleRetreatAsk) GetUnitEntityId() int64 {
@@ -6178,7 +6978,7 @@ type SlgBattleRetreatAnswer struct {
 
 func (x *SlgBattleRetreatAnswer) Reset() {
 	*x = SlgBattleRetreatAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[111]
+	mi := &file_rpc_actor_internal_proto_msgTypes[127]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6190,7 +6990,7 @@ func (x *SlgBattleRetreatAnswer) String() string {
 func (*SlgBattleRetreatAnswer) ProtoMessage() {}
 
 func (x *SlgBattleRetreatAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[111]
+	mi := &file_rpc_actor_internal_proto_msgTypes[127]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6203,7 +7003,7 @@ func (x *SlgBattleRetreatAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SlgBattleRetreatAnswer.ProtoReflect.Descriptor instead.
 func (*SlgBattleRetreatAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{111}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{127}
 }
 
 func (x *SlgBattleRetreatAnswer) GetOk() bool {
@@ -6222,7 +7022,7 @@ type SlgBattleHalfTickAsk struct {
 
 func (x *SlgBattleHalfTickAsk) Reset() {
 	*x = SlgBattleHalfTickAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[112]
+	mi := &file_rpc_actor_internal_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6234,7 +7034,7 @@ func (x *SlgBattleHalfTickAsk) String() string {
 func (*SlgBattleHalfTickAsk) ProtoMessage() {}
 
 func (x *SlgBattleHalfTickAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[112]
+	mi := &file_rpc_actor_internal_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6247,7 +7047,7 @@ func (x *SlgBattleHalfTickAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SlgBattleHalfTickAsk.ProtoReflect.Descriptor instead.
 func (*SlgBattleHalfTickAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{112}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{128}
 }
 
 type SlgBattleHalfTickAnswer struct {
@@ -6259,7 +7059,7 @@ type SlgBattleHalfTickAnswer struct {
 
 func (x *SlgBattleHalfTickAnswer) Reset() {
 	*x = SlgBattleHalfTickAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[113]
+	mi := &file_rpc_actor_internal_proto_msgTypes[129]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6271,7 +7071,7 @@ func (x *SlgBattleHalfTickAnswer) String() string {
 func (*SlgBattleHalfTickAnswer) ProtoMessage() {}
 
 func (x *SlgBattleHalfTickAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[113]
+	mi := &file_rpc_actor_internal_proto_msgTypes[129]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6284,7 +7084,7 @@ func (x *SlgBattleHalfTickAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SlgBattleHalfTickAnswer.ProtoReflect.Descriptor instead.
 func (*SlgBattleHalfTickAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{113}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{129}
 }
 
 func (x *SlgBattleHalfTickAnswer) GetOk() bool {
@@ -6303,7 +7103,7 @@ type SlgBattleForceEndStopAsk struct {
 
 func (x *SlgBattleForceEndStopAsk) Reset() {
 	*x = SlgBattleForceEndStopAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[114]
+	mi := &file_rpc_actor_internal_proto_msgTypes[130]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6315,7 +7115,7 @@ func (x *SlgBattleForceEndStopAsk) String() string {
 func (*SlgBattleForceEndStopAsk) ProtoMessage() {}
 
 func (x *SlgBattleForceEndStopAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[114]
+	mi := &file_rpc_actor_internal_proto_msgTypes[130]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6328,7 +7128,7 @@ func (x *SlgBattleForceEndStopAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SlgBattleForceEndStopAsk.ProtoReflect.Descriptor instead.
 func (*SlgBattleForceEndStopAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{114}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{130}
 }
 
 type SlgBattleForceEndStopAnswer struct {
@@ -6340,7 +7140,7 @@ type SlgBattleForceEndStopAnswer struct {
 
 func (x *SlgBattleForceEndStopAnswer) Reset() {
 	*x = SlgBattleForceEndStopAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[115]
+	mi := &file_rpc_actor_internal_proto_msgTypes[131]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6352,7 +7152,7 @@ func (x *SlgBattleForceEndStopAnswer) String() string {
 func (*SlgBattleForceEndStopAnswer) ProtoMessage() {}
 
 func (x *SlgBattleForceEndStopAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[115]
+	mi := &file_rpc_actor_internal_proto_msgTypes[131]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6365,7 +7165,7 @@ func (x *SlgBattleForceEndStopAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SlgBattleForceEndStopAnswer.ProtoReflect.Descriptor instead.
 func (*SlgBattleForceEndStopAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{115}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{131}
 }
 
 func (x *SlgBattleForceEndStopAnswer) GetOk() bool {
@@ -6384,7 +7184,7 @@ type SlgBattleShutdownAsk struct {
 
 func (x *SlgBattleShutdownAsk) Reset() {
 	*x = SlgBattleShutdownAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[116]
+	mi := &file_rpc_actor_internal_proto_msgTypes[132]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6396,7 +7196,7 @@ func (x *SlgBattleShutdownAsk) String() string {
 func (*SlgBattleShutdownAsk) ProtoMessage() {}
 
 func (x *SlgBattleShutdownAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[116]
+	mi := &file_rpc_actor_internal_proto_msgTypes[132]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6409,7 +7209,7 @@ func (x *SlgBattleShutdownAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SlgBattleShutdownAsk.ProtoReflect.Descriptor instead.
 func (*SlgBattleShutdownAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{116}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{132}
 }
 
 type SlgBattleShutdownAnswer struct {
@@ -6421,7 +7221,7 @@ type SlgBattleShutdownAnswer struct {
 
 func (x *SlgBattleShutdownAnswer) Reset() {
 	*x = SlgBattleShutdownAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[117]
+	mi := &file_rpc_actor_internal_proto_msgTypes[133]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6433,7 +7233,7 @@ func (x *SlgBattleShutdownAnswer) String() string {
 func (*SlgBattleShutdownAnswer) ProtoMessage() {}
 
 func (x *SlgBattleShutdownAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[117]
+	mi := &file_rpc_actor_internal_proto_msgTypes[133]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6446,7 +7246,7 @@ func (x *SlgBattleShutdownAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SlgBattleShutdownAnswer.ProtoReflect.Descriptor instead.
 func (*SlgBattleShutdownAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{117}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{133}
 }
 
 func (x *SlgBattleShutdownAnswer) GetOk() bool {
@@ -6471,7 +7271,7 @@ type ServerRankUpsertAsk struct {
 
 func (x *ServerRankUpsertAsk) Reset() {
 	*x = ServerRankUpsertAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[118]
+	mi := &file_rpc_actor_internal_proto_msgTypes[134]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6483,7 +7283,7 @@ func (x *ServerRankUpsertAsk) String() string {
 func (*ServerRankUpsertAsk) ProtoMessage() {}
 
 func (x *ServerRankUpsertAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[118]
+	mi := &file_rpc_actor_internal_proto_msgTypes[134]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6496,7 +7296,7 @@ func (x *ServerRankUpsertAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerRankUpsertAsk.ProtoReflect.Descriptor instead.
 func (*ServerRankUpsertAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{118}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{134}
 }
 
 func (x *ServerRankUpsertAsk) GetRankType() int32 {
@@ -6550,7 +7350,7 @@ type ServerRankUpsertAnswer struct {
 
 func (x *ServerRankUpsertAnswer) Reset() {
 	*x = ServerRankUpsertAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[119]
+	mi := &file_rpc_actor_internal_proto_msgTypes[135]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6562,7 +7362,7 @@ func (x *ServerRankUpsertAnswer) String() string {
 func (*ServerRankUpsertAnswer) ProtoMessage() {}
 
 func (x *ServerRankUpsertAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[119]
+	mi := &file_rpc_actor_internal_proto_msgTypes[135]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6575,7 +7375,7 @@ func (x *ServerRankUpsertAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerRankUpsertAnswer.ProtoReflect.Descriptor instead.
 func (*ServerRankUpsertAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{119}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{135}
 }
 
 func (x *ServerRankUpsertAnswer) GetOk() bool {
@@ -6596,7 +7396,7 @@ type ServerRankDeleteAsk struct {
 
 func (x *ServerRankDeleteAsk) Reset() {
 	*x = ServerRankDeleteAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[120]
+	mi := &file_rpc_actor_internal_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6608,7 +7408,7 @@ func (x *ServerRankDeleteAsk) String() string {
 func (*ServerRankDeleteAsk) ProtoMessage() {}
 
 func (x *ServerRankDeleteAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[120]
+	mi := &file_rpc_actor_internal_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6621,7 +7421,7 @@ func (x *ServerRankDeleteAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerRankDeleteAsk.ProtoReflect.Descriptor instead.
 func (*ServerRankDeleteAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{120}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{136}
 }
 
 func (x *ServerRankDeleteAsk) GetRankType() int32 {
@@ -6647,7 +7447,7 @@ type ServerRankDeleteAnswer struct {
 
 func (x *ServerRankDeleteAnswer) Reset() {
 	*x = ServerRankDeleteAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[121]
+	mi := &file_rpc_actor_internal_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6659,7 +7459,7 @@ func (x *ServerRankDeleteAnswer) String() string {
 func (*ServerRankDeleteAnswer) ProtoMessage() {}
 
 func (x *ServerRankDeleteAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[121]
+	mi := &file_rpc_actor_internal_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6672,7 +7472,7 @@ func (x *ServerRankDeleteAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerRankDeleteAnswer.ProtoReflect.Descriptor instead.
 func (*ServerRankDeleteAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{121}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{137}
 }
 
 func (x *ServerRankDeleteAnswer) GetOk() bool {
@@ -6694,7 +7494,7 @@ type ServerRankQueryAsk struct {
 
 func (x *ServerRankQueryAsk) Reset() {
 	*x = ServerRankQueryAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[122]
+	mi := &file_rpc_actor_internal_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6706,7 +7506,7 @@ func (x *ServerRankQueryAsk) String() string {
 func (*ServerRankQueryAsk) ProtoMessage() {}
 
 func (x *ServerRankQueryAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[122]
+	mi := &file_rpc_actor_internal_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6719,7 +7519,7 @@ func (x *ServerRankQueryAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerRankQueryAsk.ProtoReflect.Descriptor instead.
 func (*ServerRankQueryAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{122}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{138}
 }
 
 func (x *ServerRankQueryAsk) GetRankType() int32 {
@@ -6753,7 +7553,7 @@ type ServerRankQueryAnswer struct {
 
 func (x *ServerRankQueryAnswer) Reset() {
 	*x = ServerRankQueryAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[123]
+	mi := &file_rpc_actor_internal_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6765,7 +7565,7 @@ func (x *ServerRankQueryAnswer) String() string {
 func (*ServerRankQueryAnswer) ProtoMessage() {}
 
 func (x *ServerRankQueryAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[123]
+	mi := &file_rpc_actor_internal_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6778,7 +7578,7 @@ func (x *ServerRankQueryAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerRankQueryAnswer.ProtoReflect.Descriptor instead.
 func (*ServerRankQueryAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{123}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{139}
 }
 
 func (x *ServerRankQueryAnswer) GetOk() bool {
@@ -6804,7 +7604,7 @@ type ServerRankFlushAsk struct {
 
 func (x *ServerRankFlushAsk) Reset() {
 	*x = ServerRankFlushAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[124]
+	mi := &file_rpc_actor_internal_proto_msgTypes[140]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6816,7 +7616,7 @@ func (x *ServerRankFlushAsk) String() string {
 func (*ServerRankFlushAsk) ProtoMessage() {}
 
 func (x *ServerRankFlushAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[124]
+	mi := &file_rpc_actor_internal_proto_msgTypes[140]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6829,7 +7629,7 @@ func (x *ServerRankFlushAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerRankFlushAsk.ProtoReflect.Descriptor instead.
 func (*ServerRankFlushAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{124}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{140}
 }
 
 type ServerRankFlushAnswer struct {
@@ -6841,7 +7641,7 @@ type ServerRankFlushAnswer struct {
 
 func (x *ServerRankFlushAnswer) Reset() {
 	*x = ServerRankFlushAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[125]
+	mi := &file_rpc_actor_internal_proto_msgTypes[141]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6853,7 +7653,7 @@ func (x *ServerRankFlushAnswer) String() string {
 func (*ServerRankFlushAnswer) ProtoMessage() {}
 
 func (x *ServerRankFlushAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[125]
+	mi := &file_rpc_actor_internal_proto_msgTypes[141]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6866,7 +7666,7 @@ func (x *ServerRankFlushAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerRankFlushAnswer.ProtoReflect.Descriptor instead.
 func (*ServerRankFlushAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{125}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{141}
 }
 
 func (x *ServerRankFlushAnswer) GetOk() bool {
@@ -6885,7 +7685,7 @@ type ServerRankShutdownAsk struct {
 
 func (x *ServerRankShutdownAsk) Reset() {
 	*x = ServerRankShutdownAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[126]
+	mi := &file_rpc_actor_internal_proto_msgTypes[142]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6897,7 +7697,7 @@ func (x *ServerRankShutdownAsk) String() string {
 func (*ServerRankShutdownAsk) ProtoMessage() {}
 
 func (x *ServerRankShutdownAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[126]
+	mi := &file_rpc_actor_internal_proto_msgTypes[142]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6910,7 +7710,7 @@ func (x *ServerRankShutdownAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerRankShutdownAsk.ProtoReflect.Descriptor instead.
 func (*ServerRankShutdownAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{126}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{142}
 }
 
 type ServerRankShutdownAnswer struct {
@@ -6922,7 +7722,7 @@ type ServerRankShutdownAnswer struct {
 
 func (x *ServerRankShutdownAnswer) Reset() {
 	*x = ServerRankShutdownAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[127]
+	mi := &file_rpc_actor_internal_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6934,7 +7734,7 @@ func (x *ServerRankShutdownAnswer) String() string {
 func (*ServerRankShutdownAnswer) ProtoMessage() {}
 
 func (x *ServerRankShutdownAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[127]
+	mi := &file_rpc_actor_internal_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6947,7 +7747,7 @@ func (x *ServerRankShutdownAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerRankShutdownAnswer.ProtoReflect.Descriptor instead.
 func (*ServerRankShutdownAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{127}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{143}
 }
 
 func (x *ServerRankShutdownAnswer) GetOk() bool {
@@ -6971,7 +7771,7 @@ type ServerChatSendAsk struct {
 
 func (x *ServerChatSendAsk) Reset() {
 	*x = ServerChatSendAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[128]
+	mi := &file_rpc_actor_internal_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6983,7 +7783,7 @@ func (x *ServerChatSendAsk) String() string {
 func (*ServerChatSendAsk) ProtoMessage() {}
 
 func (x *ServerChatSendAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[128]
+	mi := &file_rpc_actor_internal_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6996,7 +7796,7 @@ func (x *ServerChatSendAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerChatSendAsk.ProtoReflect.Descriptor instead.
 func (*ServerChatSendAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{128}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{144}
 }
 
 func (x *ServerChatSendAsk) GetSenderId() int64 {
@@ -7044,7 +7844,7 @@ type ServerChatSendAnswer struct {
 
 func (x *ServerChatSendAnswer) Reset() {
 	*x = ServerChatSendAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[129]
+	mi := &file_rpc_actor_internal_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7056,7 +7856,7 @@ func (x *ServerChatSendAnswer) String() string {
 func (*ServerChatSendAnswer) ProtoMessage() {}
 
 func (x *ServerChatSendAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[129]
+	mi := &file_rpc_actor_internal_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7069,7 +7869,7 @@ func (x *ServerChatSendAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerChatSendAnswer.ProtoReflect.Descriptor instead.
 func (*ServerChatSendAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{129}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{145}
 }
 
 func (x *ServerChatSendAnswer) GetOk() bool {
@@ -7095,7 +7895,7 @@ type ServerChatHistoryAsk struct {
 
 func (x *ServerChatHistoryAsk) Reset() {
 	*x = ServerChatHistoryAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[130]
+	mi := &file_rpc_actor_internal_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7107,7 +7907,7 @@ func (x *ServerChatHistoryAsk) String() string {
 func (*ServerChatHistoryAsk) ProtoMessage() {}
 
 func (x *ServerChatHistoryAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[130]
+	mi := &file_rpc_actor_internal_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7120,7 +7920,7 @@ func (x *ServerChatHistoryAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerChatHistoryAsk.ProtoReflect.Descriptor instead.
 func (*ServerChatHistoryAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{130}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{146}
 }
 
 type ServerChatHistoryAnswer struct {
@@ -7133,7 +7933,7 @@ type ServerChatHistoryAnswer struct {
 
 func (x *ServerChatHistoryAnswer) Reset() {
 	*x = ServerChatHistoryAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[131]
+	mi := &file_rpc_actor_internal_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7145,7 +7945,7 @@ func (x *ServerChatHistoryAnswer) String() string {
 func (*ServerChatHistoryAnswer) ProtoMessage() {}
 
 func (x *ServerChatHistoryAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[131]
+	mi := &file_rpc_actor_internal_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7158,7 +7958,7 @@ func (x *ServerChatHistoryAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerChatHistoryAnswer.ProtoReflect.Descriptor instead.
 func (*ServerChatHistoryAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{131}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *ServerChatHistoryAnswer) GetOk() bool {
@@ -7184,7 +7984,7 @@ type ServerChatShutdownAsk struct {
 
 func (x *ServerChatShutdownAsk) Reset() {
 	*x = ServerChatShutdownAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[132]
+	mi := &file_rpc_actor_internal_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7196,7 +7996,7 @@ func (x *ServerChatShutdownAsk) String() string {
 func (*ServerChatShutdownAsk) ProtoMessage() {}
 
 func (x *ServerChatShutdownAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[132]
+	mi := &file_rpc_actor_internal_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7209,7 +8009,7 @@ func (x *ServerChatShutdownAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerChatShutdownAsk.ProtoReflect.Descriptor instead.
 func (*ServerChatShutdownAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{132}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{148}
 }
 
 type ServerChatShutdownAnswer struct {
@@ -7221,7 +8021,7 @@ type ServerChatShutdownAnswer struct {
 
 func (x *ServerChatShutdownAnswer) Reset() {
 	*x = ServerChatShutdownAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[133]
+	mi := &file_rpc_actor_internal_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7233,7 +8033,7 @@ func (x *ServerChatShutdownAnswer) String() string {
 func (*ServerChatShutdownAnswer) ProtoMessage() {}
 
 func (x *ServerChatShutdownAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[133]
+	mi := &file_rpc_actor_internal_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7246,7 +8046,7 @@ func (x *ServerChatShutdownAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerChatShutdownAnswer.ProtoReflect.Descriptor instead.
 func (*ServerChatShutdownAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{133}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{149}
 }
 
 func (x *ServerChatShutdownAnswer) GetOk() bool {
@@ -7266,7 +8066,7 @@ type AllianceMgrListAsk struct {
 
 func (x *AllianceMgrListAsk) Reset() {
 	*x = AllianceMgrListAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[134]
+	mi := &file_rpc_actor_internal_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7278,7 +8078,7 @@ func (x *AllianceMgrListAsk) String() string {
 func (*AllianceMgrListAsk) ProtoMessage() {}
 
 func (x *AllianceMgrListAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[134]
+	mi := &file_rpc_actor_internal_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7291,7 +8091,7 @@ func (x *AllianceMgrListAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceMgrListAsk.ProtoReflect.Descriptor instead.
 func (*AllianceMgrListAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{134}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{150}
 }
 
 func (x *AllianceMgrListAsk) GetKeyword() string {
@@ -7312,7 +8112,7 @@ type AllianceMgrListAnswer struct {
 
 func (x *AllianceMgrListAnswer) Reset() {
 	*x = AllianceMgrListAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[135]
+	mi := &file_rpc_actor_internal_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7324,7 +8124,7 @@ func (x *AllianceMgrListAnswer) String() string {
 func (*AllianceMgrListAnswer) ProtoMessage() {}
 
 func (x *AllianceMgrListAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[135]
+	mi := &file_rpc_actor_internal_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7337,7 +8137,7 @@ func (x *AllianceMgrListAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceMgrListAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceMgrListAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{135}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{151}
 }
 
 func (x *AllianceMgrListAnswer) GetOk() bool {
@@ -7377,7 +8177,7 @@ type AllianceMgrCreateAsk struct {
 
 func (x *AllianceMgrCreateAsk) Reset() {
 	*x = AllianceMgrCreateAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[136]
+	mi := &file_rpc_actor_internal_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7389,7 +8189,7 @@ func (x *AllianceMgrCreateAsk) String() string {
 func (*AllianceMgrCreateAsk) ProtoMessage() {}
 
 func (x *AllianceMgrCreateAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[136]
+	mi := &file_rpc_actor_internal_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7402,7 +8202,7 @@ func (x *AllianceMgrCreateAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceMgrCreateAsk.ProtoReflect.Descriptor instead.
 func (*AllianceMgrCreateAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{136}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *AllianceMgrCreateAsk) GetSectorId() int32 {
@@ -7467,7 +8267,7 @@ type AllianceMgrCreateAnswer struct {
 
 func (x *AllianceMgrCreateAnswer) Reset() {
 	*x = AllianceMgrCreateAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[137]
+	mi := &file_rpc_actor_internal_proto_msgTypes[153]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7479,7 +8279,7 @@ func (x *AllianceMgrCreateAnswer) String() string {
 func (*AllianceMgrCreateAnswer) ProtoMessage() {}
 
 func (x *AllianceMgrCreateAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[137]
+	mi := &file_rpc_actor_internal_proto_msgTypes[153]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7492,7 +8292,7 @@ func (x *AllianceMgrCreateAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceMgrCreateAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceMgrCreateAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{137}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{153}
 }
 
 func (x *AllianceMgrCreateAnswer) GetOk() bool {
@@ -7540,7 +8340,7 @@ type AllianceMgrLookupPlayerAsk struct {
 
 func (x *AllianceMgrLookupPlayerAsk) Reset() {
 	*x = AllianceMgrLookupPlayerAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[138]
+	mi := &file_rpc_actor_internal_proto_msgTypes[154]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7552,7 +8352,7 @@ func (x *AllianceMgrLookupPlayerAsk) String() string {
 func (*AllianceMgrLookupPlayerAsk) ProtoMessage() {}
 
 func (x *AllianceMgrLookupPlayerAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[138]
+	mi := &file_rpc_actor_internal_proto_msgTypes[154]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7565,7 +8365,7 @@ func (x *AllianceMgrLookupPlayerAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceMgrLookupPlayerAsk.ProtoReflect.Descriptor instead.
 func (*AllianceMgrLookupPlayerAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{138}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{154}
 }
 
 func (x *AllianceMgrLookupPlayerAsk) GetPlayerId() int64 {
@@ -7585,7 +8385,7 @@ type AllianceMgrLookupPlayerAnswer struct {
 
 func (x *AllianceMgrLookupPlayerAnswer) Reset() {
 	*x = AllianceMgrLookupPlayerAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[139]
+	mi := &file_rpc_actor_internal_proto_msgTypes[155]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7597,7 +8397,7 @@ func (x *AllianceMgrLookupPlayerAnswer) String() string {
 func (*AllianceMgrLookupPlayerAnswer) ProtoMessage() {}
 
 func (x *AllianceMgrLookupPlayerAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[139]
+	mi := &file_rpc_actor_internal_proto_msgTypes[155]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7610,7 +8410,7 @@ func (x *AllianceMgrLookupPlayerAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceMgrLookupPlayerAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceMgrLookupPlayerAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{139}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{155}
 }
 
 func (x *AllianceMgrLookupPlayerAnswer) GetOk() bool {
@@ -7638,7 +8438,7 @@ type AllianceMgrBindPlayerAsk struct {
 
 func (x *AllianceMgrBindPlayerAsk) Reset() {
 	*x = AllianceMgrBindPlayerAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[140]
+	mi := &file_rpc_actor_internal_proto_msgTypes[156]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7650,7 +8450,7 @@ func (x *AllianceMgrBindPlayerAsk) String() string {
 func (*AllianceMgrBindPlayerAsk) ProtoMessage() {}
 
 func (x *AllianceMgrBindPlayerAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[140]
+	mi := &file_rpc_actor_internal_proto_msgTypes[156]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7663,7 +8463,7 @@ func (x *AllianceMgrBindPlayerAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceMgrBindPlayerAsk.ProtoReflect.Descriptor instead.
 func (*AllianceMgrBindPlayerAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{140}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{156}
 }
 
 func (x *AllianceMgrBindPlayerAsk) GetPlayerId() int64 {
@@ -7690,7 +8490,7 @@ type AllianceMgrBindPlayerAnswer struct {
 
 func (x *AllianceMgrBindPlayerAnswer) Reset() {
 	*x = AllianceMgrBindPlayerAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[141]
+	mi := &file_rpc_actor_internal_proto_msgTypes[157]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7702,7 +8502,7 @@ func (x *AllianceMgrBindPlayerAnswer) String() string {
 func (*AllianceMgrBindPlayerAnswer) ProtoMessage() {}
 
 func (x *AllianceMgrBindPlayerAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[141]
+	mi := &file_rpc_actor_internal_proto_msgTypes[157]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7715,7 +8515,7 @@ func (x *AllianceMgrBindPlayerAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceMgrBindPlayerAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceMgrBindPlayerAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{141}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{157}
 }
 
 func (x *AllianceMgrBindPlayerAnswer) GetOk() bool {
@@ -7742,7 +8542,7 @@ type AllianceMgrUnbindPlayerAsk struct {
 
 func (x *AllianceMgrUnbindPlayerAsk) Reset() {
 	*x = AllianceMgrUnbindPlayerAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[142]
+	mi := &file_rpc_actor_internal_proto_msgTypes[158]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7754,7 +8554,7 @@ func (x *AllianceMgrUnbindPlayerAsk) String() string {
 func (*AllianceMgrUnbindPlayerAsk) ProtoMessage() {}
 
 func (x *AllianceMgrUnbindPlayerAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[142]
+	mi := &file_rpc_actor_internal_proto_msgTypes[158]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7767,7 +8567,7 @@ func (x *AllianceMgrUnbindPlayerAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceMgrUnbindPlayerAsk.ProtoReflect.Descriptor instead.
 func (*AllianceMgrUnbindPlayerAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{142}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{158}
 }
 
 func (x *AllianceMgrUnbindPlayerAsk) GetPlayerId() int64 {
@@ -7786,7 +8586,7 @@ type AllianceMgrUnbindPlayerAnswer struct {
 
 func (x *AllianceMgrUnbindPlayerAnswer) Reset() {
 	*x = AllianceMgrUnbindPlayerAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[143]
+	mi := &file_rpc_actor_internal_proto_msgTypes[159]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7798,7 +8598,7 @@ func (x *AllianceMgrUnbindPlayerAnswer) String() string {
 func (*AllianceMgrUnbindPlayerAnswer) ProtoMessage() {}
 
 func (x *AllianceMgrUnbindPlayerAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[143]
+	mi := &file_rpc_actor_internal_proto_msgTypes[159]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7811,7 +8611,7 @@ func (x *AllianceMgrUnbindPlayerAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceMgrUnbindPlayerAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceMgrUnbindPlayerAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{143}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{159}
 }
 
 func (x *AllianceMgrUnbindPlayerAnswer) GetOk() bool {
@@ -7839,7 +8639,7 @@ type AllianceMgrUpdateSummaryAsk struct {
 
 func (x *AllianceMgrUpdateSummaryAsk) Reset() {
 	*x = AllianceMgrUpdateSummaryAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[144]
+	mi := &file_rpc_actor_internal_proto_msgTypes[160]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7851,7 +8651,7 @@ func (x *AllianceMgrUpdateSummaryAsk) String() string {
 func (*AllianceMgrUpdateSummaryAsk) ProtoMessage() {}
 
 func (x *AllianceMgrUpdateSummaryAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[144]
+	mi := &file_rpc_actor_internal_proto_msgTypes[160]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7864,7 +8664,7 @@ func (x *AllianceMgrUpdateSummaryAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceMgrUpdateSummaryAsk.ProtoReflect.Descriptor instead.
 func (*AllianceMgrUpdateSummaryAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{144}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{160}
 }
 
 func (x *AllianceMgrUpdateSummaryAsk) GetAllianceId() int64 {
@@ -7939,7 +8739,7 @@ type AllianceMgrUpdateSummaryAnswer struct {
 
 func (x *AllianceMgrUpdateSummaryAnswer) Reset() {
 	*x = AllianceMgrUpdateSummaryAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[145]
+	mi := &file_rpc_actor_internal_proto_msgTypes[161]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7951,7 +8751,7 @@ func (x *AllianceMgrUpdateSummaryAnswer) String() string {
 func (*AllianceMgrUpdateSummaryAnswer) ProtoMessage() {}
 
 func (x *AllianceMgrUpdateSummaryAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[145]
+	mi := &file_rpc_actor_internal_proto_msgTypes[161]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7964,7 +8764,7 @@ func (x *AllianceMgrUpdateSummaryAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceMgrUpdateSummaryAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceMgrUpdateSummaryAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{145}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{161}
 }
 
 func (x *AllianceMgrUpdateSummaryAnswer) GetOk() bool {
@@ -7984,7 +8784,7 @@ type AllianceMgrDeleteAllianceAsk struct {
 
 func (x *AllianceMgrDeleteAllianceAsk) Reset() {
 	*x = AllianceMgrDeleteAllianceAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[146]
+	mi := &file_rpc_actor_internal_proto_msgTypes[162]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7996,7 +8796,7 @@ func (x *AllianceMgrDeleteAllianceAsk) String() string {
 func (*AllianceMgrDeleteAllianceAsk) ProtoMessage() {}
 
 func (x *AllianceMgrDeleteAllianceAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[146]
+	mi := &file_rpc_actor_internal_proto_msgTypes[162]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8009,7 +8809,7 @@ func (x *AllianceMgrDeleteAllianceAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceMgrDeleteAllianceAsk.ProtoReflect.Descriptor instead.
 func (*AllianceMgrDeleteAllianceAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{146}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{162}
 }
 
 func (x *AllianceMgrDeleteAllianceAsk) GetAllianceId() int64 {
@@ -8028,7 +8828,7 @@ type AllianceMgrDeleteAllianceAnswer struct {
 
 func (x *AllianceMgrDeleteAllianceAnswer) Reset() {
 	*x = AllianceMgrDeleteAllianceAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[147]
+	mi := &file_rpc_actor_internal_proto_msgTypes[163]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8040,7 +8840,7 @@ func (x *AllianceMgrDeleteAllianceAnswer) String() string {
 func (*AllianceMgrDeleteAllianceAnswer) ProtoMessage() {}
 
 func (x *AllianceMgrDeleteAllianceAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[147]
+	mi := &file_rpc_actor_internal_proto_msgTypes[163]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8053,7 +8853,7 @@ func (x *AllianceMgrDeleteAllianceAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceMgrDeleteAllianceAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceMgrDeleteAllianceAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{147}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{163}
 }
 
 func (x *AllianceMgrDeleteAllianceAnswer) GetOk() bool {
@@ -8072,7 +8872,7 @@ type AllianceMgrShutdownAsk struct {
 
 func (x *AllianceMgrShutdownAsk) Reset() {
 	*x = AllianceMgrShutdownAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[148]
+	mi := &file_rpc_actor_internal_proto_msgTypes[164]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8084,7 +8884,7 @@ func (x *AllianceMgrShutdownAsk) String() string {
 func (*AllianceMgrShutdownAsk) ProtoMessage() {}
 
 func (x *AllianceMgrShutdownAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[148]
+	mi := &file_rpc_actor_internal_proto_msgTypes[164]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8097,7 +8897,7 @@ func (x *AllianceMgrShutdownAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceMgrShutdownAsk.ProtoReflect.Descriptor instead.
 func (*AllianceMgrShutdownAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{148}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{164}
 }
 
 type AllianceMgrShutdownAnswer struct {
@@ -8109,7 +8909,7 @@ type AllianceMgrShutdownAnswer struct {
 
 func (x *AllianceMgrShutdownAnswer) Reset() {
 	*x = AllianceMgrShutdownAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[149]
+	mi := &file_rpc_actor_internal_proto_msgTypes[165]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8121,7 +8921,7 @@ func (x *AllianceMgrShutdownAnswer) String() string {
 func (*AllianceMgrShutdownAnswer) ProtoMessage() {}
 
 func (x *AllianceMgrShutdownAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[149]
+	mi := &file_rpc_actor_internal_proto_msgTypes[165]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8134,7 +8934,7 @@ func (x *AllianceMgrShutdownAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceMgrShutdownAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceMgrShutdownAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{149}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{165}
 }
 
 func (x *AllianceMgrShutdownAnswer) GetOk() bool {
@@ -8162,7 +8962,7 @@ type AllianceActorInitNewAsk struct {
 
 func (x *AllianceActorInitNewAsk) Reset() {
 	*x = AllianceActorInitNewAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[150]
+	mi := &file_rpc_actor_internal_proto_msgTypes[166]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8174,7 +8974,7 @@ func (x *AllianceActorInitNewAsk) String() string {
 func (*AllianceActorInitNewAsk) ProtoMessage() {}
 
 func (x *AllianceActorInitNewAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[150]
+	mi := &file_rpc_actor_internal_proto_msgTypes[166]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8187,7 +8987,7 @@ func (x *AllianceActorInitNewAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorInitNewAsk.ProtoReflect.Descriptor instead.
 func (*AllianceActorInitNewAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{150}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{166}
 }
 
 func (x *AllianceActorInitNewAsk) GetAllianceId() int64 {
@@ -8264,7 +9064,7 @@ type AllianceActorInitNewAnswer struct {
 
 func (x *AllianceActorInitNewAnswer) Reset() {
 	*x = AllianceActorInitNewAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[151]
+	mi := &file_rpc_actor_internal_proto_msgTypes[167]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8276,7 +9076,7 @@ func (x *AllianceActorInitNewAnswer) String() string {
 func (*AllianceActorInitNewAnswer) ProtoMessage() {}
 
 func (x *AllianceActorInitNewAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[151]
+	mi := &file_rpc_actor_internal_proto_msgTypes[167]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8289,7 +9089,7 @@ func (x *AllianceActorInitNewAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorInitNewAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceActorInitNewAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{151}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{167}
 }
 
 func (x *AllianceActorInitNewAnswer) GetOk() bool {
@@ -8322,7 +9122,7 @@ type AllianceActorGetDetailAsk struct {
 
 func (x *AllianceActorGetDetailAsk) Reset() {
 	*x = AllianceActorGetDetailAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[152]
+	mi := &file_rpc_actor_internal_proto_msgTypes[168]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8334,7 +9134,7 @@ func (x *AllianceActorGetDetailAsk) String() string {
 func (*AllianceActorGetDetailAsk) ProtoMessage() {}
 
 func (x *AllianceActorGetDetailAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[152]
+	mi := &file_rpc_actor_internal_proto_msgTypes[168]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8347,7 +9147,7 @@ func (x *AllianceActorGetDetailAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorGetDetailAsk.ProtoReflect.Descriptor instead.
 func (*AllianceActorGetDetailAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{152}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{168}
 }
 
 type AllianceActorGetDetailAnswer struct {
@@ -8361,7 +9161,7 @@ type AllianceActorGetDetailAnswer struct {
 
 func (x *AllianceActorGetDetailAnswer) Reset() {
 	*x = AllianceActorGetDetailAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[153]
+	mi := &file_rpc_actor_internal_proto_msgTypes[169]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8373,7 +9173,7 @@ func (x *AllianceActorGetDetailAnswer) String() string {
 func (*AllianceActorGetDetailAnswer) ProtoMessage() {}
 
 func (x *AllianceActorGetDetailAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[153]
+	mi := &file_rpc_actor_internal_proto_msgTypes[169]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8386,7 +9186,7 @@ func (x *AllianceActorGetDetailAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorGetDetailAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceActorGetDetailAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{153}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{169}
 }
 
 func (x *AllianceActorGetDetailAnswer) GetOk() bool {
@@ -8425,7 +9225,7 @@ type AllianceActorApplyAsk struct {
 
 func (x *AllianceActorApplyAsk) Reset() {
 	*x = AllianceActorApplyAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[154]
+	mi := &file_rpc_actor_internal_proto_msgTypes[170]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8437,7 +9237,7 @@ func (x *AllianceActorApplyAsk) String() string {
 func (*AllianceActorApplyAsk) ProtoMessage() {}
 
 func (x *AllianceActorApplyAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[154]
+	mi := &file_rpc_actor_internal_proto_msgTypes[170]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8450,7 +9250,7 @@ func (x *AllianceActorApplyAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorApplyAsk.ProtoReflect.Descriptor instead.
 func (*AllianceActorApplyAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{154}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{170}
 }
 
 func (x *AllianceActorApplyAsk) GetSectorId() int32 {
@@ -8505,7 +9305,7 @@ type AllianceActorApplyAnswer struct {
 
 func (x *AllianceActorApplyAnswer) Reset() {
 	*x = AllianceActorApplyAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[155]
+	mi := &file_rpc_actor_internal_proto_msgTypes[171]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8517,7 +9317,7 @@ func (x *AllianceActorApplyAnswer) String() string {
 func (*AllianceActorApplyAnswer) ProtoMessage() {}
 
 func (x *AllianceActorApplyAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[155]
+	mi := &file_rpc_actor_internal_proto_msgTypes[171]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8530,7 +9330,7 @@ func (x *AllianceActorApplyAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorApplyAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceActorApplyAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{155}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{171}
 }
 
 func (x *AllianceActorApplyAnswer) GetOk() bool {
@@ -8559,7 +9359,7 @@ type AllianceActorApproveAsk struct {
 
 func (x *AllianceActorApproveAsk) Reset() {
 	*x = AllianceActorApproveAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[156]
+	mi := &file_rpc_actor_internal_proto_msgTypes[172]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8571,7 +9371,7 @@ func (x *AllianceActorApproveAsk) String() string {
 func (*AllianceActorApproveAsk) ProtoMessage() {}
 
 func (x *AllianceActorApproveAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[156]
+	mi := &file_rpc_actor_internal_proto_msgTypes[172]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8584,7 +9384,7 @@ func (x *AllianceActorApproveAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorApproveAsk.ProtoReflect.Descriptor instead.
 func (*AllianceActorApproveAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{156}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{172}
 }
 
 func (x *AllianceActorApproveAsk) GetOperatorId() int64 {
@@ -8619,7 +9419,7 @@ type AllianceActorApproveAnswer struct {
 
 func (x *AllianceActorApproveAnswer) Reset() {
 	*x = AllianceActorApproveAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[157]
+	mi := &file_rpc_actor_internal_proto_msgTypes[173]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8631,7 +9431,7 @@ func (x *AllianceActorApproveAnswer) String() string {
 func (*AllianceActorApproveAnswer) ProtoMessage() {}
 
 func (x *AllianceActorApproveAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[157]
+	mi := &file_rpc_actor_internal_proto_msgTypes[173]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8644,7 +9444,7 @@ func (x *AllianceActorApproveAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorApproveAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceActorApproveAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{157}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{173}
 }
 
 func (x *AllianceActorApproveAnswer) GetOk() bool {
@@ -8679,7 +9479,7 @@ type AllianceActorLeaveOrKickAsk struct {
 
 func (x *AllianceActorLeaveOrKickAsk) Reset() {
 	*x = AllianceActorLeaveOrKickAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[158]
+	mi := &file_rpc_actor_internal_proto_msgTypes[174]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8691,7 +9491,7 @@ func (x *AllianceActorLeaveOrKickAsk) String() string {
 func (*AllianceActorLeaveOrKickAsk) ProtoMessage() {}
 
 func (x *AllianceActorLeaveOrKickAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[158]
+	mi := &file_rpc_actor_internal_proto_msgTypes[174]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8704,7 +9504,7 @@ func (x *AllianceActorLeaveOrKickAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorLeaveOrKickAsk.ProtoReflect.Descriptor instead.
 func (*AllianceActorLeaveOrKickAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{158}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{174}
 }
 
 func (x *AllianceActorLeaveOrKickAsk) GetOperatorId() int64 {
@@ -8731,7 +9531,7 @@ type AllianceActorLeaveOrKickAnswer struct {
 
 func (x *AllianceActorLeaveOrKickAnswer) Reset() {
 	*x = AllianceActorLeaveOrKickAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[159]
+	mi := &file_rpc_actor_internal_proto_msgTypes[175]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8743,7 +9543,7 @@ func (x *AllianceActorLeaveOrKickAnswer) String() string {
 func (*AllianceActorLeaveOrKickAnswer) ProtoMessage() {}
 
 func (x *AllianceActorLeaveOrKickAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[159]
+	mi := &file_rpc_actor_internal_proto_msgTypes[175]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8756,7 +9556,7 @@ func (x *AllianceActorLeaveOrKickAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorLeaveOrKickAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceActorLeaveOrKickAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{159}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{175}
 }
 
 func (x *AllianceActorLeaveOrKickAnswer) GetOk() bool {
@@ -8786,7 +9586,7 @@ type AllianceActorSetRankAsk struct {
 
 func (x *AllianceActorSetRankAsk) Reset() {
 	*x = AllianceActorSetRankAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[160]
+	mi := &file_rpc_actor_internal_proto_msgTypes[176]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8798,7 +9598,7 @@ func (x *AllianceActorSetRankAsk) String() string {
 func (*AllianceActorSetRankAsk) ProtoMessage() {}
 
 func (x *AllianceActorSetRankAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[160]
+	mi := &file_rpc_actor_internal_proto_msgTypes[176]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8811,7 +9611,7 @@ func (x *AllianceActorSetRankAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorSetRankAsk.ProtoReflect.Descriptor instead.
 func (*AllianceActorSetRankAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{160}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{176}
 }
 
 func (x *AllianceActorSetRankAsk) GetOperatorId() int64 {
@@ -8853,7 +9653,7 @@ type AllianceActorSetRankAnswer struct {
 
 func (x *AllianceActorSetRankAnswer) Reset() {
 	*x = AllianceActorSetRankAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[161]
+	mi := &file_rpc_actor_internal_proto_msgTypes[177]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8865,7 +9665,7 @@ func (x *AllianceActorSetRankAnswer) String() string {
 func (*AllianceActorSetRankAnswer) ProtoMessage() {}
 
 func (x *AllianceActorSetRankAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[161]
+	mi := &file_rpc_actor_internal_proto_msgTypes[177]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8878,7 +9678,7 @@ func (x *AllianceActorSetRankAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorSetRankAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceActorSetRankAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{161}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{177}
 }
 
 func (x *AllianceActorSetRankAnswer) GetOk() bool {
@@ -8912,7 +9712,7 @@ type AllianceActorListHelpAsk struct {
 
 func (x *AllianceActorListHelpAsk) Reset() {
 	*x = AllianceActorListHelpAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[162]
+	mi := &file_rpc_actor_internal_proto_msgTypes[178]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8924,7 +9724,7 @@ func (x *AllianceActorListHelpAsk) String() string {
 func (*AllianceActorListHelpAsk) ProtoMessage() {}
 
 func (x *AllianceActorListHelpAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[162]
+	mi := &file_rpc_actor_internal_proto_msgTypes[178]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8937,7 +9737,7 @@ func (x *AllianceActorListHelpAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorListHelpAsk.ProtoReflect.Descriptor instead.
 func (*AllianceActorListHelpAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{162}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{178}
 }
 
 func (x *AllianceActorListHelpAsk) GetPlayerId() int64 {
@@ -8958,7 +9758,7 @@ type AllianceActorListHelpAnswer struct {
 
 func (x *AllianceActorListHelpAnswer) Reset() {
 	*x = AllianceActorListHelpAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[163]
+	mi := &file_rpc_actor_internal_proto_msgTypes[179]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8970,7 +9770,7 @@ func (x *AllianceActorListHelpAnswer) String() string {
 func (*AllianceActorListHelpAnswer) ProtoMessage() {}
 
 func (x *AllianceActorListHelpAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[163]
+	mi := &file_rpc_actor_internal_proto_msgTypes[179]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8983,7 +9783,7 @@ func (x *AllianceActorListHelpAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorListHelpAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceActorListHelpAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{163}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{179}
 }
 
 func (x *AllianceActorListHelpAnswer) GetOk() bool {
@@ -9022,7 +9822,7 @@ type AllianceActorRequestHelpAsk struct {
 
 func (x *AllianceActorRequestHelpAsk) Reset() {
 	*x = AllianceActorRequestHelpAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[164]
+	mi := &file_rpc_actor_internal_proto_msgTypes[180]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9034,7 +9834,7 @@ func (x *AllianceActorRequestHelpAsk) String() string {
 func (*AllianceActorRequestHelpAsk) ProtoMessage() {}
 
 func (x *AllianceActorRequestHelpAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[164]
+	mi := &file_rpc_actor_internal_proto_msgTypes[180]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9047,7 +9847,7 @@ func (x *AllianceActorRequestHelpAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorRequestHelpAsk.ProtoReflect.Descriptor instead.
 func (*AllianceActorRequestHelpAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{164}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{180}
 }
 
 func (x *AllianceActorRequestHelpAsk) GetPlayerId() int64 {
@@ -9102,7 +9902,7 @@ type AllianceActorRequestHelpAnswer struct {
 
 func (x *AllianceActorRequestHelpAnswer) Reset() {
 	*x = AllianceActorRequestHelpAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[165]
+	mi := &file_rpc_actor_internal_proto_msgTypes[181]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9114,7 +9914,7 @@ func (x *AllianceActorRequestHelpAnswer) String() string {
 func (*AllianceActorRequestHelpAnswer) ProtoMessage() {}
 
 func (x *AllianceActorRequestHelpAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[165]
+	mi := &file_rpc_actor_internal_proto_msgTypes[181]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9127,7 +9927,7 @@ func (x *AllianceActorRequestHelpAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorRequestHelpAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceActorRequestHelpAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{165}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{181}
 }
 
 func (x *AllianceActorRequestHelpAnswer) GetOk() bool {
@@ -9155,7 +9955,7 @@ type AllianceActorClickHelpAllAsk struct {
 
 func (x *AllianceActorClickHelpAllAsk) Reset() {
 	*x = AllianceActorClickHelpAllAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[166]
+	mi := &file_rpc_actor_internal_proto_msgTypes[182]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9167,7 +9967,7 @@ func (x *AllianceActorClickHelpAllAsk) String() string {
 func (*AllianceActorClickHelpAllAsk) ProtoMessage() {}
 
 func (x *AllianceActorClickHelpAllAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[166]
+	mi := &file_rpc_actor_internal_proto_msgTypes[182]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9180,7 +9980,7 @@ func (x *AllianceActorClickHelpAllAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorClickHelpAllAsk.ProtoReflect.Descriptor instead.
 func (*AllianceActorClickHelpAllAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{166}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{182}
 }
 
 func (x *AllianceActorClickHelpAllAsk) GetHelperId() int64 {
@@ -9208,7 +10008,7 @@ type AllianceActorClickHelpAllAnswer struct {
 
 func (x *AllianceActorClickHelpAllAnswer) Reset() {
 	*x = AllianceActorClickHelpAllAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[167]
+	mi := &file_rpc_actor_internal_proto_msgTypes[183]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9220,7 +10020,7 @@ func (x *AllianceActorClickHelpAllAnswer) String() string {
 func (*AllianceActorClickHelpAllAnswer) ProtoMessage() {}
 
 func (x *AllianceActorClickHelpAllAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[167]
+	mi := &file_rpc_actor_internal_proto_msgTypes[183]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9233,7 +10033,7 @@ func (x *AllianceActorClickHelpAllAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorClickHelpAllAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceActorClickHelpAllAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{167}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{183}
 }
 
 func (x *AllianceActorClickHelpAllAnswer) GetOk() bool {
@@ -9269,7 +10069,7 @@ type AllianceActorDonateTechAsk struct {
 
 func (x *AllianceActorDonateTechAsk) Reset() {
 	*x = AllianceActorDonateTechAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[168]
+	mi := &file_rpc_actor_internal_proto_msgTypes[184]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9281,7 +10081,7 @@ func (x *AllianceActorDonateTechAsk) String() string {
 func (*AllianceActorDonateTechAsk) ProtoMessage() {}
 
 func (x *AllianceActorDonateTechAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[168]
+	mi := &file_rpc_actor_internal_proto_msgTypes[184]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9294,7 +10094,7 @@ func (x *AllianceActorDonateTechAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorDonateTechAsk.ProtoReflect.Descriptor instead.
 func (*AllianceActorDonateTechAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{168}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{184}
 }
 
 func (x *AllianceActorDonateTechAsk) GetPlayerId() int64 {
@@ -9331,7 +10131,7 @@ type AllianceActorDonateTechAnswer struct {
 
 func (x *AllianceActorDonateTechAnswer) Reset() {
 	*x = AllianceActorDonateTechAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[169]
+	mi := &file_rpc_actor_internal_proto_msgTypes[185]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9343,7 +10143,7 @@ func (x *AllianceActorDonateTechAnswer) String() string {
 func (*AllianceActorDonateTechAnswer) ProtoMessage() {}
 
 func (x *AllianceActorDonateTechAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[169]
+	mi := &file_rpc_actor_internal_proto_msgTypes[185]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9356,7 +10156,7 @@ func (x *AllianceActorDonateTechAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorDonateTechAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceActorDonateTechAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{169}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{185}
 }
 
 func (x *AllianceActorDonateTechAnswer) GetOk() bool {
@@ -9405,7 +10205,7 @@ type AllianceActorReserveTerritoryAsk struct {
 
 func (x *AllianceActorReserveTerritoryAsk) Reset() {
 	*x = AllianceActorReserveTerritoryAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[170]
+	mi := &file_rpc_actor_internal_proto_msgTypes[186]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9417,7 +10217,7 @@ func (x *AllianceActorReserveTerritoryAsk) String() string {
 func (*AllianceActorReserveTerritoryAsk) ProtoMessage() {}
 
 func (x *AllianceActorReserveTerritoryAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[170]
+	mi := &file_rpc_actor_internal_proto_msgTypes[186]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9430,7 +10230,7 @@ func (x *AllianceActorReserveTerritoryAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorReserveTerritoryAsk.ProtoReflect.Descriptor instead.
 func (*AllianceActorReserveTerritoryAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{170}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{186}
 }
 
 func (x *AllianceActorReserveTerritoryAsk) GetPlayerId() int64 {
@@ -9459,7 +10259,7 @@ type AllianceActorReserveTerritoryAnswer struct {
 
 func (x *AllianceActorReserveTerritoryAnswer) Reset() {
 	*x = AllianceActorReserveTerritoryAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[171]
+	mi := &file_rpc_actor_internal_proto_msgTypes[187]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9471,7 +10271,7 @@ func (x *AllianceActorReserveTerritoryAnswer) String() string {
 func (*AllianceActorReserveTerritoryAnswer) ProtoMessage() {}
 
 func (x *AllianceActorReserveTerritoryAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[171]
+	mi := &file_rpc_actor_internal_proto_msgTypes[187]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9484,7 +10284,7 @@ func (x *AllianceActorReserveTerritoryAnswer) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use AllianceActorReserveTerritoryAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceActorReserveTerritoryAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{171}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{187}
 }
 
 func (x *AllianceActorReserveTerritoryAnswer) GetOk() bool {
@@ -9529,7 +10329,7 @@ type AllianceActorUpdateMemberAsk struct {
 
 func (x *AllianceActorUpdateMemberAsk) Reset() {
 	*x = AllianceActorUpdateMemberAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[172]
+	mi := &file_rpc_actor_internal_proto_msgTypes[188]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9541,7 +10341,7 @@ func (x *AllianceActorUpdateMemberAsk) String() string {
 func (*AllianceActorUpdateMemberAsk) ProtoMessage() {}
 
 func (x *AllianceActorUpdateMemberAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[172]
+	mi := &file_rpc_actor_internal_proto_msgTypes[188]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9554,7 +10354,7 @@ func (x *AllianceActorUpdateMemberAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorUpdateMemberAsk.ProtoReflect.Descriptor instead.
 func (*AllianceActorUpdateMemberAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{172}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{188}
 }
 
 func (x *AllianceActorUpdateMemberAsk) GetPlayerId() int64 {
@@ -9602,7 +10402,7 @@ type AllianceActorUpdateMemberAnswer struct {
 
 func (x *AllianceActorUpdateMemberAnswer) Reset() {
 	*x = AllianceActorUpdateMemberAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[173]
+	mi := &file_rpc_actor_internal_proto_msgTypes[189]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9614,7 +10414,7 @@ func (x *AllianceActorUpdateMemberAnswer) String() string {
 func (*AllianceActorUpdateMemberAnswer) ProtoMessage() {}
 
 func (x *AllianceActorUpdateMemberAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[173]
+	mi := &file_rpc_actor_internal_proto_msgTypes[189]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9627,7 +10427,7 @@ func (x *AllianceActorUpdateMemberAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorUpdateMemberAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceActorUpdateMemberAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{173}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{189}
 }
 
 func (x *AllianceActorUpdateMemberAnswer) GetOk() bool {
@@ -9654,7 +10454,7 @@ type AllianceActorGetPlayerInfoAsk struct {
 
 func (x *AllianceActorGetPlayerInfoAsk) Reset() {
 	*x = AllianceActorGetPlayerInfoAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[174]
+	mi := &file_rpc_actor_internal_proto_msgTypes[190]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9666,7 +10466,7 @@ func (x *AllianceActorGetPlayerInfoAsk) String() string {
 func (*AllianceActorGetPlayerInfoAsk) ProtoMessage() {}
 
 func (x *AllianceActorGetPlayerInfoAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[174]
+	mi := &file_rpc_actor_internal_proto_msgTypes[190]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9679,7 +10479,7 @@ func (x *AllianceActorGetPlayerInfoAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorGetPlayerInfoAsk.ProtoReflect.Descriptor instead.
 func (*AllianceActorGetPlayerInfoAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{174}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{190}
 }
 
 func (x *AllianceActorGetPlayerInfoAsk) GetPlayerId() int64 {
@@ -9700,7 +10500,7 @@ type AllianceActorGetPlayerInfoAnswer struct {
 
 func (x *AllianceActorGetPlayerInfoAnswer) Reset() {
 	*x = AllianceActorGetPlayerInfoAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[175]
+	mi := &file_rpc_actor_internal_proto_msgTypes[191]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9712,7 +10512,7 @@ func (x *AllianceActorGetPlayerInfoAnswer) String() string {
 func (*AllianceActorGetPlayerInfoAnswer) ProtoMessage() {}
 
 func (x *AllianceActorGetPlayerInfoAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[175]
+	mi := &file_rpc_actor_internal_proto_msgTypes[191]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9725,7 +10525,7 @@ func (x *AllianceActorGetPlayerInfoAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorGetPlayerInfoAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceActorGetPlayerInfoAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{175}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{191}
 }
 
 func (x *AllianceActorGetPlayerInfoAnswer) GetOk() bool {
@@ -9758,7 +10558,7 @@ type AllianceActorShutdownAsk struct {
 
 func (x *AllianceActorShutdownAsk) Reset() {
 	*x = AllianceActorShutdownAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[176]
+	mi := &file_rpc_actor_internal_proto_msgTypes[192]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9770,7 +10570,7 @@ func (x *AllianceActorShutdownAsk) String() string {
 func (*AllianceActorShutdownAsk) ProtoMessage() {}
 
 func (x *AllianceActorShutdownAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[176]
+	mi := &file_rpc_actor_internal_proto_msgTypes[192]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9783,7 +10583,7 @@ func (x *AllianceActorShutdownAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorShutdownAsk.ProtoReflect.Descriptor instead.
 func (*AllianceActorShutdownAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{176}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{192}
 }
 
 type AllianceActorShutdownAnswer struct {
@@ -9795,7 +10595,7 @@ type AllianceActorShutdownAnswer struct {
 
 func (x *AllianceActorShutdownAnswer) Reset() {
 	*x = AllianceActorShutdownAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[177]
+	mi := &file_rpc_actor_internal_proto_msgTypes[193]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9807,7 +10607,7 @@ func (x *AllianceActorShutdownAnswer) String() string {
 func (*AllianceActorShutdownAnswer) ProtoMessage() {}
 
 func (x *AllianceActorShutdownAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[177]
+	mi := &file_rpc_actor_internal_proto_msgTypes[193]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9820,7 +10620,7 @@ func (x *AllianceActorShutdownAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllianceActorShutdownAnswer.ProtoReflect.Descriptor instead.
 func (*AllianceActorShutdownAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{177}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{193}
 }
 
 func (x *AllianceActorShutdownAnswer) GetOk() bool {
@@ -9840,7 +10640,7 @@ type KvkActorGetInfoAsk struct {
 
 func (x *KvkActorGetInfoAsk) Reset() {
 	*x = KvkActorGetInfoAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[178]
+	mi := &file_rpc_actor_internal_proto_msgTypes[194]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9852,7 +10652,7 @@ func (x *KvkActorGetInfoAsk) String() string {
 func (*KvkActorGetInfoAsk) ProtoMessage() {}
 
 func (x *KvkActorGetInfoAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[178]
+	mi := &file_rpc_actor_internal_proto_msgTypes[194]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9865,7 +10665,7 @@ func (x *KvkActorGetInfoAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KvkActorGetInfoAsk.ProtoReflect.Descriptor instead.
 func (*KvkActorGetInfoAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{178}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{194}
 }
 
 func (x *KvkActorGetInfoAsk) GetPlayerId() int64 {
@@ -9885,7 +10685,7 @@ type KvkActorGetInfoAnswer struct {
 
 func (x *KvkActorGetInfoAnswer) Reset() {
 	*x = KvkActorGetInfoAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[179]
+	mi := &file_rpc_actor_internal_proto_msgTypes[195]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9897,7 +10697,7 @@ func (x *KvkActorGetInfoAnswer) String() string {
 func (*KvkActorGetInfoAnswer) ProtoMessage() {}
 
 func (x *KvkActorGetInfoAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[179]
+	mi := &file_rpc_actor_internal_proto_msgTypes[195]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9910,7 +10710,7 @@ func (x *KvkActorGetInfoAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KvkActorGetInfoAnswer.ProtoReflect.Descriptor instead.
 func (*KvkActorGetInfoAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{179}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{195}
 }
 
 func (x *KvkActorGetInfoAnswer) GetOk() bool {
@@ -9937,7 +10737,7 @@ type KvkActorAdvanceAsk struct {
 
 func (x *KvkActorAdvanceAsk) Reset() {
 	*x = KvkActorAdvanceAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[180]
+	mi := &file_rpc_actor_internal_proto_msgTypes[196]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9949,7 +10749,7 @@ func (x *KvkActorAdvanceAsk) String() string {
 func (*KvkActorAdvanceAsk) ProtoMessage() {}
 
 func (x *KvkActorAdvanceAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[180]
+	mi := &file_rpc_actor_internal_proto_msgTypes[196]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9962,7 +10762,7 @@ func (x *KvkActorAdvanceAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KvkActorAdvanceAsk.ProtoReflect.Descriptor instead.
 func (*KvkActorAdvanceAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{180}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{196}
 }
 
 func (x *KvkActorAdvanceAsk) GetTargetPhase() int32 {
@@ -9984,7 +10784,7 @@ type KvkActorAdvanceAnswer struct {
 
 func (x *KvkActorAdvanceAnswer) Reset() {
 	*x = KvkActorAdvanceAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[181]
+	mi := &file_rpc_actor_internal_proto_msgTypes[197]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9996,7 +10796,7 @@ func (x *KvkActorAdvanceAnswer) String() string {
 func (*KvkActorAdvanceAnswer) ProtoMessage() {}
 
 func (x *KvkActorAdvanceAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[181]
+	mi := &file_rpc_actor_internal_proto_msgTypes[197]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10009,7 +10809,7 @@ func (x *KvkActorAdvanceAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KvkActorAdvanceAnswer.ProtoReflect.Descriptor instead.
 func (*KvkActorAdvanceAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{181}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{197}
 }
 
 func (x *KvkActorAdvanceAnswer) GetOk() bool {
@@ -10049,7 +10849,7 @@ type KvkActorTickAsk struct {
 
 func (x *KvkActorTickAsk) Reset() {
 	*x = KvkActorTickAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[182]
+	mi := &file_rpc_actor_internal_proto_msgTypes[198]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10061,7 +10861,7 @@ func (x *KvkActorTickAsk) String() string {
 func (*KvkActorTickAsk) ProtoMessage() {}
 
 func (x *KvkActorTickAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[182]
+	mi := &file_rpc_actor_internal_proto_msgTypes[198]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10074,7 +10874,7 @@ func (x *KvkActorTickAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KvkActorTickAsk.ProtoReflect.Descriptor instead.
 func (*KvkActorTickAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{182}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{198}
 }
 
 type KvkActorTickAnswer struct {
@@ -10086,7 +10886,7 @@ type KvkActorTickAnswer struct {
 
 func (x *KvkActorTickAnswer) Reset() {
 	*x = KvkActorTickAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[183]
+	mi := &file_rpc_actor_internal_proto_msgTypes[199]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10098,7 +10898,7 @@ func (x *KvkActorTickAnswer) String() string {
 func (*KvkActorTickAnswer) ProtoMessage() {}
 
 func (x *KvkActorTickAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[183]
+	mi := &file_rpc_actor_internal_proto_msgTypes[199]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10111,7 +10911,7 @@ func (x *KvkActorTickAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KvkActorTickAnswer.ProtoReflect.Descriptor instead.
 func (*KvkActorTickAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{183}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{199}
 }
 
 func (x *KvkActorTickAnswer) GetOk() bool {
@@ -10130,7 +10930,7 @@ type CenterKvkShutdownAsk struct {
 
 func (x *CenterKvkShutdownAsk) Reset() {
 	*x = CenterKvkShutdownAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[184]
+	mi := &file_rpc_actor_internal_proto_msgTypes[200]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10142,7 +10942,7 @@ func (x *CenterKvkShutdownAsk) String() string {
 func (*CenterKvkShutdownAsk) ProtoMessage() {}
 
 func (x *CenterKvkShutdownAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[184]
+	mi := &file_rpc_actor_internal_proto_msgTypes[200]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10155,7 +10955,7 @@ func (x *CenterKvkShutdownAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CenterKvkShutdownAsk.ProtoReflect.Descriptor instead.
 func (*CenterKvkShutdownAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{184}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{200}
 }
 
 type CenterKvkShutdownAnswer struct {
@@ -10167,7 +10967,7 @@ type CenterKvkShutdownAnswer struct {
 
 func (x *CenterKvkShutdownAnswer) Reset() {
 	*x = CenterKvkShutdownAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[185]
+	mi := &file_rpc_actor_internal_proto_msgTypes[201]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10179,7 +10979,7 @@ func (x *CenterKvkShutdownAnswer) String() string {
 func (*CenterKvkShutdownAnswer) ProtoMessage() {}
 
 func (x *CenterKvkShutdownAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[185]
+	mi := &file_rpc_actor_internal_proto_msgTypes[201]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10192,7 +10992,7 @@ func (x *CenterKvkShutdownAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CenterKvkShutdownAnswer.ProtoReflect.Descriptor instead.
 func (*CenterKvkShutdownAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{185}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{201}
 }
 
 func (x *CenterKvkShutdownAnswer) GetOk() bool {
@@ -10213,7 +11013,7 @@ type MailActorAttachment struct {
 
 func (x *MailActorAttachment) Reset() {
 	*x = MailActorAttachment{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[186]
+	mi := &file_rpc_actor_internal_proto_msgTypes[202]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10225,7 +11025,7 @@ func (x *MailActorAttachment) String() string {
 func (*MailActorAttachment) ProtoMessage() {}
 
 func (x *MailActorAttachment) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[186]
+	mi := &file_rpc_actor_internal_proto_msgTypes[202]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10238,7 +11038,7 @@ func (x *MailActorAttachment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MailActorAttachment.ProtoReflect.Descriptor instead.
 func (*MailActorAttachment) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{186}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{202}
 }
 
 func (x *MailActorAttachment) GetItemId() int32 {
@@ -10270,7 +11070,7 @@ type MailActorSendAsk struct {
 
 func (x *MailActorSendAsk) Reset() {
 	*x = MailActorSendAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[187]
+	mi := &file_rpc_actor_internal_proto_msgTypes[203]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10282,7 +11082,7 @@ func (x *MailActorSendAsk) String() string {
 func (*MailActorSendAsk) ProtoMessage() {}
 
 func (x *MailActorSendAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[187]
+	mi := &file_rpc_actor_internal_proto_msgTypes[203]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10295,7 +11095,7 @@ func (x *MailActorSendAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MailActorSendAsk.ProtoReflect.Descriptor instead.
 func (*MailActorSendAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{187}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{203}
 }
 
 func (x *MailActorSendAsk) GetReceiverServer() int32 {
@@ -10351,7 +11151,7 @@ type MailActorSendAnswer struct {
 
 func (x *MailActorSendAnswer) Reset() {
 	*x = MailActorSendAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[188]
+	mi := &file_rpc_actor_internal_proto_msgTypes[204]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10363,7 +11163,7 @@ func (x *MailActorSendAnswer) String() string {
 func (*MailActorSendAnswer) ProtoMessage() {}
 
 func (x *MailActorSendAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[188]
+	mi := &file_rpc_actor_internal_proto_msgTypes[204]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10376,7 +11176,7 @@ func (x *MailActorSendAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MailActorSendAnswer.ProtoReflect.Descriptor instead.
 func (*MailActorSendAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{188}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{204}
 }
 
 func (x *MailActorSendAnswer) GetOk() bool {
@@ -10410,7 +11210,7 @@ type MailActorListAsk struct {
 
 func (x *MailActorListAsk) Reset() {
 	*x = MailActorListAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[189]
+	mi := &file_rpc_actor_internal_proto_msgTypes[205]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10422,7 +11222,7 @@ func (x *MailActorListAsk) String() string {
 func (*MailActorListAsk) ProtoMessage() {}
 
 func (x *MailActorListAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[189]
+	mi := &file_rpc_actor_internal_proto_msgTypes[205]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10435,7 +11235,7 @@ func (x *MailActorListAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MailActorListAsk.ProtoReflect.Descriptor instead.
 func (*MailActorListAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{189}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{205}
 }
 
 func (x *MailActorListAsk) GetCategory() int32 {
@@ -10456,7 +11256,7 @@ type MailActorListAnswer struct {
 
 func (x *MailActorListAnswer) Reset() {
 	*x = MailActorListAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[190]
+	mi := &file_rpc_actor_internal_proto_msgTypes[206]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10468,7 +11268,7 @@ func (x *MailActorListAnswer) String() string {
 func (*MailActorListAnswer) ProtoMessage() {}
 
 func (x *MailActorListAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[190]
+	mi := &file_rpc_actor_internal_proto_msgTypes[206]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10481,7 +11281,7 @@ func (x *MailActorListAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MailActorListAnswer.ProtoReflect.Descriptor instead.
 func (*MailActorListAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{190}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{206}
 }
 
 func (x *MailActorListAnswer) GetOk() bool {
@@ -10515,7 +11315,7 @@ type MailActorReadAsk struct {
 
 func (x *MailActorReadAsk) Reset() {
 	*x = MailActorReadAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[191]
+	mi := &file_rpc_actor_internal_proto_msgTypes[207]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10527,7 +11327,7 @@ func (x *MailActorReadAsk) String() string {
 func (*MailActorReadAsk) ProtoMessage() {}
 
 func (x *MailActorReadAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[191]
+	mi := &file_rpc_actor_internal_proto_msgTypes[207]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10540,7 +11340,7 @@ func (x *MailActorReadAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MailActorReadAsk.ProtoReflect.Descriptor instead.
 func (*MailActorReadAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{191}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{207}
 }
 
 func (x *MailActorReadAsk) GetMailId() int64 {
@@ -10560,7 +11360,7 @@ type MailActorReadAnswer struct {
 
 func (x *MailActorReadAnswer) Reset() {
 	*x = MailActorReadAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[192]
+	mi := &file_rpc_actor_internal_proto_msgTypes[208]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10572,7 +11372,7 @@ func (x *MailActorReadAnswer) String() string {
 func (*MailActorReadAnswer) ProtoMessage() {}
 
 func (x *MailActorReadAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[192]
+	mi := &file_rpc_actor_internal_proto_msgTypes[208]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10585,7 +11385,7 @@ func (x *MailActorReadAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MailActorReadAnswer.ProtoReflect.Descriptor instead.
 func (*MailActorReadAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{192}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{208}
 }
 
 func (x *MailActorReadAnswer) GetOk() bool {
@@ -10612,7 +11412,7 @@ type MailActorClaimAsk struct {
 
 func (x *MailActorClaimAsk) Reset() {
 	*x = MailActorClaimAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[193]
+	mi := &file_rpc_actor_internal_proto_msgTypes[209]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10624,7 +11424,7 @@ func (x *MailActorClaimAsk) String() string {
 func (*MailActorClaimAsk) ProtoMessage() {}
 
 func (x *MailActorClaimAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[193]
+	mi := &file_rpc_actor_internal_proto_msgTypes[209]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10637,7 +11437,7 @@ func (x *MailActorClaimAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MailActorClaimAsk.ProtoReflect.Descriptor instead.
 func (*MailActorClaimAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{193}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{209}
 }
 
 func (x *MailActorClaimAsk) GetMailId() int64 {
@@ -10658,7 +11458,7 @@ type MailActorClaimAnswer struct {
 
 func (x *MailActorClaimAnswer) Reset() {
 	*x = MailActorClaimAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[194]
+	mi := &file_rpc_actor_internal_proto_msgTypes[210]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10670,7 +11470,7 @@ func (x *MailActorClaimAnswer) String() string {
 func (*MailActorClaimAnswer) ProtoMessage() {}
 
 func (x *MailActorClaimAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[194]
+	mi := &file_rpc_actor_internal_proto_msgTypes[210]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10683,7 +11483,7 @@ func (x *MailActorClaimAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MailActorClaimAnswer.ProtoReflect.Descriptor instead.
 func (*MailActorClaimAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{194}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{210}
 }
 
 func (x *MailActorClaimAnswer) GetOk() bool {
@@ -10717,7 +11517,7 @@ type MailActorDeleteAsk struct {
 
 func (x *MailActorDeleteAsk) Reset() {
 	*x = MailActorDeleteAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[195]
+	mi := &file_rpc_actor_internal_proto_msgTypes[211]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10729,7 +11529,7 @@ func (x *MailActorDeleteAsk) String() string {
 func (*MailActorDeleteAsk) ProtoMessage() {}
 
 func (x *MailActorDeleteAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[195]
+	mi := &file_rpc_actor_internal_proto_msgTypes[211]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10742,7 +11542,7 @@ func (x *MailActorDeleteAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MailActorDeleteAsk.ProtoReflect.Descriptor instead.
 func (*MailActorDeleteAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{195}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{211}
 }
 
 func (x *MailActorDeleteAsk) GetMailId() int64 {
@@ -10762,7 +11562,7 @@ type MailActorDeleteAnswer struct {
 
 func (x *MailActorDeleteAnswer) Reset() {
 	*x = MailActorDeleteAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[196]
+	mi := &file_rpc_actor_internal_proto_msgTypes[212]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10774,7 +11574,7 @@ func (x *MailActorDeleteAnswer) String() string {
 func (*MailActorDeleteAnswer) ProtoMessage() {}
 
 func (x *MailActorDeleteAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[196]
+	mi := &file_rpc_actor_internal_proto_msgTypes[212]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10787,7 +11587,7 @@ func (x *MailActorDeleteAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MailActorDeleteAnswer.ProtoReflect.Descriptor instead.
 func (*MailActorDeleteAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{196}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{212}
 }
 
 func (x *MailActorDeleteAnswer) GetOk() bool {
@@ -10813,7 +11613,7 @@ type CenterMailShutdownAsk struct {
 
 func (x *CenterMailShutdownAsk) Reset() {
 	*x = CenterMailShutdownAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[197]
+	mi := &file_rpc_actor_internal_proto_msgTypes[213]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10825,7 +11625,7 @@ func (x *CenterMailShutdownAsk) String() string {
 func (*CenterMailShutdownAsk) ProtoMessage() {}
 
 func (x *CenterMailShutdownAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[197]
+	mi := &file_rpc_actor_internal_proto_msgTypes[213]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10838,7 +11638,7 @@ func (x *CenterMailShutdownAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CenterMailShutdownAsk.ProtoReflect.Descriptor instead.
 func (*CenterMailShutdownAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{197}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{213}
 }
 
 type CenterMailShutdownAnswer struct {
@@ -10850,7 +11650,7 @@ type CenterMailShutdownAnswer struct {
 
 func (x *CenterMailShutdownAnswer) Reset() {
 	*x = CenterMailShutdownAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[198]
+	mi := &file_rpc_actor_internal_proto_msgTypes[214]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10862,7 +11662,7 @@ func (x *CenterMailShutdownAnswer) String() string {
 func (*CenterMailShutdownAnswer) ProtoMessage() {}
 
 func (x *CenterMailShutdownAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[198]
+	mi := &file_rpc_actor_internal_proto_msgTypes[214]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10875,7 +11675,7 @@ func (x *CenterMailShutdownAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CenterMailShutdownAnswer.ProtoReflect.Descriptor instead.
 func (*CenterMailShutdownAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{198}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{214}
 }
 
 func (x *CenterMailShutdownAnswer) GetOk() bool {
@@ -10902,7 +11702,7 @@ type ChatActorSendAsk struct {
 
 func (x *ChatActorSendAsk) Reset() {
 	*x = ChatActorSendAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[199]
+	mi := &file_rpc_actor_internal_proto_msgTypes[215]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10914,7 +11714,7 @@ func (x *ChatActorSendAsk) String() string {
 func (*ChatActorSendAsk) ProtoMessage() {}
 
 func (x *ChatActorSendAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[199]
+	mi := &file_rpc_actor_internal_proto_msgTypes[215]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10927,7 +11727,7 @@ func (x *ChatActorSendAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatActorSendAsk.ProtoReflect.Descriptor instead.
 func (*ChatActorSendAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{199}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{215}
 }
 
 func (x *ChatActorSendAsk) GetChannel() int32 {
@@ -10997,7 +11797,7 @@ type ChatActorSendAnswer struct {
 
 func (x *ChatActorSendAnswer) Reset() {
 	*x = ChatActorSendAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[200]
+	mi := &file_rpc_actor_internal_proto_msgTypes[216]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11009,7 +11809,7 @@ func (x *ChatActorSendAnswer) String() string {
 func (*ChatActorSendAnswer) ProtoMessage() {}
 
 func (x *ChatActorSendAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[200]
+	mi := &file_rpc_actor_internal_proto_msgTypes[216]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11022,7 +11822,7 @@ func (x *ChatActorSendAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatActorSendAnswer.ProtoReflect.Descriptor instead.
 func (*ChatActorSendAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{200}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{216}
 }
 
 func (x *ChatActorSendAnswer) GetOk() bool {
@@ -11057,7 +11857,7 @@ type ChatActorHistoryAsk struct {
 
 func (x *ChatActorHistoryAsk) Reset() {
 	*x = ChatActorHistoryAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[201]
+	mi := &file_rpc_actor_internal_proto_msgTypes[217]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11069,7 +11869,7 @@ func (x *ChatActorHistoryAsk) String() string {
 func (*ChatActorHistoryAsk) ProtoMessage() {}
 
 func (x *ChatActorHistoryAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[201]
+	mi := &file_rpc_actor_internal_proto_msgTypes[217]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11082,7 +11882,7 @@ func (x *ChatActorHistoryAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatActorHistoryAsk.ProtoReflect.Descriptor instead.
 func (*ChatActorHistoryAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{201}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{217}
 }
 
 func (x *ChatActorHistoryAsk) GetChannel() int32 {
@@ -11110,7 +11910,7 @@ type ChatActorHistoryAnswer struct {
 
 func (x *ChatActorHistoryAnswer) Reset() {
 	*x = ChatActorHistoryAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[202]
+	mi := &file_rpc_actor_internal_proto_msgTypes[218]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11122,7 +11922,7 @@ func (x *ChatActorHistoryAnswer) String() string {
 func (*ChatActorHistoryAnswer) ProtoMessage() {}
 
 func (x *ChatActorHistoryAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[202]
+	mi := &file_rpc_actor_internal_proto_msgTypes[218]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11135,7 +11935,7 @@ func (x *ChatActorHistoryAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatActorHistoryAnswer.ProtoReflect.Descriptor instead.
 func (*ChatActorHistoryAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{202}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{218}
 }
 
 func (x *ChatActorHistoryAnswer) GetOk() bool {
@@ -11168,7 +11968,7 @@ type CenterCrossChatShutdownAsk struct {
 
 func (x *CenterCrossChatShutdownAsk) Reset() {
 	*x = CenterCrossChatShutdownAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[203]
+	mi := &file_rpc_actor_internal_proto_msgTypes[219]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11180,7 +11980,7 @@ func (x *CenterCrossChatShutdownAsk) String() string {
 func (*CenterCrossChatShutdownAsk) ProtoMessage() {}
 
 func (x *CenterCrossChatShutdownAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[203]
+	mi := &file_rpc_actor_internal_proto_msgTypes[219]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11193,7 +11993,7 @@ func (x *CenterCrossChatShutdownAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CenterCrossChatShutdownAsk.ProtoReflect.Descriptor instead.
 func (*CenterCrossChatShutdownAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{203}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{219}
 }
 
 type CenterCrossChatShutdownAnswer struct {
@@ -11205,7 +12005,7 @@ type CenterCrossChatShutdownAnswer struct {
 
 func (x *CenterCrossChatShutdownAnswer) Reset() {
 	*x = CenterCrossChatShutdownAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[204]
+	mi := &file_rpc_actor_internal_proto_msgTypes[220]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11217,7 +12017,7 @@ func (x *CenterCrossChatShutdownAnswer) String() string {
 func (*CenterCrossChatShutdownAnswer) ProtoMessage() {}
 
 func (x *CenterCrossChatShutdownAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[204]
+	mi := &file_rpc_actor_internal_proto_msgTypes[220]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11230,7 +12030,7 @@ func (x *CenterCrossChatShutdownAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CenterCrossChatShutdownAnswer.ProtoReflect.Descriptor instead.
 func (*CenterCrossChatShutdownAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{204}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{220}
 }
 
 func (x *CenterCrossChatShutdownAnswer) GetOk() bool {
@@ -11256,7 +12056,7 @@ type RankActorMetaItem struct {
 
 func (x *RankActorMetaItem) Reset() {
 	*x = RankActorMetaItem{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[205]
+	mi := &file_rpc_actor_internal_proto_msgTypes[221]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11268,7 +12068,7 @@ func (x *RankActorMetaItem) String() string {
 func (*RankActorMetaItem) ProtoMessage() {}
 
 func (x *RankActorMetaItem) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[205]
+	mi := &file_rpc_actor_internal_proto_msgTypes[221]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11281,7 +12081,7 @@ func (x *RankActorMetaItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RankActorMetaItem.ProtoReflect.Descriptor instead.
 func (*RankActorMetaItem) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{205}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{221}
 }
 
 func (x *RankActorMetaItem) GetEntityId() int64 {
@@ -11350,7 +12150,7 @@ type RankActorAddScoreAsk struct {
 
 func (x *RankActorAddScoreAsk) Reset() {
 	*x = RankActorAddScoreAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[206]
+	mi := &file_rpc_actor_internal_proto_msgTypes[222]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11362,7 +12162,7 @@ func (x *RankActorAddScoreAsk) String() string {
 func (*RankActorAddScoreAsk) ProtoMessage() {}
 
 func (x *RankActorAddScoreAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[206]
+	mi := &file_rpc_actor_internal_proto_msgTypes[222]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11375,7 +12175,7 @@ func (x *RankActorAddScoreAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RankActorAddScoreAsk.ProtoReflect.Descriptor instead.
 func (*RankActorAddScoreAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{206}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{222}
 }
 
 func (x *RankActorAddScoreAsk) GetPlayerId() int64 {
@@ -11444,7 +12244,7 @@ type RankActorAddScoreAnswer struct {
 
 func (x *RankActorAddScoreAnswer) Reset() {
 	*x = RankActorAddScoreAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[207]
+	mi := &file_rpc_actor_internal_proto_msgTypes[223]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11456,7 +12256,7 @@ func (x *RankActorAddScoreAnswer) String() string {
 func (*RankActorAddScoreAnswer) ProtoMessage() {}
 
 func (x *RankActorAddScoreAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[207]
+	mi := &file_rpc_actor_internal_proto_msgTypes[223]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11469,7 +12269,7 @@ func (x *RankActorAddScoreAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RankActorAddScoreAnswer.ProtoReflect.Descriptor instead.
 func (*RankActorAddScoreAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{207}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{223}
 }
 
 func (x *RankActorAddScoreAnswer) GetOk() bool {
@@ -11498,7 +12298,7 @@ type RankActorQueryAsk struct {
 
 func (x *RankActorQueryAsk) Reset() {
 	*x = RankActorQueryAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[208]
+	mi := &file_rpc_actor_internal_proto_msgTypes[224]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11510,7 +12310,7 @@ func (x *RankActorQueryAsk) String() string {
 func (*RankActorQueryAsk) ProtoMessage() {}
 
 func (x *RankActorQueryAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[208]
+	mi := &file_rpc_actor_internal_proto_msgTypes[224]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11523,7 +12323,7 @@ func (x *RankActorQueryAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RankActorQueryAsk.ProtoReflect.Descriptor instead.
 func (*RankActorQueryAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{208}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{224}
 }
 
 func (x *RankActorQueryAsk) GetRankType() int32 {
@@ -11557,7 +12357,7 @@ type RankActorQueryAnswer struct {
 
 func (x *RankActorQueryAnswer) Reset() {
 	*x = RankActorQueryAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[209]
+	mi := &file_rpc_actor_internal_proto_msgTypes[225]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11569,7 +12369,7 @@ func (x *RankActorQueryAnswer) String() string {
 func (*RankActorQueryAnswer) ProtoMessage() {}
 
 func (x *RankActorQueryAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[209]
+	mi := &file_rpc_actor_internal_proto_msgTypes[225]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11582,7 +12382,7 @@ func (x *RankActorQueryAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RankActorQueryAnswer.ProtoReflect.Descriptor instead.
 func (*RankActorQueryAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{209}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{225}
 }
 
 func (x *RankActorQueryAnswer) GetOk() bool {
@@ -11608,7 +12408,7 @@ type RankActorResetAsk struct {
 
 func (x *RankActorResetAsk) Reset() {
 	*x = RankActorResetAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[210]
+	mi := &file_rpc_actor_internal_proto_msgTypes[226]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11620,7 +12420,7 @@ func (x *RankActorResetAsk) String() string {
 func (*RankActorResetAsk) ProtoMessage() {}
 
 func (x *RankActorResetAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[210]
+	mi := &file_rpc_actor_internal_proto_msgTypes[226]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11633,7 +12433,7 @@ func (x *RankActorResetAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RankActorResetAsk.ProtoReflect.Descriptor instead.
 func (*RankActorResetAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{210}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{226}
 }
 
 type RankActorResetAnswer struct {
@@ -11645,7 +12445,7 @@ type RankActorResetAnswer struct {
 
 func (x *RankActorResetAnswer) Reset() {
 	*x = RankActorResetAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[211]
+	mi := &file_rpc_actor_internal_proto_msgTypes[227]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11657,7 +12457,7 @@ func (x *RankActorResetAnswer) String() string {
 func (*RankActorResetAnswer) ProtoMessage() {}
 
 func (x *RankActorResetAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[211]
+	mi := &file_rpc_actor_internal_proto_msgTypes[227]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11670,7 +12470,7 @@ func (x *RankActorResetAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RankActorResetAnswer.ProtoReflect.Descriptor instead.
 func (*RankActorResetAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{211}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{227}
 }
 
 func (x *RankActorResetAnswer) GetOk() bool {
@@ -11689,7 +12489,7 @@ type RankActorExportAsk struct {
 
 func (x *RankActorExportAsk) Reset() {
 	*x = RankActorExportAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[212]
+	mi := &file_rpc_actor_internal_proto_msgTypes[228]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11701,7 +12501,7 @@ func (x *RankActorExportAsk) String() string {
 func (*RankActorExportAsk) ProtoMessage() {}
 
 func (x *RankActorExportAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[212]
+	mi := &file_rpc_actor_internal_proto_msgTypes[228]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11714,7 +12514,7 @@ func (x *RankActorExportAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RankActorExportAsk.ProtoReflect.Descriptor instead.
 func (*RankActorExportAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{212}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{228}
 }
 
 type RankActorExportAnswer struct {
@@ -11728,7 +12528,7 @@ type RankActorExportAnswer struct {
 
 func (x *RankActorExportAnswer) Reset() {
 	*x = RankActorExportAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[213]
+	mi := &file_rpc_actor_internal_proto_msgTypes[229]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11740,7 +12540,7 @@ func (x *RankActorExportAnswer) String() string {
 func (*RankActorExportAnswer) ProtoMessage() {}
 
 func (x *RankActorExportAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[213]
+	mi := &file_rpc_actor_internal_proto_msgTypes[229]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11753,7 +12553,7 @@ func (x *RankActorExportAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RankActorExportAnswer.ProtoReflect.Descriptor instead.
 func (*RankActorExportAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{213}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{229}
 }
 
 func (x *RankActorExportAnswer) GetOk() bool {
@@ -11786,7 +12586,7 @@ type CenterCrossRankShutdownAsk struct {
 
 func (x *CenterCrossRankShutdownAsk) Reset() {
 	*x = CenterCrossRankShutdownAsk{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[214]
+	mi := &file_rpc_actor_internal_proto_msgTypes[230]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11798,7 +12598,7 @@ func (x *CenterCrossRankShutdownAsk) String() string {
 func (*CenterCrossRankShutdownAsk) ProtoMessage() {}
 
 func (x *CenterCrossRankShutdownAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[214]
+	mi := &file_rpc_actor_internal_proto_msgTypes[230]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11811,7 +12611,7 @@ func (x *CenterCrossRankShutdownAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CenterCrossRankShutdownAsk.ProtoReflect.Descriptor instead.
 func (*CenterCrossRankShutdownAsk) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{214}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{230}
 }
 
 type CenterCrossRankShutdownAnswer struct {
@@ -11823,7 +12623,7 @@ type CenterCrossRankShutdownAnswer struct {
 
 func (x *CenterCrossRankShutdownAnswer) Reset() {
 	*x = CenterCrossRankShutdownAnswer{}
-	mi := &file_rpc_actor_internal_proto_msgTypes[215]
+	mi := &file_rpc_actor_internal_proto_msgTypes[231]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11835,7 +12635,7 @@ func (x *CenterCrossRankShutdownAnswer) String() string {
 func (*CenterCrossRankShutdownAnswer) ProtoMessage() {}
 
 func (x *CenterCrossRankShutdownAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_rpc_actor_internal_proto_msgTypes[215]
+	mi := &file_rpc_actor_internal_proto_msgTypes[231]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11848,7 +12648,7 @@ func (x *CenterCrossRankShutdownAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CenterCrossRankShutdownAnswer.ProtoReflect.Descriptor instead.
 func (*CenterCrossRankShutdownAnswer) Descriptor() ([]byte, []int) {
-	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{215}
+	return file_rpc_actor_internal_proto_rawDescGZIP(), []int{231}
 }
 
 func (x *CenterCrossRankShutdownAnswer) GetOk() bool {
@@ -12522,6 +13322,76 @@ var file_rpc_actor_internal_proto_rawDesc = string([]byte{
 	0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x73, 0x6b, 0x22, 0x28, 0x0a, 0x16, 0x53, 0x6c, 0x67,
 	0x52, 0x61, 0x6c, 0x6c, 0x79, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x6e, 0x73,
 	0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52,
+	0x02, 0x6f, 0x6b, 0x22, 0x33, 0x0a, 0x16, 0x53, 0x6c, 0x67, 0x52, 0x61, 0x6c, 0x6c, 0x79, 0x4d,
+	0x67, 0x72, 0x52, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x41, 0x73, 0x6b, 0x12, 0x19, 0x0a,
+	0x08, 0x72, 0x61, 0x6c, 0x6c, 0x79, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x03, 0x52,
+	0x07, 0x72, 0x61, 0x6c, 0x6c, 0x79, 0x49, 0x64, 0x22, 0x2b, 0x0a, 0x19, 0x53, 0x6c, 0x67, 0x52,
+	0x61, 0x6c, 0x6c, 0x79, 0x4d, 0x67, 0x72, 0x52, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x41,
+	0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28,
+	0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0x35, 0x0a, 0x18, 0x53, 0x6c, 0x67, 0x52, 0x61, 0x6c, 0x6c,
+	0x79, 0x4d, 0x67, 0x72, 0x55, 0x6e, 0x72, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x41, 0x73,
+	0x6b, 0x12, 0x19, 0x0a, 0x08, 0x72, 0x61, 0x6c, 0x6c, 0x79, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20,
+	0x01, 0x28, 0x03, 0x52, 0x07, 0x72, 0x61, 0x6c, 0x6c, 0x79, 0x49, 0x64, 0x22, 0x2d, 0x0a, 0x1b,
+	0x53, 0x6c, 0x67, 0x52, 0x61, 0x6c, 0x6c, 0x79, 0x4d, 0x67, 0x72, 0x55, 0x6e, 0x72, 0x65, 0x67,
+	0x69, 0x73, 0x74, 0x65, 0x72, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f,
+	0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0x14, 0x0a, 0x12, 0x53,
+	0x6c, 0x67, 0x52, 0x61, 0x6c, 0x6c, 0x79, 0x4d, 0x67, 0x72, 0x4c, 0x69, 0x73, 0x74, 0x41, 0x73,
+	0x6b, 0x22, 0x44, 0x0a, 0x15, 0x53, 0x6c, 0x67, 0x52, 0x61, 0x6c, 0x6c, 0x79, 0x4d, 0x67, 0x72,
+	0x4c, 0x69, 0x73, 0x74, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b,
+	0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x12, 0x1b, 0x0a, 0x09, 0x72, 0x61,
+	0x6c, 0x6c, 0x79, 0x5f, 0x69, 0x64, 0x73, 0x18, 0x02, 0x20, 0x03, 0x28, 0x03, 0x52, 0x08, 0x72,
+	0x61, 0x6c, 0x6c, 0x79, 0x49, 0x64, 0x73, 0x22, 0x18, 0x0a, 0x16, 0x53, 0x6c, 0x67, 0x52, 0x61,
+	0x6c, 0x6c, 0x79, 0x4d, 0x67, 0x72, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x73,
+	0x6b, 0x22, 0x2b, 0x0a, 0x19, 0x53, 0x6c, 0x67, 0x52, 0x61, 0x6c, 0x6c, 0x79, 0x4d, 0x67, 0x72,
+	0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e,
+	0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x22, 0x77,
+	0x0a, 0x18, 0x53, 0x6c, 0x67, 0x54, 0x72, 0x61, 0x6e, 0x73, 0x66, 0x65, 0x72, 0x54, 0x6f, 0x6b,
+	0x65, 0x6e, 0x49, 0x73, 0x73, 0x75, 0x65, 0x41, 0x73, 0x6b, 0x12, 0x18, 0x0a, 0x07, 0x61, 0x63,
+	0x63, 0x6f, 0x75, 0x6e, 0x74, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x07, 0x61, 0x63, 0x63,
+	0x6f, 0x75, 0x6e, 0x74, 0x12, 0x1b, 0x0a, 0x09, 0x70, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x5f, 0x69,
+	0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x03, 0x52, 0x08, 0x70, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x49,
+	0x64, 0x12, 0x24, 0x0a, 0x0e, 0x68, 0x6f, 0x6d, 0x65, 0x5f, 0x73, 0x65, 0x63, 0x74, 0x6f, 0x72,
+	0x5f, 0x69, 0x64, 0x18, 0x03, 0x20, 0x01, 0x28, 0x05, 0x52, 0x0c, 0x68, 0x6f, 0x6d, 0x65, 0x53,
+	0x65, 0x63, 0x74, 0x6f, 0x72, 0x49, 0x64, 0x22, 0x43, 0x0a, 0x1b, 0x53, 0x6c, 0x67, 0x54, 0x72,
+	0x61, 0x6e, 0x73, 0x66, 0x65, 0x72, 0x54, 0x6f, 0x6b, 0x65, 0x6e, 0x49, 0x73, 0x73, 0x75, 0x65,
+	0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01,
+	0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x12, 0x14, 0x0a, 0x05, 0x74, 0x6f, 0x6b, 0x65, 0x6e, 0x18,
+	0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x05, 0x74, 0x6f, 0x6b, 0x65, 0x6e, 0x22, 0x2f, 0x0a, 0x17,
+	0x53, 0x6c, 0x67, 0x54, 0x72, 0x61, 0x6e, 0x73, 0x66, 0x65, 0x72, 0x54, 0x6f, 0x6b, 0x65, 0x6e,
+	0x50, 0x65, 0x65, 0x6b, 0x41, 0x73, 0x6b, 0x12, 0x14, 0x0a, 0x05, 0x74, 0x6f, 0x6b, 0x65, 0x6e,
+	0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x05, 0x74, 0x6f, 0x6b, 0x65, 0x6e, 0x22, 0xc1, 0x01,
+	0x0a, 0x1a, 0x53, 0x6c, 0x67, 0x54, 0x72, 0x61, 0x6e, 0x73, 0x66, 0x65, 0x72, 0x54, 0x6f, 0x6b,
+	0x65, 0x6e, 0x50, 0x65, 0x65, 0x6b, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02,
+	0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x12, 0x14, 0x0a, 0x05,
+	0x74, 0x6f, 0x6b, 0x65, 0x6e, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x05, 0x74, 0x6f, 0x6b,
+	0x65, 0x6e, 0x12, 0x18, 0x0a, 0x07, 0x61, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x18, 0x03, 0x20,
+	0x01, 0x28, 0x09, 0x52, 0x07, 0x61, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x12, 0x1b, 0x0a, 0x09,
+	0x70, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x5f, 0x69, 0x64, 0x18, 0x04, 0x20, 0x01, 0x28, 0x03, 0x52,
+	0x08, 0x70, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x49, 0x64, 0x12, 0x24, 0x0a, 0x0e, 0x68, 0x6f, 0x6d,
+	0x65, 0x5f, 0x73, 0x65, 0x63, 0x74, 0x6f, 0x72, 0x5f, 0x69, 0x64, 0x18, 0x05, 0x20, 0x01, 0x28,
+	0x05, 0x52, 0x0c, 0x68, 0x6f, 0x6d, 0x65, 0x53, 0x65, 0x63, 0x74, 0x6f, 0x72, 0x49, 0x64, 0x12,
+	0x20, 0x0a, 0x0c, 0x65, 0x78, 0x70, 0x69, 0x72, 0x65, 0x5f, 0x61, 0x74, 0x5f, 0x6d, 0x73, 0x18,
+	0x06, 0x20, 0x01, 0x28, 0x03, 0x52, 0x0a, 0x65, 0x78, 0x70, 0x69, 0x72, 0x65, 0x41, 0x74, 0x4d,
+	0x73, 0x22, 0x32, 0x0a, 0x1a, 0x53, 0x6c, 0x67, 0x54, 0x72, 0x61, 0x6e, 0x73, 0x66, 0x65, 0x72,
+	0x54, 0x6f, 0x6b, 0x65, 0x6e, 0x43, 0x6f, 0x6e, 0x73, 0x75, 0x6d, 0x65, 0x41, 0x73, 0x6b, 0x12,
+	0x14, 0x0a, 0x05, 0x74, 0x6f, 0x6b, 0x65, 0x6e, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x05,
+	0x74, 0x6f, 0x6b, 0x65, 0x6e, 0x22, 0xc4, 0x01, 0x0a, 0x1d, 0x53, 0x6c, 0x67, 0x54, 0x72, 0x61,
+	0x6e, 0x73, 0x66, 0x65, 0x72, 0x54, 0x6f, 0x6b, 0x65, 0x6e, 0x43, 0x6f, 0x6e, 0x73, 0x75, 0x6d,
+	0x65, 0x41, 0x6e, 0x73, 0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20,
+	0x01, 0x28, 0x08, 0x52, 0x02, 0x6f, 0x6b, 0x12, 0x14, 0x0a, 0x05, 0x74, 0x6f, 0x6b, 0x65, 0x6e,
+	0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x05, 0x74, 0x6f, 0x6b, 0x65, 0x6e, 0x12, 0x18, 0x0a,
+	0x07, 0x61, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52, 0x07,
+	0x61, 0x63, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x12, 0x1b, 0x0a, 0x09, 0x70, 0x6c, 0x61, 0x79, 0x65,
+	0x72, 0x5f, 0x69, 0x64, 0x18, 0x04, 0x20, 0x01, 0x28, 0x03, 0x52, 0x08, 0x70, 0x6c, 0x61, 0x79,
+	0x65, 0x72, 0x49, 0x64, 0x12, 0x24, 0x0a, 0x0e, 0x68, 0x6f, 0x6d, 0x65, 0x5f, 0x73, 0x65, 0x63,
+	0x74, 0x6f, 0x72, 0x5f, 0x69, 0x64, 0x18, 0x05, 0x20, 0x01, 0x28, 0x05, 0x52, 0x0c, 0x68, 0x6f,
+	0x6d, 0x65, 0x53, 0x65, 0x63, 0x74, 0x6f, 0x72, 0x49, 0x64, 0x12, 0x20, 0x0a, 0x0c, 0x65, 0x78,
+	0x70, 0x69, 0x72, 0x65, 0x5f, 0x61, 0x74, 0x5f, 0x6d, 0x73, 0x18, 0x06, 0x20, 0x01, 0x28, 0x03,
+	0x52, 0x0a, 0x65, 0x78, 0x70, 0x69, 0x72, 0x65, 0x41, 0x74, 0x4d, 0x73, 0x22, 0x18, 0x0a, 0x16,
+	0x53, 0x6c, 0x67, 0x54, 0x72, 0x61, 0x6e, 0x73, 0x66, 0x65, 0x72, 0x53, 0x68, 0x75, 0x74, 0x64,
+	0x6f, 0x77, 0x6e, 0x41, 0x73, 0x6b, 0x22, 0x2b, 0x0a, 0x19, 0x53, 0x6c, 0x67, 0x54, 0x72, 0x61,
+	0x6e, 0x73, 0x66, 0x65, 0x72, 0x53, 0x68, 0x75, 0x74, 0x64, 0x6f, 0x77, 0x6e, 0x41, 0x6e, 0x73,
+	0x77, 0x65, 0x72, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52,
 	0x02, 0x6f, 0x6b, 0x22, 0x37, 0x0a, 0x12, 0x53, 0x6c, 0x67, 0x42, 0x61, 0x74, 0x74, 0x6c, 0x65,
 	0x43, 0x72, 0x65, 0x61, 0x74, 0x65, 0x41, 0x73, 0x6b, 0x12, 0x21, 0x0a, 0x0c, 0x70, 0x61, 0x79,
 	0x6c, 0x6f, 0x61, 0x64, 0x5f, 0x6a, 0x73, 0x6f, 0x6e, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0c, 0x52,
@@ -13159,7 +14029,7 @@ func file_rpc_actor_internal_proto_rawDescGZIP() []byte {
 	return file_rpc_actor_internal_proto_rawDescData
 }
 
-var file_rpc_actor_internal_proto_msgTypes = make([]protoimpl.MessageInfo, 228)
+var file_rpc_actor_internal_proto_msgTypes = make([]protoimpl.MessageInfo, 244)
 var file_rpc_actor_internal_proto_goTypes = []any{
 	(*SessionConnectedAsk)(nil),                 // 0: simplegoactor.rpc.SessionConnectedAsk
 	(*SessionConnectedAnswer)(nil),              // 1: simplegoactor.rpc.SessionConnectedAnswer
@@ -13265,148 +14135,164 @@ var file_rpc_actor_internal_proto_goTypes = []any{
 	(*SlgRallyQueryAnswer)(nil),                 // 101: simplegoactor.rpc.SlgRallyQueryAnswer
 	(*SlgRallyShutdownAsk)(nil),                 // 102: simplegoactor.rpc.SlgRallyShutdownAsk
 	(*SlgRallyShutdownAnswer)(nil),              // 103: simplegoactor.rpc.SlgRallyShutdownAnswer
-	(*SlgBattleCreateAsk)(nil),                  // 104: simplegoactor.rpc.SlgBattleCreateAsk
-	(*SlgBattleCreateAnswer)(nil),               // 105: simplegoactor.rpc.SlgBattleCreateAnswer
-	(*SlgBattleReinforceAsk)(nil),               // 106: simplegoactor.rpc.SlgBattleReinforceAsk
-	(*SlgBattleReinforceAnswer)(nil),            // 107: simplegoactor.rpc.SlgBattleReinforceAnswer
-	(*SlgBattleRedirectAsk)(nil),                // 108: simplegoactor.rpc.SlgBattleRedirectAsk
-	(*SlgBattleRedirectAnswer)(nil),             // 109: simplegoactor.rpc.SlgBattleRedirectAnswer
-	(*SlgBattleRetreatAsk)(nil),                 // 110: simplegoactor.rpc.SlgBattleRetreatAsk
-	(*SlgBattleRetreatAnswer)(nil),              // 111: simplegoactor.rpc.SlgBattleRetreatAnswer
-	(*SlgBattleHalfTickAsk)(nil),                // 112: simplegoactor.rpc.SlgBattleHalfTickAsk
-	(*SlgBattleHalfTickAnswer)(nil),             // 113: simplegoactor.rpc.SlgBattleHalfTickAnswer
-	(*SlgBattleForceEndStopAsk)(nil),            // 114: simplegoactor.rpc.SlgBattleForceEndStopAsk
-	(*SlgBattleForceEndStopAnswer)(nil),         // 115: simplegoactor.rpc.SlgBattleForceEndStopAnswer
-	(*SlgBattleShutdownAsk)(nil),                // 116: simplegoactor.rpc.SlgBattleShutdownAsk
-	(*SlgBattleShutdownAnswer)(nil),             // 117: simplegoactor.rpc.SlgBattleShutdownAnswer
-	(*ServerRankUpsertAsk)(nil),                 // 118: simplegoactor.rpc.ServerRankUpsertAsk
-	(*ServerRankUpsertAnswer)(nil),              // 119: simplegoactor.rpc.ServerRankUpsertAnswer
-	(*ServerRankDeleteAsk)(nil),                 // 120: simplegoactor.rpc.ServerRankDeleteAsk
-	(*ServerRankDeleteAnswer)(nil),              // 121: simplegoactor.rpc.ServerRankDeleteAnswer
-	(*ServerRankQueryAsk)(nil),                  // 122: simplegoactor.rpc.ServerRankQueryAsk
-	(*ServerRankQueryAnswer)(nil),               // 123: simplegoactor.rpc.ServerRankQueryAnswer
-	(*ServerRankFlushAsk)(nil),                  // 124: simplegoactor.rpc.ServerRankFlushAsk
-	(*ServerRankFlushAnswer)(nil),               // 125: simplegoactor.rpc.ServerRankFlushAnswer
-	(*ServerRankShutdownAsk)(nil),               // 126: simplegoactor.rpc.ServerRankShutdownAsk
-	(*ServerRankShutdownAnswer)(nil),            // 127: simplegoactor.rpc.ServerRankShutdownAnswer
-	(*ServerChatSendAsk)(nil),                   // 128: simplegoactor.rpc.ServerChatSendAsk
-	(*ServerChatSendAnswer)(nil),                // 129: simplegoactor.rpc.ServerChatSendAnswer
-	(*ServerChatHistoryAsk)(nil),                // 130: simplegoactor.rpc.ServerChatHistoryAsk
-	(*ServerChatHistoryAnswer)(nil),             // 131: simplegoactor.rpc.ServerChatHistoryAnswer
-	(*ServerChatShutdownAsk)(nil),               // 132: simplegoactor.rpc.ServerChatShutdownAsk
-	(*ServerChatShutdownAnswer)(nil),            // 133: simplegoactor.rpc.ServerChatShutdownAnswer
-	(*AllianceMgrListAsk)(nil),                  // 134: simplegoactor.rpc.AllianceMgrListAsk
-	(*AllianceMgrListAnswer)(nil),               // 135: simplegoactor.rpc.AllianceMgrListAnswer
-	(*AllianceMgrCreateAsk)(nil),                // 136: simplegoactor.rpc.AllianceMgrCreateAsk
-	(*AllianceMgrCreateAnswer)(nil),             // 137: simplegoactor.rpc.AllianceMgrCreateAnswer
-	(*AllianceMgrLookupPlayerAsk)(nil),          // 138: simplegoactor.rpc.AllianceMgrLookupPlayerAsk
-	(*AllianceMgrLookupPlayerAnswer)(nil),       // 139: simplegoactor.rpc.AllianceMgrLookupPlayerAnswer
-	(*AllianceMgrBindPlayerAsk)(nil),            // 140: simplegoactor.rpc.AllianceMgrBindPlayerAsk
-	(*AllianceMgrBindPlayerAnswer)(nil),         // 141: simplegoactor.rpc.AllianceMgrBindPlayerAnswer
-	(*AllianceMgrUnbindPlayerAsk)(nil),          // 142: simplegoactor.rpc.AllianceMgrUnbindPlayerAsk
-	(*AllianceMgrUnbindPlayerAnswer)(nil),       // 143: simplegoactor.rpc.AllianceMgrUnbindPlayerAnswer
-	(*AllianceMgrUpdateSummaryAsk)(nil),         // 144: simplegoactor.rpc.AllianceMgrUpdateSummaryAsk
-	(*AllianceMgrUpdateSummaryAnswer)(nil),      // 145: simplegoactor.rpc.AllianceMgrUpdateSummaryAnswer
-	(*AllianceMgrDeleteAllianceAsk)(nil),        // 146: simplegoactor.rpc.AllianceMgrDeleteAllianceAsk
-	(*AllianceMgrDeleteAllianceAnswer)(nil),     // 147: simplegoactor.rpc.AllianceMgrDeleteAllianceAnswer
-	(*AllianceMgrShutdownAsk)(nil),              // 148: simplegoactor.rpc.AllianceMgrShutdownAsk
-	(*AllianceMgrShutdownAnswer)(nil),           // 149: simplegoactor.rpc.AllianceMgrShutdownAnswer
-	(*AllianceActorInitNewAsk)(nil),             // 150: simplegoactor.rpc.AllianceActorInitNewAsk
-	(*AllianceActorInitNewAnswer)(nil),          // 151: simplegoactor.rpc.AllianceActorInitNewAnswer
-	(*AllianceActorGetDetailAsk)(nil),           // 152: simplegoactor.rpc.AllianceActorGetDetailAsk
-	(*AllianceActorGetDetailAnswer)(nil),        // 153: simplegoactor.rpc.AllianceActorGetDetailAnswer
-	(*AllianceActorApplyAsk)(nil),               // 154: simplegoactor.rpc.AllianceActorApplyAsk
-	(*AllianceActorApplyAnswer)(nil),            // 155: simplegoactor.rpc.AllianceActorApplyAnswer
-	(*AllianceActorApproveAsk)(nil),             // 156: simplegoactor.rpc.AllianceActorApproveAsk
-	(*AllianceActorApproveAnswer)(nil),          // 157: simplegoactor.rpc.AllianceActorApproveAnswer
-	(*AllianceActorLeaveOrKickAsk)(nil),         // 158: simplegoactor.rpc.AllianceActorLeaveOrKickAsk
-	(*AllianceActorLeaveOrKickAnswer)(nil),      // 159: simplegoactor.rpc.AllianceActorLeaveOrKickAnswer
-	(*AllianceActorSetRankAsk)(nil),             // 160: simplegoactor.rpc.AllianceActorSetRankAsk
-	(*AllianceActorSetRankAnswer)(nil),          // 161: simplegoactor.rpc.AllianceActorSetRankAnswer
-	(*AllianceActorListHelpAsk)(nil),            // 162: simplegoactor.rpc.AllianceActorListHelpAsk
-	(*AllianceActorListHelpAnswer)(nil),         // 163: simplegoactor.rpc.AllianceActorListHelpAnswer
-	(*AllianceActorRequestHelpAsk)(nil),         // 164: simplegoactor.rpc.AllianceActorRequestHelpAsk
-	(*AllianceActorRequestHelpAnswer)(nil),      // 165: simplegoactor.rpc.AllianceActorRequestHelpAnswer
-	(*AllianceActorClickHelpAllAsk)(nil),        // 166: simplegoactor.rpc.AllianceActorClickHelpAllAsk
-	(*AllianceActorClickHelpAllAnswer)(nil),     // 167: simplegoactor.rpc.AllianceActorClickHelpAllAnswer
-	(*AllianceActorDonateTechAsk)(nil),          // 168: simplegoactor.rpc.AllianceActorDonateTechAsk
-	(*AllianceActorDonateTechAnswer)(nil),       // 169: simplegoactor.rpc.AllianceActorDonateTechAnswer
-	(*AllianceActorReserveTerritoryAsk)(nil),    // 170: simplegoactor.rpc.AllianceActorReserveTerritoryAsk
-	(*AllianceActorReserveTerritoryAnswer)(nil), // 171: simplegoactor.rpc.AllianceActorReserveTerritoryAnswer
-	(*AllianceActorUpdateMemberAsk)(nil),        // 172: simplegoactor.rpc.AllianceActorUpdateMemberAsk
-	(*AllianceActorUpdateMemberAnswer)(nil),     // 173: simplegoactor.rpc.AllianceActorUpdateMemberAnswer
-	(*AllianceActorGetPlayerInfoAsk)(nil),       // 174: simplegoactor.rpc.AllianceActorGetPlayerInfoAsk
-	(*AllianceActorGetPlayerInfoAnswer)(nil),    // 175: simplegoactor.rpc.AllianceActorGetPlayerInfoAnswer
-	(*AllianceActorShutdownAsk)(nil),            // 176: simplegoactor.rpc.AllianceActorShutdownAsk
-	(*AllianceActorShutdownAnswer)(nil),         // 177: simplegoactor.rpc.AllianceActorShutdownAnswer
-	(*KvkActorGetInfoAsk)(nil),                  // 178: simplegoactor.rpc.KvkActorGetInfoAsk
-	(*KvkActorGetInfoAnswer)(nil),               // 179: simplegoactor.rpc.KvkActorGetInfoAnswer
-	(*KvkActorAdvanceAsk)(nil),                  // 180: simplegoactor.rpc.KvkActorAdvanceAsk
-	(*KvkActorAdvanceAnswer)(nil),               // 181: simplegoactor.rpc.KvkActorAdvanceAnswer
-	(*KvkActorTickAsk)(nil),                     // 182: simplegoactor.rpc.KvkActorTickAsk
-	(*KvkActorTickAnswer)(nil),                  // 183: simplegoactor.rpc.KvkActorTickAnswer
-	(*CenterKvkShutdownAsk)(nil),                // 184: simplegoactor.rpc.CenterKvkShutdownAsk
-	(*CenterKvkShutdownAnswer)(nil),             // 185: simplegoactor.rpc.CenterKvkShutdownAnswer
-	(*MailActorAttachment)(nil),                 // 186: simplegoactor.rpc.MailActorAttachment
-	(*MailActorSendAsk)(nil),                    // 187: simplegoactor.rpc.MailActorSendAsk
-	(*MailActorSendAnswer)(nil),                 // 188: simplegoactor.rpc.MailActorSendAnswer
-	(*MailActorListAsk)(nil),                    // 189: simplegoactor.rpc.MailActorListAsk
-	(*MailActorListAnswer)(nil),                 // 190: simplegoactor.rpc.MailActorListAnswer
-	(*MailActorReadAsk)(nil),                    // 191: simplegoactor.rpc.MailActorReadAsk
-	(*MailActorReadAnswer)(nil),                 // 192: simplegoactor.rpc.MailActorReadAnswer
-	(*MailActorClaimAsk)(nil),                   // 193: simplegoactor.rpc.MailActorClaimAsk
-	(*MailActorClaimAnswer)(nil),                // 194: simplegoactor.rpc.MailActorClaimAnswer
-	(*MailActorDeleteAsk)(nil),                  // 195: simplegoactor.rpc.MailActorDeleteAsk
-	(*MailActorDeleteAnswer)(nil),               // 196: simplegoactor.rpc.MailActorDeleteAnswer
-	(*CenterMailShutdownAsk)(nil),               // 197: simplegoactor.rpc.CenterMailShutdownAsk
-	(*CenterMailShutdownAnswer)(nil),            // 198: simplegoactor.rpc.CenterMailShutdownAnswer
-	(*ChatActorSendAsk)(nil),                    // 199: simplegoactor.rpc.ChatActorSendAsk
-	(*ChatActorSendAnswer)(nil),                 // 200: simplegoactor.rpc.ChatActorSendAnswer
-	(*ChatActorHistoryAsk)(nil),                 // 201: simplegoactor.rpc.ChatActorHistoryAsk
-	(*ChatActorHistoryAnswer)(nil),              // 202: simplegoactor.rpc.ChatActorHistoryAnswer
-	(*CenterCrossChatShutdownAsk)(nil),          // 203: simplegoactor.rpc.CenterCrossChatShutdownAsk
-	(*CenterCrossChatShutdownAnswer)(nil),       // 204: simplegoactor.rpc.CenterCrossChatShutdownAnswer
-	(*RankActorMetaItem)(nil),                   // 205: simplegoactor.rpc.RankActorMetaItem
-	(*RankActorAddScoreAsk)(nil),                // 206: simplegoactor.rpc.RankActorAddScoreAsk
-	(*RankActorAddScoreAnswer)(nil),             // 207: simplegoactor.rpc.RankActorAddScoreAnswer
-	(*RankActorQueryAsk)(nil),                   // 208: simplegoactor.rpc.RankActorQueryAsk
-	(*RankActorQueryAnswer)(nil),                // 209: simplegoactor.rpc.RankActorQueryAnswer
-	(*RankActorResetAsk)(nil),                   // 210: simplegoactor.rpc.RankActorResetAsk
-	(*RankActorResetAnswer)(nil),                // 211: simplegoactor.rpc.RankActorResetAnswer
-	(*RankActorExportAsk)(nil),                  // 212: simplegoactor.rpc.RankActorExportAsk
-	(*RankActorExportAnswer)(nil),               // 213: simplegoactor.rpc.RankActorExportAnswer
-	(*CenterCrossRankShutdownAsk)(nil),          // 214: simplegoactor.rpc.CenterCrossRankShutdownAsk
-	(*CenterCrossRankShutdownAnswer)(nil),       // 215: simplegoactor.rpc.CenterCrossRankShutdownAnswer
-	nil,                                         // 216: simplegoactor.rpc.PlayerAllianceNotifyInternalAsk.TechLevelsEntry
-	nil,                                         // 217: simplegoactor.rpc.PlayerMarchReturnAsk.SurvivedTroopsEntry
-	nil,                                         // 218: simplegoactor.rpc.PlayerMarchReturnAsk.WoundedTroopsEntry
-	nil,                                         // 219: simplegoactor.rpc.PlayerMarchReturnAsk.RewardItemsEntry
-	nil,                                         // 220: simplegoactor.rpc.PlayerCityAttackedAsk.LootRequestEntry
-	nil,                                         // 221: simplegoactor.rpc.PlayerCityAttackedAnswer.ActualLootEntry
-	nil,                                         // 222: simplegoactor.rpc.PlayerGmGrantInternalAsk.ItemsEntry
-	nil,                                         // 223: simplegoactor.rpc.PlayerGmGrantInternalAsk.TroopsEntry
-	nil,                                         // 224: simplegoactor.rpc.SlgRallyCreateAsk.UnitsEntry
-	nil,                                         // 225: simplegoactor.rpc.SlgRallyJoinAsk.UnitsEntry
-	nil,                                         // 226: simplegoactor.rpc.AllianceActorDonateTechAnswer.TechLevelsEntry
-	nil,                                         // 227: simplegoactor.rpc.AllianceActorDonateTechAnswer.TechExpEntry
+	(*SlgRallyMgrRegisterAsk)(nil),              // 104: simplegoactor.rpc.SlgRallyMgrRegisterAsk
+	(*SlgRallyMgrRegisterAnswer)(nil),           // 105: simplegoactor.rpc.SlgRallyMgrRegisterAnswer
+	(*SlgRallyMgrUnregisterAsk)(nil),            // 106: simplegoactor.rpc.SlgRallyMgrUnregisterAsk
+	(*SlgRallyMgrUnregisterAnswer)(nil),         // 107: simplegoactor.rpc.SlgRallyMgrUnregisterAnswer
+	(*SlgRallyMgrListAsk)(nil),                  // 108: simplegoactor.rpc.SlgRallyMgrListAsk
+	(*SlgRallyMgrListAnswer)(nil),               // 109: simplegoactor.rpc.SlgRallyMgrListAnswer
+	(*SlgRallyMgrShutdownAsk)(nil),              // 110: simplegoactor.rpc.SlgRallyMgrShutdownAsk
+	(*SlgRallyMgrShutdownAnswer)(nil),           // 111: simplegoactor.rpc.SlgRallyMgrShutdownAnswer
+	(*SlgTransferTokenIssueAsk)(nil),            // 112: simplegoactor.rpc.SlgTransferTokenIssueAsk
+	(*SlgTransferTokenIssueAnswer)(nil),         // 113: simplegoactor.rpc.SlgTransferTokenIssueAnswer
+	(*SlgTransferTokenPeekAsk)(nil),             // 114: simplegoactor.rpc.SlgTransferTokenPeekAsk
+	(*SlgTransferTokenPeekAnswer)(nil),          // 115: simplegoactor.rpc.SlgTransferTokenPeekAnswer
+	(*SlgTransferTokenConsumeAsk)(nil),          // 116: simplegoactor.rpc.SlgTransferTokenConsumeAsk
+	(*SlgTransferTokenConsumeAnswer)(nil),       // 117: simplegoactor.rpc.SlgTransferTokenConsumeAnswer
+	(*SlgTransferShutdownAsk)(nil),              // 118: simplegoactor.rpc.SlgTransferShutdownAsk
+	(*SlgTransferShutdownAnswer)(nil),           // 119: simplegoactor.rpc.SlgTransferShutdownAnswer
+	(*SlgBattleCreateAsk)(nil),                  // 120: simplegoactor.rpc.SlgBattleCreateAsk
+	(*SlgBattleCreateAnswer)(nil),               // 121: simplegoactor.rpc.SlgBattleCreateAnswer
+	(*SlgBattleReinforceAsk)(nil),               // 122: simplegoactor.rpc.SlgBattleReinforceAsk
+	(*SlgBattleReinforceAnswer)(nil),            // 123: simplegoactor.rpc.SlgBattleReinforceAnswer
+	(*SlgBattleRedirectAsk)(nil),                // 124: simplegoactor.rpc.SlgBattleRedirectAsk
+	(*SlgBattleRedirectAnswer)(nil),             // 125: simplegoactor.rpc.SlgBattleRedirectAnswer
+	(*SlgBattleRetreatAsk)(nil),                 // 126: simplegoactor.rpc.SlgBattleRetreatAsk
+	(*SlgBattleRetreatAnswer)(nil),              // 127: simplegoactor.rpc.SlgBattleRetreatAnswer
+	(*SlgBattleHalfTickAsk)(nil),                // 128: simplegoactor.rpc.SlgBattleHalfTickAsk
+	(*SlgBattleHalfTickAnswer)(nil),             // 129: simplegoactor.rpc.SlgBattleHalfTickAnswer
+	(*SlgBattleForceEndStopAsk)(nil),            // 130: simplegoactor.rpc.SlgBattleForceEndStopAsk
+	(*SlgBattleForceEndStopAnswer)(nil),         // 131: simplegoactor.rpc.SlgBattleForceEndStopAnswer
+	(*SlgBattleShutdownAsk)(nil),                // 132: simplegoactor.rpc.SlgBattleShutdownAsk
+	(*SlgBattleShutdownAnswer)(nil),             // 133: simplegoactor.rpc.SlgBattleShutdownAnswer
+	(*ServerRankUpsertAsk)(nil),                 // 134: simplegoactor.rpc.ServerRankUpsertAsk
+	(*ServerRankUpsertAnswer)(nil),              // 135: simplegoactor.rpc.ServerRankUpsertAnswer
+	(*ServerRankDeleteAsk)(nil),                 // 136: simplegoactor.rpc.ServerRankDeleteAsk
+	(*ServerRankDeleteAnswer)(nil),              // 137: simplegoactor.rpc.ServerRankDeleteAnswer
+	(*ServerRankQueryAsk)(nil),                  // 138: simplegoactor.rpc.ServerRankQueryAsk
+	(*ServerRankQueryAnswer)(nil),               // 139: simplegoactor.rpc.ServerRankQueryAnswer
+	(*ServerRankFlushAsk)(nil),                  // 140: simplegoactor.rpc.ServerRankFlushAsk
+	(*ServerRankFlushAnswer)(nil),               // 141: simplegoactor.rpc.ServerRankFlushAnswer
+	(*ServerRankShutdownAsk)(nil),               // 142: simplegoactor.rpc.ServerRankShutdownAsk
+	(*ServerRankShutdownAnswer)(nil),            // 143: simplegoactor.rpc.ServerRankShutdownAnswer
+	(*ServerChatSendAsk)(nil),                   // 144: simplegoactor.rpc.ServerChatSendAsk
+	(*ServerChatSendAnswer)(nil),                // 145: simplegoactor.rpc.ServerChatSendAnswer
+	(*ServerChatHistoryAsk)(nil),                // 146: simplegoactor.rpc.ServerChatHistoryAsk
+	(*ServerChatHistoryAnswer)(nil),             // 147: simplegoactor.rpc.ServerChatHistoryAnswer
+	(*ServerChatShutdownAsk)(nil),               // 148: simplegoactor.rpc.ServerChatShutdownAsk
+	(*ServerChatShutdownAnswer)(nil),            // 149: simplegoactor.rpc.ServerChatShutdownAnswer
+	(*AllianceMgrListAsk)(nil),                  // 150: simplegoactor.rpc.AllianceMgrListAsk
+	(*AllianceMgrListAnswer)(nil),               // 151: simplegoactor.rpc.AllianceMgrListAnswer
+	(*AllianceMgrCreateAsk)(nil),                // 152: simplegoactor.rpc.AllianceMgrCreateAsk
+	(*AllianceMgrCreateAnswer)(nil),             // 153: simplegoactor.rpc.AllianceMgrCreateAnswer
+	(*AllianceMgrLookupPlayerAsk)(nil),          // 154: simplegoactor.rpc.AllianceMgrLookupPlayerAsk
+	(*AllianceMgrLookupPlayerAnswer)(nil),       // 155: simplegoactor.rpc.AllianceMgrLookupPlayerAnswer
+	(*AllianceMgrBindPlayerAsk)(nil),            // 156: simplegoactor.rpc.AllianceMgrBindPlayerAsk
+	(*AllianceMgrBindPlayerAnswer)(nil),         // 157: simplegoactor.rpc.AllianceMgrBindPlayerAnswer
+	(*AllianceMgrUnbindPlayerAsk)(nil),          // 158: simplegoactor.rpc.AllianceMgrUnbindPlayerAsk
+	(*AllianceMgrUnbindPlayerAnswer)(nil),       // 159: simplegoactor.rpc.AllianceMgrUnbindPlayerAnswer
+	(*AllianceMgrUpdateSummaryAsk)(nil),         // 160: simplegoactor.rpc.AllianceMgrUpdateSummaryAsk
+	(*AllianceMgrUpdateSummaryAnswer)(nil),      // 161: simplegoactor.rpc.AllianceMgrUpdateSummaryAnswer
+	(*AllianceMgrDeleteAllianceAsk)(nil),        // 162: simplegoactor.rpc.AllianceMgrDeleteAllianceAsk
+	(*AllianceMgrDeleteAllianceAnswer)(nil),     // 163: simplegoactor.rpc.AllianceMgrDeleteAllianceAnswer
+	(*AllianceMgrShutdownAsk)(nil),              // 164: simplegoactor.rpc.AllianceMgrShutdownAsk
+	(*AllianceMgrShutdownAnswer)(nil),           // 165: simplegoactor.rpc.AllianceMgrShutdownAnswer
+	(*AllianceActorInitNewAsk)(nil),             // 166: simplegoactor.rpc.AllianceActorInitNewAsk
+	(*AllianceActorInitNewAnswer)(nil),          // 167: simplegoactor.rpc.AllianceActorInitNewAnswer
+	(*AllianceActorGetDetailAsk)(nil),           // 168: simplegoactor.rpc.AllianceActorGetDetailAsk
+	(*AllianceActorGetDetailAnswer)(nil),        // 169: simplegoactor.rpc.AllianceActorGetDetailAnswer
+	(*AllianceActorApplyAsk)(nil),               // 170: simplegoactor.rpc.AllianceActorApplyAsk
+	(*AllianceActorApplyAnswer)(nil),            // 171: simplegoactor.rpc.AllianceActorApplyAnswer
+	(*AllianceActorApproveAsk)(nil),             // 172: simplegoactor.rpc.AllianceActorApproveAsk
+	(*AllianceActorApproveAnswer)(nil),          // 173: simplegoactor.rpc.AllianceActorApproveAnswer
+	(*AllianceActorLeaveOrKickAsk)(nil),         // 174: simplegoactor.rpc.AllianceActorLeaveOrKickAsk
+	(*AllianceActorLeaveOrKickAnswer)(nil),      // 175: simplegoactor.rpc.AllianceActorLeaveOrKickAnswer
+	(*AllianceActorSetRankAsk)(nil),             // 176: simplegoactor.rpc.AllianceActorSetRankAsk
+	(*AllianceActorSetRankAnswer)(nil),          // 177: simplegoactor.rpc.AllianceActorSetRankAnswer
+	(*AllianceActorListHelpAsk)(nil),            // 178: simplegoactor.rpc.AllianceActorListHelpAsk
+	(*AllianceActorListHelpAnswer)(nil),         // 179: simplegoactor.rpc.AllianceActorListHelpAnswer
+	(*AllianceActorRequestHelpAsk)(nil),         // 180: simplegoactor.rpc.AllianceActorRequestHelpAsk
+	(*AllianceActorRequestHelpAnswer)(nil),      // 181: simplegoactor.rpc.AllianceActorRequestHelpAnswer
+	(*AllianceActorClickHelpAllAsk)(nil),        // 182: simplegoactor.rpc.AllianceActorClickHelpAllAsk
+	(*AllianceActorClickHelpAllAnswer)(nil),     // 183: simplegoactor.rpc.AllianceActorClickHelpAllAnswer
+	(*AllianceActorDonateTechAsk)(nil),          // 184: simplegoactor.rpc.AllianceActorDonateTechAsk
+	(*AllianceActorDonateTechAnswer)(nil),       // 185: simplegoactor.rpc.AllianceActorDonateTechAnswer
+	(*AllianceActorReserveTerritoryAsk)(nil),    // 186: simplegoactor.rpc.AllianceActorReserveTerritoryAsk
+	(*AllianceActorReserveTerritoryAnswer)(nil), // 187: simplegoactor.rpc.AllianceActorReserveTerritoryAnswer
+	(*AllianceActorUpdateMemberAsk)(nil),        // 188: simplegoactor.rpc.AllianceActorUpdateMemberAsk
+	(*AllianceActorUpdateMemberAnswer)(nil),     // 189: simplegoactor.rpc.AllianceActorUpdateMemberAnswer
+	(*AllianceActorGetPlayerInfoAsk)(nil),       // 190: simplegoactor.rpc.AllianceActorGetPlayerInfoAsk
+	(*AllianceActorGetPlayerInfoAnswer)(nil),    // 191: simplegoactor.rpc.AllianceActorGetPlayerInfoAnswer
+	(*AllianceActorShutdownAsk)(nil),            // 192: simplegoactor.rpc.AllianceActorShutdownAsk
+	(*AllianceActorShutdownAnswer)(nil),         // 193: simplegoactor.rpc.AllianceActorShutdownAnswer
+	(*KvkActorGetInfoAsk)(nil),                  // 194: simplegoactor.rpc.KvkActorGetInfoAsk
+	(*KvkActorGetInfoAnswer)(nil),               // 195: simplegoactor.rpc.KvkActorGetInfoAnswer
+	(*KvkActorAdvanceAsk)(nil),                  // 196: simplegoactor.rpc.KvkActorAdvanceAsk
+	(*KvkActorAdvanceAnswer)(nil),               // 197: simplegoactor.rpc.KvkActorAdvanceAnswer
+	(*KvkActorTickAsk)(nil),                     // 198: simplegoactor.rpc.KvkActorTickAsk
+	(*KvkActorTickAnswer)(nil),                  // 199: simplegoactor.rpc.KvkActorTickAnswer
+	(*CenterKvkShutdownAsk)(nil),                // 200: simplegoactor.rpc.CenterKvkShutdownAsk
+	(*CenterKvkShutdownAnswer)(nil),             // 201: simplegoactor.rpc.CenterKvkShutdownAnswer
+	(*MailActorAttachment)(nil),                 // 202: simplegoactor.rpc.MailActorAttachment
+	(*MailActorSendAsk)(nil),                    // 203: simplegoactor.rpc.MailActorSendAsk
+	(*MailActorSendAnswer)(nil),                 // 204: simplegoactor.rpc.MailActorSendAnswer
+	(*MailActorListAsk)(nil),                    // 205: simplegoactor.rpc.MailActorListAsk
+	(*MailActorListAnswer)(nil),                 // 206: simplegoactor.rpc.MailActorListAnswer
+	(*MailActorReadAsk)(nil),                    // 207: simplegoactor.rpc.MailActorReadAsk
+	(*MailActorReadAnswer)(nil),                 // 208: simplegoactor.rpc.MailActorReadAnswer
+	(*MailActorClaimAsk)(nil),                   // 209: simplegoactor.rpc.MailActorClaimAsk
+	(*MailActorClaimAnswer)(nil),                // 210: simplegoactor.rpc.MailActorClaimAnswer
+	(*MailActorDeleteAsk)(nil),                  // 211: simplegoactor.rpc.MailActorDeleteAsk
+	(*MailActorDeleteAnswer)(nil),               // 212: simplegoactor.rpc.MailActorDeleteAnswer
+	(*CenterMailShutdownAsk)(nil),               // 213: simplegoactor.rpc.CenterMailShutdownAsk
+	(*CenterMailShutdownAnswer)(nil),            // 214: simplegoactor.rpc.CenterMailShutdownAnswer
+	(*ChatActorSendAsk)(nil),                    // 215: simplegoactor.rpc.ChatActorSendAsk
+	(*ChatActorSendAnswer)(nil),                 // 216: simplegoactor.rpc.ChatActorSendAnswer
+	(*ChatActorHistoryAsk)(nil),                 // 217: simplegoactor.rpc.ChatActorHistoryAsk
+	(*ChatActorHistoryAnswer)(nil),              // 218: simplegoactor.rpc.ChatActorHistoryAnswer
+	(*CenterCrossChatShutdownAsk)(nil),          // 219: simplegoactor.rpc.CenterCrossChatShutdownAsk
+	(*CenterCrossChatShutdownAnswer)(nil),       // 220: simplegoactor.rpc.CenterCrossChatShutdownAnswer
+	(*RankActorMetaItem)(nil),                   // 221: simplegoactor.rpc.RankActorMetaItem
+	(*RankActorAddScoreAsk)(nil),                // 222: simplegoactor.rpc.RankActorAddScoreAsk
+	(*RankActorAddScoreAnswer)(nil),             // 223: simplegoactor.rpc.RankActorAddScoreAnswer
+	(*RankActorQueryAsk)(nil),                   // 224: simplegoactor.rpc.RankActorQueryAsk
+	(*RankActorQueryAnswer)(nil),                // 225: simplegoactor.rpc.RankActorQueryAnswer
+	(*RankActorResetAsk)(nil),                   // 226: simplegoactor.rpc.RankActorResetAsk
+	(*RankActorResetAnswer)(nil),                // 227: simplegoactor.rpc.RankActorResetAnswer
+	(*RankActorExportAsk)(nil),                  // 228: simplegoactor.rpc.RankActorExportAsk
+	(*RankActorExportAnswer)(nil),               // 229: simplegoactor.rpc.RankActorExportAnswer
+	(*CenterCrossRankShutdownAsk)(nil),          // 230: simplegoactor.rpc.CenterCrossRankShutdownAsk
+	(*CenterCrossRankShutdownAnswer)(nil),       // 231: simplegoactor.rpc.CenterCrossRankShutdownAnswer
+	nil,                                         // 232: simplegoactor.rpc.PlayerAllianceNotifyInternalAsk.TechLevelsEntry
+	nil,                                         // 233: simplegoactor.rpc.PlayerMarchReturnAsk.SurvivedTroopsEntry
+	nil,                                         // 234: simplegoactor.rpc.PlayerMarchReturnAsk.WoundedTroopsEntry
+	nil,                                         // 235: simplegoactor.rpc.PlayerMarchReturnAsk.RewardItemsEntry
+	nil,                                         // 236: simplegoactor.rpc.PlayerCityAttackedAsk.LootRequestEntry
+	nil,                                         // 237: simplegoactor.rpc.PlayerCityAttackedAnswer.ActualLootEntry
+	nil,                                         // 238: simplegoactor.rpc.PlayerGmGrantInternalAsk.ItemsEntry
+	nil,                                         // 239: simplegoactor.rpc.PlayerGmGrantInternalAsk.TroopsEntry
+	nil,                                         // 240: simplegoactor.rpc.SlgRallyCreateAsk.UnitsEntry
+	nil,                                         // 241: simplegoactor.rpc.SlgRallyJoinAsk.UnitsEntry
+	nil,                                         // 242: simplegoactor.rpc.AllianceActorDonateTechAnswer.TechLevelsEntry
+	nil,                                         // 243: simplegoactor.rpc.AllianceActorDonateTechAnswer.TechExpEntry
 }
 var file_rpc_actor_internal_proto_depIdxs = []int32{
-	216, // 0: simplegoactor.rpc.PlayerAllianceNotifyInternalAsk.tech_levels:type_name -> simplegoactor.rpc.PlayerAllianceNotifyInternalAsk.TechLevelsEntry
-	217, // 1: simplegoactor.rpc.PlayerMarchReturnAsk.survived_troops:type_name -> simplegoactor.rpc.PlayerMarchReturnAsk.SurvivedTroopsEntry
-	218, // 2: simplegoactor.rpc.PlayerMarchReturnAsk.wounded_troops:type_name -> simplegoactor.rpc.PlayerMarchReturnAsk.WoundedTroopsEntry
-	219, // 3: simplegoactor.rpc.PlayerMarchReturnAsk.reward_items:type_name -> simplegoactor.rpc.PlayerMarchReturnAsk.RewardItemsEntry
-	220, // 4: simplegoactor.rpc.PlayerCityAttackedAsk.loot_request:type_name -> simplegoactor.rpc.PlayerCityAttackedAsk.LootRequestEntry
-	221, // 5: simplegoactor.rpc.PlayerCityAttackedAnswer.actual_loot:type_name -> simplegoactor.rpc.PlayerCityAttackedAnswer.ActualLootEntry
-	222, // 6: simplegoactor.rpc.PlayerGmGrantInternalAsk.items:type_name -> simplegoactor.rpc.PlayerGmGrantInternalAsk.ItemsEntry
-	223, // 7: simplegoactor.rpc.PlayerGmGrantInternalAsk.troops:type_name -> simplegoactor.rpc.PlayerGmGrantInternalAsk.TroopsEntry
-	224, // 8: simplegoactor.rpc.SlgRallyCreateAsk.units:type_name -> simplegoactor.rpc.SlgRallyCreateAsk.UnitsEntry
-	225, // 9: simplegoactor.rpc.SlgRallyJoinAsk.units:type_name -> simplegoactor.rpc.SlgRallyJoinAsk.UnitsEntry
-	226, // 10: simplegoactor.rpc.AllianceActorDonateTechAnswer.tech_levels:type_name -> simplegoactor.rpc.AllianceActorDonateTechAnswer.TechLevelsEntry
-	227, // 11: simplegoactor.rpc.AllianceActorDonateTechAnswer.tech_exp:type_name -> simplegoactor.rpc.AllianceActorDonateTechAnswer.TechExpEntry
-	186, // 12: simplegoactor.rpc.MailActorSendAsk.attachments:type_name -> simplegoactor.rpc.MailActorAttachment
-	186, // 13: simplegoactor.rpc.MailActorClaimAnswer.claimed_items:type_name -> simplegoactor.rpc.MailActorAttachment
-	205, // 14: simplegoactor.rpc.RankActorExportAnswer.players:type_name -> simplegoactor.rpc.RankActorMetaItem
-	205, // 15: simplegoactor.rpc.RankActorExportAnswer.sectors:type_name -> simplegoactor.rpc.RankActorMetaItem
+	232, // 0: simplegoactor.rpc.PlayerAllianceNotifyInternalAsk.tech_levels:type_name -> simplegoactor.rpc.PlayerAllianceNotifyInternalAsk.TechLevelsEntry
+	233, // 1: simplegoactor.rpc.PlayerMarchReturnAsk.survived_troops:type_name -> simplegoactor.rpc.PlayerMarchReturnAsk.SurvivedTroopsEntry
+	234, // 2: simplegoactor.rpc.PlayerMarchReturnAsk.wounded_troops:type_name -> simplegoactor.rpc.PlayerMarchReturnAsk.WoundedTroopsEntry
+	235, // 3: simplegoactor.rpc.PlayerMarchReturnAsk.reward_items:type_name -> simplegoactor.rpc.PlayerMarchReturnAsk.RewardItemsEntry
+	236, // 4: simplegoactor.rpc.PlayerCityAttackedAsk.loot_request:type_name -> simplegoactor.rpc.PlayerCityAttackedAsk.LootRequestEntry
+	237, // 5: simplegoactor.rpc.PlayerCityAttackedAnswer.actual_loot:type_name -> simplegoactor.rpc.PlayerCityAttackedAnswer.ActualLootEntry
+	238, // 6: simplegoactor.rpc.PlayerGmGrantInternalAsk.items:type_name -> simplegoactor.rpc.PlayerGmGrantInternalAsk.ItemsEntry
+	239, // 7: simplegoactor.rpc.PlayerGmGrantInternalAsk.troops:type_name -> simplegoactor.rpc.PlayerGmGrantInternalAsk.TroopsEntry
+	240, // 8: simplegoactor.rpc.SlgRallyCreateAsk.units:type_name -> simplegoactor.rpc.SlgRallyCreateAsk.UnitsEntry
+	241, // 9: simplegoactor.rpc.SlgRallyJoinAsk.units:type_name -> simplegoactor.rpc.SlgRallyJoinAsk.UnitsEntry
+	242, // 10: simplegoactor.rpc.AllianceActorDonateTechAnswer.tech_levels:type_name -> simplegoactor.rpc.AllianceActorDonateTechAnswer.TechLevelsEntry
+	243, // 11: simplegoactor.rpc.AllianceActorDonateTechAnswer.tech_exp:type_name -> simplegoactor.rpc.AllianceActorDonateTechAnswer.TechExpEntry
+	202, // 12: simplegoactor.rpc.MailActorSendAsk.attachments:type_name -> simplegoactor.rpc.MailActorAttachment
+	202, // 13: simplegoactor.rpc.MailActorClaimAnswer.claimed_items:type_name -> simplegoactor.rpc.MailActorAttachment
+	221, // 14: simplegoactor.rpc.RankActorExportAnswer.players:type_name -> simplegoactor.rpc.RankActorMetaItem
+	221, // 15: simplegoactor.rpc.RankActorExportAnswer.sectors:type_name -> simplegoactor.rpc.RankActorMetaItem
 	16,  // [16:16] is the sub-list for method output_type
 	16,  // [16:16] is the sub-list for method input_type
 	16,  // [16:16] is the sub-list for extension type_name
@@ -13425,7 +14311,7 @@ func file_rpc_actor_internal_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_rpc_actor_internal_proto_rawDesc), len(file_rpc_actor_internal_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   228,
+			NumMessages:   244,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

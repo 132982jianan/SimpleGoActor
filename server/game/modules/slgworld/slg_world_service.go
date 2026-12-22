@@ -66,12 +66,7 @@ func (slgWorldService *SlgWorldService) actorID() mapactor.SlgMapActorID {
 功能: Start 初始化唯一 600×600 SlgMapActor 并启动 2Hz 行军推进、30s 脏盘刷库与 3s 宏观沙盘刷新定时器
 */
 func (slgWorldService *SlgWorldService) Start() error {
-	// 1. 启动 LF 风格双集合随机错峰异步 BulkWrite 落盘工作器
-	if slgWorldService.slgMapPersistManager != nil {
-		slgWorldService.slgMapPersistManager.Start()
-	}
-
-	// 2. 同步初始化唯一 SlgMapActor（恢复本服库持久化实体与部队 + 补刷 36 生态区野外配额）
+	// 1. 同步初始化唯一 SlgMapActor（在 Actor 邮箱内启动异步写回缓冲区、恢复本服持久实体与部队并补刷 36 生态区）
 	if _, err := actor.CallProto[*rpcpb.SlgMapInitAnswer](
 		slgWorldService.actorID(),
 		&rpcpb.SlgMapInitAsk{},
@@ -83,7 +78,7 @@ func (slgWorldService *SlgWorldService) Start() error {
 		"mode", slgWorldService.appConfig.Node.ServerMode,
 	)
 
-	// 3. 启动 2Hz 行军驱动（每 60 拍 = 30s 触发时间片补刷与脏盘落库）与 3s 宏观沙盘刷新协程
+	// 2. 启动 2Hz 行军驱动（每 60 拍 = 30s 触发时间片补刷与脏盘落库）与 3s 宏观沙盘刷新协程
 	go func() {
 		marchTicker := time.NewTicker(500 * time.Millisecond)
 		macroTicker := time.NewTicker(3 * time.Second)
@@ -128,9 +123,9 @@ func (slgWorldService *SlgWorldService) Stop() error {
 ////////// 实现 playermgr.WorldCityHooks 与跨服主城协调接口 //////////
 
 /*
-功能: EnsurePlayerCity 确保玩家在当前大地图拥有主城坐标并完成建城落位
+功能: CallSlgMapActorEnsureCity 同步调用 SlgMapActor 确保玩家在当前大地图拥有主城坐标并完成建城落位
 */
-func (slgWorldService *SlgWorldService) EnsurePlayerCity(
+func (slgWorldService *SlgWorldService) CallSlgMapActorEnsureCity(
 	playerID int64, nickname string, allianceID int64, allianceTag string,
 	homeSectorID int32, castleLevel int32, power int64, existingCityObjID int64,
 ) (int64, int32, int32, bool) {
@@ -153,9 +148,9 @@ func (slgWorldService *SlgWorldService) EnsurePlayerCity(
 }
 
 /*
-功能: SyncPlayerCityMeta 将玩家主城等级、战力、联盟标签、护盾与城墙状态同步刷新至大地图
+功能: PostSlgMapActorSyncCityMeta 异步向 SlgMapActor 投递主城等级、战力、联盟标签、护盾与城墙状态同步
 */
-func (slgWorldService *SlgWorldService) SyncPlayerCityMeta(
+func (slgWorldService *SlgWorldService) PostSlgMapActorSyncCityMeta(
 	playerID int64, nickname string, allianceID int64, allianceTag string,
 	castleLevel int32, power int64, shieldEndMs int64, wallHP int32, maxWallHP int32, burnEndMs int64,
 ) {
@@ -175,9 +170,9 @@ func (slgWorldService *SlgWorldService) SyncPlayerCityMeta(
 }
 
 /*
-功能: RemoveCityForTransfer 迁服迁出时从原服大地图彻底摘除玩家主城对象与索引
+功能: CallSlgMapActorRemoveCity 同步调用 SlgMapActor 在迁服迁出时摘除玩家主城对象与索引
 */
-func (slgWorldService *SlgWorldService) RemoveCityForTransfer(playerID int64, cityObjID int64, checkMarch bool) (bool, clientpb.ErrorCode) {
+func (slgWorldService *SlgWorldService) CallSlgMapActorRemoveCity(playerID int64, cityObjID int64, checkMarch bool) (bool, clientpb.ErrorCode) {
 	slgMapRemoveCityAnswer, err := actor.CallProto[*rpcpb.SlgMapRemoveCityAnswer](slgWorldService.actorID(), &rpcpb.SlgMapRemoveCityAsk{
 		PlayerId:   playerID,
 		CityObjId:  cityObjID,
@@ -190,9 +185,9 @@ func (slgWorldService *SlgWorldService) RemoveCityForTransfer(playerID int64, ci
 }
 
 /*
-功能: SetCityCrossShadow 玩家进出 KvK 时在原服主城设置或解除跨服虚影保护标记
+功能: CallSlgMapActorSetCityShadow 同步调用 SlgMapActor 在原服主城设置或解除跨服虚影保护标记
 */
-func (slgWorldService *SlgWorldService) SetCityCrossShadow(playerID int64, shadow bool) bool {
+func (slgWorldService *SlgWorldService) CallSlgMapActorSetCityShadow(playerID int64, shadow bool) bool {
 	slgMapSetShadowAnswer, err := actor.CallProto[*rpcpb.SlgMapSetShadowAnswer](slgWorldService.actorID(), &rpcpb.SlgMapSetShadowAsk{
 		PlayerId:    playerID,
 		CrossShadow: shadow,
@@ -201,9 +196,9 @@ func (slgWorldService *SlgWorldService) SetCityCrossShadow(playerID int64, shado
 }
 
 /*
-功能: CountActiveTroops 统计指定玩家当前在大地图行军或驻守的在外部队总数
+功能: CallSlgMapActorCountPlayerTroops 同步调用 SlgMapActor 统计指定玩家当前在外部队总数
 */
-func (slgWorldService *SlgWorldService) CountActiveTroops(playerID int64) int32 {
+func (slgWorldService *SlgWorldService) CallSlgMapActorCountPlayerTroops(playerID int64) int32 {
 	slgMapCountPlayerTroopsAnswer, err := actor.CallProto[*rpcpb.SlgMapCountPlayerTroopsAnswer](
 		slgWorldService.actorID(),
 		&rpcpb.SlgMapCountPlayerTroopsAsk{PlayerId: playerID},
@@ -215,9 +210,9 @@ func (slgWorldService *SlgWorldService) CountActiveTroops(playerID int64) int32 
 }
 
 /*
-功能: ForceRecallAllTroops 跨服返乡或迁服前强制召回指定玩家全图所有在外部队并瞬时归城
+功能: CallSlgMapActorRecallAllPlayerTroops 同步调用 SlgMapActor 强制召回指定玩家全图所有在外部队并瞬时归城
 */
-func (slgWorldService *SlgWorldService) ForceRecallAllTroops(playerID int64) {
+func (slgWorldService *SlgWorldService) CallSlgMapActorRecallAllPlayerTroops(playerID int64) {
 	_, _ = actor.CallProto[*rpcpb.SlgMapRecallAllOfPlayerAnswer](
 		slgWorldService.actorID(),
 		&rpcpb.SlgMapRecallAllOfPlayerAsk{PlayerId: playerID},
@@ -225,9 +220,9 @@ func (slgWorldService *SlgWorldService) ForceRecallAllTroops(playerID int64) {
 }
 
 /*
-功能: PlaceAllianceFlag 在大地图放置联盟领地旗帜或联盟要塞（供联盟建造代理调用）
+功能: CallSlgMapActorPlaceFlag 同步调用 SlgMapActor 在大地图放置联盟领地旗帜或联盟要塞
 */
-func (slgWorldService *SlgWorldService) PlaceAllianceFlag(
+func (slgWorldService *SlgWorldService) CallSlgMapActorPlaceFlag(
 	playerID int64, nickname string, allianceID int64, allianceTag string, homeSectorID int32, objType clientpb.SlgMapObjType, x, y int32,
 ) (int64, clientpb.ErrorCode) {
 	// 1. 同步调用 SlgMapActor 在指定坐标校验占地并放置联盟旗帜或要塞
@@ -257,9 +252,9 @@ func (slgWorldService *SlgWorldService) PlaceAllianceFlag(
 ////////// 实现 battlemgr.BattleMapCallback 与 rallymgr.RallyLaunchCallback 接口 //////////
 
 /*
-功能: PostBroadcastBattleFrame 实现 BattleMapCallback，将实时战斗帧异步投递至 SlgMapActor 做九宫格广播
+功能: PostSlgMapActorBroadcastBattleFrame 实现 BattleMapCallback，将实时战斗帧异步投递至 SlgMapActor 做九宫格广播
 */
-func (slgWorldService *SlgWorldService) PostBroadcastBattleFrame(battleFramePush *clientpb.SlgBattleFramePush) {
+func (slgWorldService *SlgWorldService) PostSlgMapActorBroadcastBattleFrame(battleFramePush *clientpb.SlgBattleFramePush) {
 	frameBytes, err := proto.Marshal(battleFramePush)
 	if err != nil {
 		return
@@ -271,9 +266,9 @@ func (slgWorldService *SlgWorldService) PostBroadcastBattleFrame(battleFramePush
 }
 
 /*
-功能: PostBattleFinished 实现 BattleMapCallback，将战毕结果异步回写给 SlgMapActor 结算伤亡、打飞与返城
+功能: PostSlgMapActorBattleFinished 实现 BattleMapCallback，将战毕结果异步回写给 SlgMapActor 结算伤亡、打飞与返城
 */
-func (slgWorldService *SlgWorldService) PostBattleFinished(battleFinishResult battlemgr.BattleFinishResult) {
+func (slgWorldService *SlgWorldService) PostSlgMapActorBattleFinished(battleFinishResult battlemgr.BattleFinishResult) {
 	resultBytes, _ := json.Marshal(battleFinishResult)
 	_ = actor.PostProto(
 		slgWorldService.actorID(),
@@ -282,9 +277,9 @@ func (slgWorldService *SlgWorldService) PostBattleFinished(battleFinishResult ba
 }
 
 /*
-功能: PostLaunchRallyArmy 实现 RallyLaunchCallback，将集结大军异步落位至 SlgMapActor
+功能: PostSlgMapActorLaunchRallyArmy 实现 RallyLaunchCallback，将集结大军异步投递至 SlgMapActor 落位出征
 */
-func (slgWorldService *SlgWorldService) PostLaunchRallyArmy(rallyLaunchPayload rallymgr.RallyLaunchPayload) {
+func (slgWorldService *SlgWorldService) PostSlgMapActorLaunchRallyArmy(rallyLaunchPayload rallymgr.RallyLaunchPayload) {
 	// 1. 分配全局唯一部队雪花 ID 并构造集结发车大军文档
 	troopID, err := slgWorldService.idService.NextTroopID()
 	if err != nil {

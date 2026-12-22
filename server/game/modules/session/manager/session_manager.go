@@ -17,8 +17,8 @@ import (
 会话上游事件监听接口（由 AccountService / PlayerService 协调实现）
 */
 type SessionEventListener interface {
-	NotifySessionClosed(sessionID int64, account string, playerID int64)
-	NotifyPlayerClientMsg(playerID int64, sessionID int64, msgID int32, seq int32, body []byte)
+	CallAccountActorSessionClosed(sessionID int64, account string, playerID int64)
+	PostPlayerActorClientMsg(playerID int64, sessionID int64, msgID int32, seq int32, body []byte)
 }
 
 /*
@@ -46,7 +46,7 @@ func (sessionManager *SessionManager) HandleSessionConnected(
 			sessionActor.State.ConnWriter.Close()
 		}
 		if (sessionActor.State.Account != "" || sessionActor.State.PlayerID > 0) && sessionManager.sessionEventListener != nil {
-			sessionManager.sessionEventListener.NotifySessionClosed(
+			sessionManager.sessionEventListener.CallAccountActorSessionClosed(
 				sessionActor.State.SessionID,
 				sessionActor.State.Account,
 				sessionActor.State.PlayerID,
@@ -85,7 +85,7 @@ func (sessionManager *SessionManager) HandleSessionClientMsg(
 	}
 	// 3. 将已认证玩家的业务消息转发至 PlayerActor 邮箱处理
 	if sessionManager.sessionEventListener != nil {
-		sessionManager.sessionEventListener.NotifyPlayerClientMsg(
+		sessionManager.sessionEventListener.PostPlayerActorClientMsg(
 			sessionActor.State.PlayerID,
 			sessionActor.State.SessionID,
 			sessionRecvClientMsgAsk.GetMsgId(),
