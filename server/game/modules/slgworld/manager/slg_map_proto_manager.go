@@ -17,6 +17,7 @@ type SlgMapProtoManager struct{}
 功能: ToObjBriefProto 将大地图静态实体与当前交战绑定状态组装为客户端简报视图
 */
 func (slgMapProtoManager *SlgMapProtoManager) ToObjBriefProto(state *mapactor.SlgMapActorState, mapObj *db.DbSlgMapObj) *clientpb.SlgMapObjBrief {
+	// 1. 按矿点余量、野怪兵力或城墙耐久优先级计算千分比进度条
 	hpPermille := int32(1000)
 	if mapObj.TotalResource > 0 {
 		hpPermille = int32(mapObj.RemainResource * 1000 / mapObj.TotalResource)
@@ -25,6 +26,7 @@ func (slgMapProtoManager *SlgMapProtoManager) ToObjBriefProto(state *mapactor.Sl
 	} else if mapObj.MaxWallHP > 0 {
 		hpPermille = int32(mapObj.WallHP * 1000 / mapObj.MaxWallHP)
 	}
+	// 2. 组装静态实体坐标、归属、护盾燃烧状态及关联战局 ID 视图
 	return &clientpb.SlgMapObjBrief{
 		ObjId:           mapObj.ObjID,
 		ObjType:         clientpb.SlgMapObjType(mapObj.ObjType),
@@ -51,6 +53,7 @@ func (slgMapProtoManager *SlgMapProtoManager) ToObjBriefProto(state *mapactor.Sl
 功能: ToTroopBriefProto 将大地图行军部队实体与当前交战绑定信息组装为客户端部队视图
 */
 func (slgMapProtoManager *SlgMapProtoManager) ToTroopBriefProto(state *mapactor.SlgMapActorState, troop *db.DbSlgTroop) *clientpb.SlgTroopBrief {
+	// 1. 提取主将英雄 ID 并将寻路航点转换为协议坐标切片
 	var leadHero int32
 	if len(troop.HeroIDs) > 0 {
 		leadHero = troop.HeroIDs[0]
@@ -59,6 +62,7 @@ func (slgMapProtoManager *SlgMapProtoManager) ToTroopBriefProto(state *mapactor.
 	for _, waypoint := range troop.Waypoints {
 		waypoints = append(waypoints, &clientpb.TilePos{X: waypoint.X, Y: waypoint.Y})
 	}
+	// 2. 组装部队位置、兵力、行军状态、采集负重与关联战局信息
 	return &clientpb.SlgTroopBrief{
 		TroopId:               troop.TroopID,
 		OwnerPlayerId:         troop.OwnerPlayerID,
@@ -94,6 +98,7 @@ func (slgMapProtoManager *SlgMapProtoManager) ToTroopBriefProto(state *mapactor.
 功能: ToMarchLineProto 将大地图行军部队转换为客户端二维光轨协议对象
 */
 func (slgMapProtoManager *SlgMapProtoManager) ToMarchLineProto(troop *db.DbSlgTroop) *clientpb.SlgMarchLine {
+	// 1. 转换部队行军航点列表并按行军类型映射光轨渲染样式
 	waypoints := make([]*clientpb.TilePos, 0, len(troop.Waypoints))
 	for _, waypoint := range troop.Waypoints {
 		waypoints = append(waypoints, &clientpb.TilePos{X: waypoint.X, Y: waypoint.Y})
@@ -109,6 +114,7 @@ func (slgMapProtoManager *SlgMapProtoManager) ToMarchLineProto(troop *db.DbSlgTr
 	case clientpb.SlgMarchType_SLG_MARCH_MONSTER_SIEGE, clientpb.SlgMarchType_SLG_MARCH_ATTACK_CITY:
 		lineStyle = maputil.MarchLineStyleAttack
 	}
+	// 2. 组装客户端二维行军光轨协议对象并返回
 	return &clientpb.SlgMarchLine{
 		TroopId:       troop.TroopID,
 		OwnerPlayerId: troop.OwnerPlayerID,
@@ -125,6 +131,7 @@ func (slgMapProtoManager *SlgMapProtoManager) ToMarchLineProto(troop *db.DbSlgTr
 功能: BuildObjDetailProto 组装单个地图静态实体的详情面板视图（含实时采集部队信息）
 */
 func (slgMapProtoManager *SlgMapProtoManager) BuildObjDetailProto(state *mapactor.SlgMapActorState, mapObj *db.DbSlgMapObj) *clientpb.SlgMapObjDetail {
+	// 1. 组装静态实体的基础简报、资源储量、守军兵力与城墙燃烧详情
 	detail := &clientpb.SlgMapObjDetail{
 		Brief:                 slgMapProtoManager.ToObjBriefProto(state, mapObj),
 		RemainResource:        mapObj.RemainResource,
@@ -139,6 +146,7 @@ func (slgMapProtoManager *SlgMapProtoManager) BuildObjDetailProto(state *mapacto
 		MaxWallHp:             mapObj.MaxWallHP,
 		BurnEndMs:             mapObj.BurnEndMs,
 	}
+	// 2. 若当前矿点正被部队采集则附加采集者兵力、已采量与负重上限信息
 	if gatherTroopID := state.ObjGatherTroop[mapObj.ObjID]; gatherTroopID > 0 {
 		if gatherTroop := state.TroopMap[gatherTroopID]; gatherTroop != nil {
 			detail.GatheringTroopId = gatherTroop.TroopID
@@ -156,10 +164,12 @@ func (slgMapProtoManager *SlgMapProtoManager) BuildObjDetailProto(state *mapacto
 功能: BuildMacroSnapshotProto 汇总全图战略节点、联盟疆域与实时交火热点供宏观缩放 LOD3 推送
 */
 func (slgMapProtoManager *SlgMapProtoManager) BuildMacroSnapshotProto(state *mapactor.SlgMapActorState) *clientpb.SlgMacroMapPush {
+	// 1. 初始化宏观沙盘推送结构并填入服号与逻辑时间戳
 	push := &clientpb.SlgMacroMapPush{
 		ServerId:     state.ServerID,
 		ServerTimeMs: clock.NowMillis(),
 	}
+	// 2. 遍历全图实体分别汇总联盟领地疆域、战略地标（王座/关隘/圣坛）与正在交战热点
 	for _, mapObj := range state.ObjMap {
 		objType := clientpb.SlgMapObjType(mapObj.ObjType)
 		if maputil.IsAllianceTerritoryObjType(mapObj.ObjType) && mapObj.AllianceID > 0 {

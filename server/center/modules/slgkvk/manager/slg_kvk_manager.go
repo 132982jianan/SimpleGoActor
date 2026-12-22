@@ -41,10 +41,13 @@ type SlgKvkManager struct {
 功能: firstSeasonCfg 读取 Luban 配置表中的首个 KvK 赛季配置定义
 */
 func (slgKvkManager *SlgKvkManager) firstSeasonCfg() *xls.SlgKvkConfig {
+	// 1. 优先从 Luban 配置表读取首个 KvK 赛季定义
 	list := config.Tables().TbSlgKvkConfig.GetDataList()
 	if len(list) > 0 {
 		return list[0]
 	}
+
+	// 2. 配置缺失时返回内置默认第一赛季兜底参数
 	return &xls.SlgKvkConfig{
 		SeasonId:         1,
 		Name:             "第一赛季·王座争霸",
@@ -64,6 +67,7 @@ func (slgKvkManager *SlgKvkManager) firstSeasonCfg() *xls.SlgKvkConfig {
 功能: ensureLoaded 若 Actor 内存状态尚未加载则从 MongoDB 懒加载持久化数据
 */
 func (slgKvkManager *SlgKvkManager) ensureLoaded(state *kvkactor.SlgKvkSupervisorActorState) {
+	// 1. 已加载则直接返回，否则优先从 MongoDB 恢复跨服战区状态文档
 	if state.Loaded {
 		return
 	}
@@ -75,6 +79,8 @@ func (slgKvkManager *SlgKvkManager) ensureLoaded(state *kvkactor.SlgKvkSuperviso
 			return
 		}
 	}
+
+	// 2. 数据库无历史记录时按首赛季配置创建休战期初始文档并落盘
 	nowMs := clock.NowMillis()
 	state.State = &db.DbKvkState{
 		CrossBlockID: cfg.CrossBlockId,
@@ -103,6 +109,7 @@ func (slgKvkManager *SlgKvkManager) persistState(doc *db.DbKvkState) {
 功能: phaseDurationMs 获取指定 KvK 赛季阶段的配置持续时长（毫秒）
 */
 func (slgKvkManager *SlgKvkManager) phaseDurationMs(phase int32) int64 {
+	// 1. 加载当前赛季配置并按阶段编号换算对应持续毫秒数
 	cfg := slgKvkManager.firstSeasonCfg()
 	switch phase {
 	case KvkPhasePreview:
@@ -122,6 +129,7 @@ func (slgKvkManager *SlgKvkManager) phaseDurationMs(phase int32) int64 {
 功能: phaseLabel 返回 KvK 赛季阶段编号对应的中文名称标签
 */
 func phaseLabel(phase int32) string {
+	// 1. 按赛季阶段枚举值映射对应的中文展示名称
 	switch phase {
 	case KvkPhaseIdle:
 		return "休战期"
@@ -142,6 +150,7 @@ func phaseLabel(phase int32) string {
 功能: buildSectorScores 从全局 db_sector 动态初始化或补齐各常规服在 KvK 赛季中的区服总积分统计结构
 */
 func (slgKvkManager *SlgKvkManager) buildSectorScores() []*clientpb.SlgKvkSectorScore {
+	// 1. 从排行榜服务导出已有积分的区服阵营统计映射
 	_, sectors := slgKvkManager.rankService.ExportSnapshot()
 	byID := make(map[int32]*clientpb.SlgKvkSectorScore, len(sectors))
 	for _, sectorMeta := range sectors {
@@ -153,6 +162,7 @@ func (slgKvkManager *SlgKvkManager) buildSectorScores() []*clientpb.SlgKvkSector
 		}
 	}
 
+	// 2. 结合全局 db_sector 补齐零分区服与最新区服展示名称
 	if mongo.Db.DbSector != nil {
 		if sectorDocs, err := mongo.Db.DbSector.FindMany(mongo.All[db.DbSector](), mongo.NoSort[db.DbSector](), 200); err == nil && len(sectorDocs) > 0 {
 			for _, sectorDoc := range sectorDocs {
@@ -170,6 +180,7 @@ func (slgKvkManager *SlgKvkManager) buildSectorScores() []*clientpb.SlgKvkSector
 		}
 	}
 
+	// 3. 按区服ID升序整理区服积分列表并返回
 	out := make([]*clientpb.SlgKvkSectorScore, 0, len(byID))
 	for _, sectorScore := range byID {
 		out = append(out, sectorScore)
@@ -236,6 +247,7 @@ func (slgKvkManager *SlgKvkManager) transitionToPhase(state *kvkactor.SlgKvkSupe
 功能: settleRewardsAndLaunchBatchReturn KvK 结算期异步执行防雪崩分批返乡（每 100ms 推进 50 人）并向三榜玩家发放结算邮件
 */
 func (slgKvkManager *SlgKvkManager) settleRewardsAndLaunchBatchReturn() {
+	// 1. 导出个人积分榜并逐名发送赛季参与奖与榜首额外奖励邮件
 	cfg := slgKvkManager.firstSeasonCfg()
 	players, _ := slgKvkManager.rankService.ExportSnapshot()
 	for idx, playerMeta := range players {
@@ -258,6 +270,7 @@ func (slgKvkManager *SlgKvkManager) settleRewardsAndLaunchBatchReturn() {
 		})
 	}
 
+	// 2. 解析 KvK 战场服ID并异步启动节流分批返乡协程（每 100ms 推进 50 人）
 	kvkServerID := config.Global().SlgKvkServerId
 	if kvkServerID <= 0 {
 		kvkServerID = 1001
@@ -332,12 +345,15 @@ func (slgKvkManager *SlgKvkManager) HandleAdvanceKvkPhase(
 	kvkActor *kvkactor.SlgKvkSupervisorActor,
 	ask *rpcpb.KvkActorAdvanceAsk,
 ) (*rpcpb.KvkActorAdvanceAnswer, error) {
+	// 1. 懒加载赛季状态并确定目标切换阶段（未指定合法值则顺延至下一阶段）
 	slgKvkManager.ensureLoaded(kvkActor.State)
 	doc := kvkActor.State.State
 	nextPhase := ask.GetTargetPhase()
 	if nextPhase < 0 || nextPhase > KvkPhaseSettling {
 		nextPhase = (doc.Phase + 1) % 5
 	}
+
+	// 2. 推动状态机切换阶段并返回最新阶段与提示文案
 	slgKvkManager.transitionToPhase(kvkActor.State, nextPhase)
 	return &rpcpb.KvkActorAdvanceAnswer{
 		Ok:             true,

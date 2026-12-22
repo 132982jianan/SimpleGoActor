@@ -57,6 +57,7 @@ func (slgBattleManager *SlgBattleManager) randFloat() float64 {
 功能: initParticipant 补齐参战单位的默认射程、移速、英雄技能列表与保底攻防属性
 */
 func (slgBattleManager *SlgBattleManager) initParticipant(p *battlemodel.BattleParticipant) {
+	// 1. 初始化技能冷却表与施法统计表，并按兵种补齐默认攻击射程与移速
 	if p.SkillCDMap == nil {
 		p.SkillCDMap = make(map[int32]int32)
 	}
@@ -76,6 +77,7 @@ func (slgBattleManager *SlgBattleManager) initParticipant(p *battlemodel.BattleP
 	if p.MoveSpeedTiles <= 0 {
 		p.MoveSpeedTiles = 2.0
 	}
+	// 2. 若未显式指定技能列表则按统帅英雄配置展开主动与被动技能 ID
 	if len(p.SkillIDs) == 0 && len(p.HeroIDs) > 0 {
 		for _, heroID := range p.HeroIDs {
 			hCfg := config.Tables().TbSlgHeroConfig.Get(heroID)
@@ -90,6 +92,7 @@ func (slgBattleManager *SlgBattleManager) initParticipant(p *battlemodel.BattleP
 			}
 		}
 	}
+	// 3. 补齐兵力上限与基础攻防保底值防止除零异常
 	if p.MaxTroops <= 0 {
 		p.MaxTroops = p.CurrentTroops
 	}
@@ -162,6 +165,7 @@ func (slgBattleManager *SlgBattleManager) HandleReinforceBattleUnit(
 	slgBattleActor *battleactor.SlgBattleActor,
 	ask *rpcpb.SlgBattleReinforceAsk,
 ) (*rpcpb.SlgBattleReinforceAnswer, error) {
+	// 1. 校验战局未结束并反序列化增援单位，已入团时做幂等跳过
 	state := slgBattleActor.State
 	if state.Finished {
 		return &rpcpb.SlgBattleReinforceAnswer{Ok: false}, nil
@@ -171,6 +175,7 @@ func (slgBattleManager *SlgBattleManager) HandleReinforceBattleUnit(
 	if _, exists := state.Units[participant.UnitEntityID]; exists {
 		return &rpcpb.SlgBattleReinforceAnswer{Ok: true}, nil
 	}
+	// 2. 初始化增援单位并登记入战局顺序表，锁定敌方目标后触发开战被动技并广播帧
 	slgBattleManager.initParticipant(&participant)
 	state.Units[participant.UnitEntityID] = &participant
 	state.UnitOrder = append(state.UnitOrder, participant.UnitEntityID)
@@ -190,6 +195,7 @@ func (slgBattleManager *SlgBattleManager) HandleRedirectBattleUnit(
 	slgBattleActor *battleactor.SlgBattleActor,
 	ask *rpcpb.SlgBattleRedirectAsk,
 ) (*rpcpb.SlgBattleRedirectAnswer, error) {
+	// 1. 校验战局未结束且目标部队处于存活在战状态
 	state := slgBattleActor.State
 	if state.Finished {
 		return &rpcpb.SlgBattleRedirectAnswer{Ok: false}, nil
@@ -198,6 +204,7 @@ func (slgBattleManager *SlgBattleManager) HandleRedirectBattleUnit(
 	if unit == nil || unit.CurrentTroops <= 0 || unit.Retreated {
 		return &rpcpb.SlgBattleRedirectAnswer{Ok: false}, nil
 	}
+	// 2. 按指令切换锁定敌方单位，或设置风筝拉扯目标走位坐标
 	if ask.GetTargetTroopId() > 0 {
 		if enemy := state.Units[ask.GetTargetTroopId()]; enemy != nil && enemy.Side != unit.Side && enemy.CurrentTroops > 0 {
 			unit.LockTargetID = ask.GetTargetTroopId()
@@ -311,6 +318,7 @@ func (slgBattleManager *SlgBattleManager) HandleShutdownBattleInstance(slgBattle
 */
 func (slgBattleManager *SlgBattleManager) stepSpatial2Hz(state *battleactor.SlgBattleActorState, events *[]*clientpb.SlgBattleEventFrame) bool {
 	for _, uid := range state.UnitOrder {
+		// 1. 过滤阵亡、已撤退及不可移动的纯静态建筑，优先执行玩家手动风筝拉扯走位
 		u := state.Units[uid]
 		if u.CurrentTroops <= 0 || u.Retreated {
 			continue
@@ -331,6 +339,7 @@ func (slgBattleManager *SlgBattleManager) stepSpatial2Hz(state *battleactor.SlgB
 			continue
 		}
 
+		// 2. 锁定最近敌方单位并沿边缘射程与最小防重叠间距逼近目标
 		target := slgBattleManager.ensureLockTarget(state, u)
 		if target == nil {
 			continue
@@ -353,7 +362,7 @@ func (slgBattleManager *SlgBattleManager) stepSpatial2Hz(state *battleactor.SlgB
 			}
 		}
 
-		// 野怪超出 leashRadius 仇恨半径自动拉脱并回满血
+		// 3. 检测野怪是否超出 leashRadius 仇恨半径，超限时归位回满血并触发拉脱结束
 		if u.IsStaticObj && u.LeashRadiusX100 > 0 {
 			fromHome := battleutil.DistX100(u.X100, u.Y100, u.HomeX100, u.HomeY100)
 			if fromHome > float64(u.LeashRadiusX100) {
@@ -488,6 +497,7 @@ func (slgBattleManager *SlgBattleManager) triggerSkills(
 ) bool {
 	triggeredAny := false
 	for _, skillID := range caster.SkillIDs {
+		// 1. 依次校验技能触发时机、兵种专精、冷却回合、血量/周期条件及触发概率
 		sCfg := config.Tables().TbSlgSkillConfig.Get(skillID)
 		if sCfg == nil || int32(sCfg.TriggerTiming) != timing {
 			continue
@@ -516,6 +526,7 @@ func (slgBattleManager *SlgBattleManager) triggerSkills(
 			continue
 		}
 
+		// 2. 筛选目标集合、记录冷却与施法次数并依次执行关联原子技能效果
 		targets := slgBattleManager.selectTargets(state, caster, sCfg, primaryTarget)
 		if len(targets) == 0 {
 			continue
@@ -547,10 +558,12 @@ func (slgBattleManager *SlgBattleManager) selectTargets(
 	sCfg *xls.SlgSkillConfig,
 	primary *battlemodel.BattleParticipant,
 ) []*battlemodel.BattleParticipant {
+	// 1. 确定技能最大作用目标数
 	maxT := int(sCfg.MaxTargets)
 	if maxT <= 0 {
 		maxT = 1
 	}
+	// 2. 按技能目标类型分支筛选自身、友方范围 AoE、敌方范围 AoE 或当前锁定单体
 	switch sCfg.TargetType {
 	case xls.ESlgSkillTarget_self:
 		return []*battlemodel.BattleParticipant{caster}
@@ -622,11 +635,13 @@ func (slgBattleManager *SlgBattleManager) executeEffect(
 	baseTargets []*battlemodel.BattleParticipant,
 	events *[]*clientpb.SlgBattleEventFrame,
 ) {
+	// 1. 解析效果目标覆盖规则（如强制指向施法者自身）
 	effectTargets := baseTargets
 	if eCfg.TargetOverride == define.SkillEffectTargetOverrideSelf {
 		effectTargets = []*battlemodel.BattleParticipant{caster}
 	}
 
+	// 2. 遍历有效存活目标，按原子效果类型执行伤害、治疗、护盾、怒气、Buff 或驱散
 	for _, target := range effectTargets {
 		if target == nil || target.CurrentTroops <= 0 || target.Retreated {
 			continue
@@ -683,6 +698,7 @@ func (slgBattleManager *SlgBattleManager) executeEffect(
 功能: applyBuff 按配置的叠层覆盖规则（刷新/叠层/取高/异源共存）为目标挂载 Buff 实例
 */
 func (slgBattleManager *SlgBattleManager) applyBuff(caster, target *battlemodel.BattleParticipant, buffID int32) {
+	// 1. 读取 Buff 配置并构造待挂载的运行期实例
 	bCfg := config.Tables().TbSlgBuffConfig.Get(buffID)
 	if bCfg == nil {
 		return
@@ -700,7 +716,7 @@ func (slgBattleManager *SlgBattleManager) applyBuff(caster, target *battlemodel.
 		Dispellable:  bCfg.Dispellable,
 	}
 
-	// 4 种叠层覆盖规则：Refresh / Stack / ReplaceHigher / Coexist
+	// 2. 按叠层覆盖规则处理异源共存、刷新、叠层或取高值替换，未命中同名时直接追加
 	if bCfg.StackRule == xls.ESlgBuffStackRule_coexist {
 		// 同源刷新，异源共存
 		for _, ex := range target.Buffs {
@@ -747,6 +763,7 @@ func (slgBattleManager *SlgBattleManager) computeDamage(
 	trueDamage bool,
 	allowCrit bool,
 ) int32 {
+	// 1. 提取攻守有效攻防属性与增减伤系数（真伤无视防御）
 	atkTroops := math.Max(1, float64(atk.CurrentTroops))
 	atkAttr := math.Max(50, float64(battleutil.EffectiveAttr(atk, 1)))
 	defAttr := math.Max(100, float64(battleutil.EffectiveAttr(def, 2)))
@@ -758,7 +775,7 @@ func (slgBattleManager *SlgBattleManager) computeDamage(
 	dmgDown := float64(battleutil.EffectiveAttr(def, 13)) / 10000.0
 	dmgMod := math.Max(0.25, 1.0+dmgUp-dmgDown)
 
-	// 兵种克制（步克骑、骑克弓法、弓法克步 +15%）
+	// 2. 计算兵种克制、多队围殴夹击增伤与暴击倍率
 	counterMult := 1.0
 	if battleutil.IsCounter(atk.UnitClass, def.UnitClass) {
 		bonus := atk.CounterBonusPct
@@ -790,6 +807,7 @@ func (slgBattleManager *SlgBattleManager) computeDamage(
 		}
 	}
 
+	// 3. 合成开方非线性伤害值并做保底 1 点裁剪
 	raw := math.Sqrt(atkTroops) * (atkAttr / defAttr) * skillFactor * dmgMod * counterMult * flankMult * critMult * 8.0
 	dmg := int32(math.Round(raw))
 	if dmg < 1 {
@@ -810,6 +828,7 @@ func (slgBattleManager *SlgBattleManager) applyDamage(
 	label string,
 	events *[]*clientpb.SlgBattleEventFrame,
 ) {
+	// 1. 校验伤害与目标存活状态，非真伤时优先扣除吸收护盾池并扣减在战兵力
 	if dmg <= 0 || def.CurrentTroops <= 0 {
 		return
 	}
@@ -830,7 +849,7 @@ func (slgBattleManager *SlgBattleManager) applyDamage(
 	def.CurrentTroops -= actual
 	atk.TotalDamage += int64(actual)
 
-	// 三层伤亡归宿拆分（PVE 80/20/0，野外 PvP 50/45/5，攻城战 攻方 35/45/20 守方 40/55/5）
+	// 2. 按战局类型拆分轻伤/重伤/阵亡三层伤亡归宿并追加战斗事件帧
 	lightPct, heavyPct := battleutil.CasualtyRatio(state.BattleKind, def.Side)
 	light := int32(math.Round(float64(actual) * lightPct))
 	heavy := int32(math.Round(float64(actual) * heavyPct))
@@ -870,6 +889,7 @@ func (slgBattleManager *SlgBattleManager) computeHeal(u *battlemodel.BattleParti
 功能: applyHeal 将轻伤兵力治疗恢复为在战兵力并记录治疗战斗事件帧
 */
 func (slgBattleManager *SlgBattleManager) applyHeal(u *battlemodel.BattleParticipant, heal int32, skillID int32, label string, events *[]*clientpb.SlgBattleEventFrame) {
+	// 1. 将轻伤兵力恢复至在战兵力（不超过初始兵力上限）并累计总治疗量
 	if heal <= 0 {
 		return
 	}
@@ -879,6 +899,7 @@ func (slgBattleManager *SlgBattleManager) applyHeal(u *battlemodel.BattlePartici
 		u.CurrentTroops = u.MaxTroops
 	}
 	u.TotalHeal += int64(heal)
+	// 2. 追加治疗战斗事件帧用于前端表现
 	*events = append(*events, &clientpb.SlgBattleEventFrame{
 		EventType: define.BattleEventHeal,
 		SourceId:  u.UnitEntityID,
@@ -893,6 +914,7 @@ func (slgBattleManager *SlgBattleManager) applyHeal(u *battlemodel.BattlePartici
 功能: checkFinishAndEmit 判定双方存活状态或回合上限，若结束则进入战毕结算否则广播本拍战斗帧
 */
 func (slgBattleManager *SlgBattleManager) checkFinishAndEmit(slgBattleActor *battleactor.SlgBattleActor, events []*clientpb.SlgBattleEventFrame) {
+	// 1. 巡检红蓝双方是否仍有未撤退的存活参战部队
 	state := slgBattleActor.State
 	side1Alive := false
 	side2Alive := false
@@ -906,6 +928,7 @@ func (slgBattleManager *SlgBattleManager) checkFinishAndEmit(slgBattleActor *bat
 			}
 		}
 	}
+	// 2. 任一方全灭或达到 120 拍上限则判定胜负并进入终结结算，否则广播本拍战斗帧
 	if !side1Alive || !side2Alive || state.Round >= 120 {
 		var winner int32
 		if side1Alive && !side2Alive {
@@ -923,11 +946,12 @@ func (slgBattleManager *SlgBattleManager) checkFinishAndEmit(slgBattleActor *bat
 功能: finishBattle 完成战局终结结算、投递结构化战报邮件并单向回调 Region 回写伤亡与战利品
 */
 func (slgBattleManager *SlgBattleManager) finishBattle(slgBattleActor *battleactor.SlgBattleActor, winnerSide int32, events []*clientpb.SlgBattleEventFrame) {
+	// 1. 标记战局结束并广播最后一拍终结帧
 	state := slgBattleActor.State
 	state.Finished = true
 	slgBattleManager.emitFrame(state, events)
 
-	// 构建结构化战报 JSON 与单位结算回写数据
+	// 2. 统计双方总战损与野怪掉落奖励，并按兵种比例拆解各单位存活/重伤与结构化战报
 	var rewardExp int32
 	var rewardItemID int32
 	var rewardItemCount int64
@@ -1019,7 +1043,7 @@ func (slgBattleManager *SlgBattleManager) finishBattle(slgBattleActor *battleact
 	}
 	reportBytes, _ := json.Marshal(report)
 
-	// 异步向所有参战玩家邮箱投递结构化战报邮件（center.MailActor 跨服互通）
+	// 3. 异步向所有参战玩家邮箱投递结构化战报邮件（center.MailActor 跨服互通）
 	sentPlayers := make(map[int64]bool)
 	for _, u := range state.Units {
 		if u.OwnerPlayerID <= 0 || sentPlayers[u.OwnerPlayerID] {
@@ -1042,6 +1066,7 @@ func (slgBattleManager *SlgBattleManager) finishBattle(slgBattleActor *battleact
 		})
 	}
 
+	// 4. 异步单向回调大地图回写战毕结果并关闭当前 SlgBattleActor
 	if slgBattleManager.battleMapCallback != nil {
 		slgBattleManager.battleMapCallback.PostBattleFinished(BattleFinishResult{
 			BattleID:        state.BattleID,
@@ -1066,6 +1091,7 @@ func (slgBattleManager *SlgBattleManager) finishBattle(slgBattleActor *battleact
 功能: emitFrame 组装当前拍次的参战单位快照与事件帧并通过回调异步广播给大地图九宫格订阅者
 */
 func (slgBattleManager *SlgBattleManager) emitFrame(state *battleactor.SlgBattleActorState, events []*clientpb.SlgBattleEventFrame) {
+	// 1. 校验地图回调可用并汇总所有参战单位的实时兵力、位置、怒气与 Buff 快照
 	if slgBattleManager.battleMapCallback == nil {
 		return
 	}
@@ -1098,6 +1124,7 @@ func (slgBattleManager *SlgBattleManager) emitFrame(state *battleactor.SlgBattle
 			Buffs:         buffViews,
 		})
 	}
+	// 2. 通过异步回调将本拍完整战斗帧推送给大地图九宫格订阅者
 	slgBattleManager.battleMapCallback.PostBroadcastBattleFrame(&clientpb.SlgBattleFramePush{
 		ServerId: state.ServerID,
 		BattleId: state.BattleID,
@@ -1114,11 +1141,13 @@ func (slgBattleManager *SlgBattleManager) emitFrame(state *battleactor.SlgBattle
 功能: ensureLockTarget 校验当前锁定敌方目标是否有效，失效时自动就近选择存活敌方单位
 */
 func (slgBattleManager *SlgBattleManager) ensureLockTarget(state *battleactor.SlgBattleActorState, u *battlemodel.BattleParticipant) *battlemodel.BattleParticipant {
+	// 1. 若当前锁定敌方单位仍存活且未撤退则直接复用
 	if u.LockTargetID > 0 {
 		if t := state.Units[u.LockTargetID]; t != nil && t.Side != u.Side && t.CurrentTroops > 0 && !t.Retreated {
 			return t
 		}
 	}
+	// 2. 否则扫描全部存活敌方单位，按空间距离就近重新锁定目标
 	var best *battlemodel.BattleParticipant
 	bestDist := math.MaxFloat64
 	for _, uid := range state.UnitOrder {

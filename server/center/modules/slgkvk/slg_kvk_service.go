@@ -38,9 +38,11 @@ func (slgKvkService *SlgKvkService) Init() error {
 功能: Start 启动 2 秒周期逻辑时钟驱动循环（自动推进到期阶段）
 */
 func (slgKvkService *SlgKvkService) Start() error {
+	// 1. 启动后台常驻协程按 2 秒周期向 KvK 协调者 Actor 投递时钟驱动脉冲
 	go func() {
 		ticker := time.NewTicker(2 * time.Second)
 		defer ticker.Stop()
+		// 2. 监听停服信号安全退出或定时触发赛程阶段到期检查
 		for {
 			select {
 			case <-slgKvkService.stopCh:
@@ -99,6 +101,7 @@ func (slgKvkService *SlgKvkService) HandleShutdownKvkSupervisor(kvkActor *kvkact
 功能: HandleGetInfo 查询当前 KvK 赛季状态与阵营积分
 */
 func (slgKvkService *SlgKvkService) HandleGetInfo(playerID int64) (*rpcpb.CenterKvkGetInfoAnswer, error) {
+	// 1. 向 KvK 协调者 Actor 查询当前赛季状态与个人积分快照
 	ans, err := actor.CallProto[*rpcpb.KvkActorGetInfoAnswer](
 		kvkactor.SlgKvkSupervisorActorID{},
 		&rpcpb.KvkActorGetInfoAsk{PlayerId: playerID},
@@ -106,6 +109,8 @@ func (slgKvkService *SlgKvkService) HandleGetInfo(playerID int64) (*rpcpb.Center
 	if err != nil || ans == nil {
 		return &rpcpb.CenterKvkGetInfoAnswer{}, err
 	}
+
+	// 2. 反序列化客户端载荷并组装跨服 RPC 响应返回
 	var info clientpb.SlgKvkInfoResp
 	_ = proto.Unmarshal(ans.GetPayloadRaw(), &info)
 	return &rpcpb.CenterKvkGetInfoAnswer{
@@ -123,6 +128,7 @@ func (slgKvkService *SlgKvkService) HandleGetInfo(playerID int64) (*rpcpb.Center
 功能: HandleAdminAdvancePhase GM 手动推进 KvK 阶段
 */
 func (slgKvkService *SlgKvkService) HandleAdminAdvancePhase(targetPhase int32) (*rpcpb.CenterKvkAdminAdvanceAnswer, error) {
+	// 1. 向 KvK 协调者 Actor 投递阶段推进指令
 	ans, err := actor.CallProto[*rpcpb.KvkActorAdvanceAnswer](
 		kvkactor.SlgKvkSupervisorActorID{},
 		&rpcpb.KvkActorAdvanceAsk{TargetPhase: targetPhase},
@@ -130,6 +136,8 @@ func (slgKvkService *SlgKvkService) HandleAdminAdvancePhase(targetPhase int32) (
 	if err != nil || ans == nil {
 		return &rpcpb.CenterKvkAdminAdvanceAnswer{Ok: false}, err
 	}
+
+	// 2. 封装切换后的阶段信息与提示文案返回
 	return &rpcpb.CenterKvkAdminAdvanceAnswer{
 		Ok:             ans.GetOk(),
 		Phase:          ans.GetPhase(),

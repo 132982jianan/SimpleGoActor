@@ -36,8 +36,10 @@ type SlgMapManager struct {
 功能: aoiCellOf 将大地图全局瓦片坐标 (x, y) 换算为 30×30 纯内存 AOI 桶索引 (cx, cy)
 */
 func (slgMapManager *SlgMapManager) aoiCellOf(x, y int32) (int32, int32) {
+	// 1. 按单个 AOI 桶边长整除换算初步桶索引
 	cx := x / model.DefaultAoiCell
 	cy := y / model.DefaultAoiCell
+	// 2. 将越界坐标钳制到合法的 [0, DefaultAoiGrid-1] 区间
 	if cx < 0 {
 		cx = 0
 	}
@@ -187,6 +189,7 @@ func (slgMapManager *SlgMapManager) hasObjTypeAt(state *mapactor.SlgMapActorStat
 功能: SeedWildObjectsInZone 按生态带配额在指定 100×100 生态区补刷资源矿点、野怪、Boss 与遗迹（启服初始化与定时时间片轮巡共用）
 */
 func (slgMapManager *SlgMapManager) SeedWildObjectsInZone(state *mapactor.SlgMapActorState, zoneRX, zoneRY int32) {
+	// 1. 定位目标 100×100 生态区边界并统计当前各配置 ID 的已存在实体数量
 	terrainMap := model.SharedTerrainMap()
 	baseX := zoneRX * model.DefaultRegionSize
 	baseY := zoneRY * model.DefaultRegionSize
@@ -199,6 +202,7 @@ func (slgMapManager *SlgMapManager) SeedWildObjectsInZone(state *mapactor.SlgMap
 		}
 	}
 
+	// 2. 遍历野外配置表，按区配额缺口随机抽点校验生态带与空地占地后补刷入图
 	for _, cfg := range config.Tables().TbSlgMapObjConfig.GetDataList() {
 		if cfg.SpawnQuotaPerRegion <= 0 {
 			continue
@@ -262,10 +266,12 @@ func (slgMapManager *SlgMapManager) SeedWildObjectsInZone(state *mapactor.SlgMap
 功能: CanPlaceFootprint 校验大地图全局坐标 (x, y) 及其占地矩形范围内是否可通行且未被占用
 */
 func (slgMapManager *SlgMapManager) CanPlaceFootprint(state *mapactor.SlgMapActorState, x, y, footprint int32) bool {
+	// 1. 校验目标矩形范围在静态地形图上全部可通行
 	terrainMap := model.SharedTerrainMap()
 	if !terrainMap.IsFootprintPassable(x, y, footprint) {
 		return false
 	}
+	// 2. 逐格校验边界范围且未被任何已有静态地图实体占用
 	for dy := int32(0); dy < footprint; dy++ {
 		for dx := int32(0); dx < footprint; dx++ {
 			tx, ty := x+dx, y+dy
@@ -284,6 +290,7 @@ func (slgMapManager *SlgMapManager) CanPlaceFootprint(state *mapactor.SlgMapActo
 功能: AddObjToState 将静态地图实体加入全图权威索引表、瓦片占位表与 30×30 AOI 空间桶
 */
 func (slgMapManager *SlgMapManager) AddObjToState(state *mapactor.SlgMapActorState, obj *db.DbSlgMapObj, markDirty bool) {
+	// 1. 规范占地尺寸并登记实体总表、玩家主城索引及多格瓦片占位表
 	fp := obj.Footprint
 	if fp <= 0 {
 		fp = 1
@@ -298,6 +305,7 @@ func (slgMapManager *SlgMapManager) AddObjToState(state *mapactor.SlgMapActorSta
 			state.Tile2ObjID[maputil.TileKey(obj.X+dx, obj.Y+dy)] = obj.ObjID
 		}
 	}
+	// 2. 挂入对应 30×30 AOI 空间桶，并按需投递新增记录至异步持久化缓冲区
 	cx, cy := slgMapManager.aoiCellOf(obj.X, obj.Y)
 	state.AoiCells[cx][cy].ObjIDs[obj.ObjID] = true
 	if markDirty {
@@ -313,6 +321,7 @@ func (slgMapManager *SlgMapManager) AddObjToState(state *mapactor.SlgMapActorSta
 功能: RemoveObjFromState 从全图内存表、瓦片占位索引与 AOI 空间桶摘除静态地图实体并广播离开
 */
 func (slgMapManager *SlgMapManager) RemoveObjFromState(state *mapactor.SlgMapActorState, objID int64) *db.DbSlgMapObj {
+	// 1. 校验实体存在并清理其瓦片占位、AOI 桶、主城/采集/战局全部内存索引
 	obj, ok := state.ObjMap[objID]
 	if !ok {
 		return nil
@@ -330,6 +339,7 @@ func (slgMapManager *SlgMapManager) RemoveObjFromState(state *mapactor.SlgMapAct
 	}
 	delete(state.ObjGatherTroop, objID)
 	delete(state.ObjBattleID, objID)
+	// 2. 登记异步删除持久化并向所在 AOI 桶广播实体离开增量
 	delete(state.DirtyObjIDs, objID)
 	delete(state.DeletedObjIDs, objID)
 	if slgMapManager.slgMapPersistManager != nil {
@@ -359,6 +369,7 @@ func (slgMapManager *SlgMapManager) AddTroopToState(state *mapactor.SlgMapActorS
 功能: RemoveTroopFromState 从全图权威索引表与 AOI 桶摘除指定部队并广播离开
 */
 func (slgMapManager *SlgMapManager) RemoveTroopFromState(state *mapactor.SlgMapActorState, troopID int64, markDeleted bool) *db.DbSlgTroop {
+	// 1. 校验部队存在、取消关联敌袭告警并清理 AOI 桶、部队表、战局与采集占位索引
 	troop, ok := state.TroopMap[troopID]
 	if !ok {
 		return nil
@@ -371,6 +382,7 @@ func (slgMapManager *SlgMapManager) RemoveTroopFromState(state *mapactor.SlgMapA
 	if troop.TargetObjID > 0 && state.ObjGatherTroop[troop.TargetObjID] == troopID {
 		delete(state.ObjGatherTroop, troop.TargetObjID)
 	}
+	// 2. 按需登记异步删除持久化并向所在 AOI 桶广播部队离开增量
 	if markDeleted {
 		delete(state.DirtyTroopIDs, troopID)
 		delete(state.DeletedTroopIDs, troopID)
@@ -386,6 +398,7 @@ func (slgMapManager *SlgMapManager) RemoveTroopFromState(state *mapactor.SlgMapA
 功能: candidateSpawnZones 按区服模式与归属本服 ID 返回候选安全区生态块列表（KvK 5 阵营均匀落位战场外环）
 */
 func (slgMapManager *SlgMapManager) candidateSpawnZones(homeSectorID int32) [][2]int32 {
+	// 1. KvK 跨服战场模式下按归属本服阵营分配对应的外环区块列表
 	if slgMapManager.appConfig != nil && slgMapManager.appConfig.Node.IsKvkMode() {
 		switch homeSectorID {
 		case maputil.KvkHomeSectorNorthWest:
@@ -400,6 +413,7 @@ func (slgMapManager *SlgMapManager) candidateSpawnZones(homeSectorID int32) [][2
 			return [][2]int32{{0, 0}, {5, 0}, {0, 5}, {5, 5}}
 		}
 	}
+	// 2. 常规服模式下返回全图四周外环安全区区块集合
 	return [][2]int32{
 		{0, 0}, {5, 0}, {0, 5}, {5, 5},
 		{1, 0}, {4, 0}, {0, 1}, {5, 1},
@@ -417,9 +431,11 @@ func (slgMapManager *SlgMapManager) findRandomCitySpot(
 	avoidX, avoidY int32,
 	minDistTiles float64,
 ) (int32, int32, bool) {
+	// 1. 获取候选外环安全区列表并根据种子确定轮巡起点与伪随机源
 	candidates := slgMapManager.candidateSpawnZones(homeSectorID)
 	startIdx := int((seed & 0x7fffffff) % int64(len(candidates)))
 	rng := rand.New(rand.NewPCG(uint64(clock.NowMillis()+seed), 0xc1710f17))
+	// 2. 逐区随机抽样坐标，满足最小避让距离且 2×2 空地可落位时立即返回
 	for i := 0; i < len(candidates); i++ {
 		zone := candidates[(startIdx+i)%len(candidates)]
 		baseX := zone[0] * model.DefaultRegionSize
@@ -516,6 +532,7 @@ func (slgMapManager *SlgMapManager) HandleRemoveMapCity(
 	slgMapActor *mapactor.SlgMapActor,
 	ask *rpcpb.SlgMapRemoveCityAsk,
 ) (*rpcpb.SlgMapRemoveCityAnswer, error) {
+	// 1. 按需二次校验全图无外出行军，再定位待摘除的主城实体 ID
 	state := slgMapManager.ensureMapInitialized(slgMapActor)
 	if ask.GetCheckMarch() && slgMapManager.countPlayerTroops(state, ask.GetPlayerId()) > 0 {
 		return &rpcpb.SlgMapRemoveCityAnswer{
@@ -530,6 +547,7 @@ func (slgMapManager *SlgMapManager) HandleRemoveMapCity(
 	if cityObjID <= 0 {
 		return &rpcpb.SlgMapRemoveCityAnswer{Ok: true}, nil
 	}
+	// 2. 从全图状态与 AOI 桶摘除主城并触发异步删除立即落盘
 	removed := slgMapManager.RemoveObjFromState(state, cityObjID)
 	if removed != nil && slgMapManager.slgMapPersistManager != nil {
 		slgMapManager.slgMapPersistManager.RecordObjDelete(cityObjID, true)
@@ -544,11 +562,13 @@ func (slgMapManager *SlgMapManager) HandleSetMapCityShadow(
 	slgMapActor *mapactor.SlgMapActor,
 	ask *rpcpb.SlgMapSetShadowAsk,
 ) (*rpcpb.SlgMapSetShadowAnswer, error) {
+	// 1. 定位玩家主城实体并更新跨服虚影保护标记与时间戳
 	state := slgMapManager.ensureMapInitialized(slgMapActor)
 	cityObjID := state.Player2CityObjID[ask.GetPlayerId()]
 	if cityObj := state.ObjMap[cityObjID]; cityObj != nil {
 		cityObj.CrossShadow = ask.GetCrossShadow()
 		cityObj.UpdatedAt = clock.NowMillis()
+		// 2. 投递持久化更新并向所在 AOI 桶广播主城最新外观状态
 		if slgMapManager.slgMapPersistManager != nil {
 			slgMapManager.slgMapPersistManager.RecordObjUpdate(cityObj, true)
 		}
@@ -701,6 +721,7 @@ func (slgMapManager *SlgMapManager) ClearAttackWarning(state *mapactor.SlgMapAct
 功能: ClearTroopAttackWarning 若部队当前指向某玩家主城且属于敌袭类型，立即取消该守方的红光告警
 */
 func (slgMapManager *SlgMapManager) ClearTroopAttackWarning(state *mapactor.SlgMapActorState, troop *db.DbSlgTroop) {
+	// 1. 过滤非敌袭攻城类行军及无效目标
 	if troop == nil || troop.TargetObjID <= 0 {
 		return
 	}
@@ -710,6 +731,7 @@ func (slgMapManager *SlgMapManager) ClearTroopAttackWarning(state *mapactor.SlgM
 		marchType != clientpb.SlgMarchType_SLG_MARCH_MONSTER_SIEGE {
 		return
 	}
+	// 2. 定位目标玩家主城并向守方推送取消敌袭告警
 	targetObj := state.ObjMap[troop.TargetObjID]
 	if targetObj == nil || !maputil.IsCityObjType(targetObj.ObjType) || targetObj.OwnerPlayerID <= 0 {
 		return
@@ -721,6 +743,7 @@ func (slgMapManager *SlgMapManager) ClearTroopAttackWarning(state *mapactor.SlgM
 功能: handleCityMovedTroops 主城迁城或被打飞后，取消全部指向旧坐标的敌袭告警并让扑空在途或旧城驻防部队返城
 */
 func (slgMapManager *SlgMapManager) handleCityMovedTroops(state *mapactor.SlgMapActorState, cityObj *db.DbSlgMapObj) {
+	// 1. 扫描全图指向该主城的在途与驻防部队并逐一消除守方敌袭告警
 	if cityObj == nil {
 		return
 	}
@@ -736,7 +759,7 @@ func (slgMapManager *SlgMapManager) handleCityMovedTroops(state *mapactor.SlgMap
 		}
 		slgMapManager.ClearAttackWarning(state, cityObj.OwnerPlayerID, troop.TroopID)
 
-		// 兽潮攻城目标迁走后直接消散，玩家部队则自动转为返城行军
+		// 2. 兽潮攻城扑空后直接消散，玩家部队则重算 A* 返城路径并广播最新光轨与状态
 		if clientpb.SlgMarchType(troop.MarchType) == clientpb.SlgMarchType_SLG_MARCH_MONSTER_SIEGE {
 			slgMapManager.RemoveTroopFromState(state, troop.TroopID, true)
 			continue
@@ -776,6 +799,7 @@ func (slgMapManager *SlgMapManager) HandleSyncMapCityMeta(
 	slgMapActor *mapactor.SlgMapActor,
 	ask *rpcpb.SlgMapSyncCityMetaAsk,
 ) (*rpcpb.SlgMapSyncCityMetaAnswer, error) {
+	// 1. 定位玩家主城实体并更新昵称、联盟标签、主城等级、战力、护盾与城墙燃烧字段
 	state := slgMapManager.ensureMapInitialized(slgMapActor)
 	cityObj := state.ObjMap[state.Player2CityObjID[ask.GetPlayerId()]]
 	if cityObj == nil {
@@ -800,6 +824,7 @@ func (slgMapManager *SlgMapManager) HandleSyncMapCityMeta(
 	}
 	cityObj.BurnEndMs = ask.GetBurnEndMs()
 	cityObj.UpdatedAt = clock.NowMillis()
+	// 2. 标记实体脏态并向所在 AOI 桶广播最新主城外观
 	state.DirtyObjIDs[cityObj.ObjID] = true
 	cx, cy := slgMapManager.aoiCellOf(cityObj.X, cityObj.Y)
 	slgMapManager.BroadcastObjEnter(state, cx, cy, cityObj)
@@ -929,6 +954,7 @@ func (slgMapManager *SlgMapManager) HandleSearchNearestMapObj(
 	slgMapActor *mapactor.SlgMapActor,
 	ask *rpcpb.SlgMapSearchNearestAsk,
 ) (*rpcpb.SlgMapSearchNearestAnswer, error) {
+	// 1. 确定搜索原点坐标（未指定时回退为玩家当前主城坐标）
 	state := slgMapManager.ensureMapInitialized(slgMapActor)
 	originX, originY := ask.GetOriginX(), ask.GetOriginY()
 	if originX == 0 && originY == 0 {
@@ -936,6 +962,7 @@ func (slgMapManager *SlgMapManager) HandleSearchNearestMapObj(
 			originX, originY = cityObj.X, cityObj.Y
 		}
 	}
+	// 2. 遍历全图静态实体筛选匹配类型与等级且欧氏距离最近的目标并序列化返回
 	var bestObj *db.DbSlgMapObj
 	bestDist := math.MaxFloat64
 	for _, obj := range state.ObjMap {
@@ -965,6 +992,7 @@ func (slgMapManager *SlgMapManager) HandleQueryMapWonderInfo(
 	slgMapActor *mapactor.SlgMapActor,
 	_ *rpcpb.SlgMapWonderInfoAsk,
 ) (*rpcpb.SlgMapWonderInfoAnswer, error) {
+	// 1. 遍历全图静态实体筛选战略节点并提取王座占领者信息
 	state := slgMapManager.ensureMapInitialized(slgMapActor)
 	resp := &clientpb.SlgWonderInfoResp{
 		Code:     clientpb.ErrorCode_ERROR_CODE_OK,
@@ -992,6 +1020,7 @@ func (slgMapManager *SlgMapManager) HandleQueryMapWonderInfo(
 			resp.OccupyStartMs = obj.OccupyStartMs
 		}
 	}
+	// 2. 序列化奇观与战略节点响应载荷并返回
 	raw, _ := proto.Marshal(resp)
 	return &rpcpb.SlgMapWonderInfoAnswer{Ok: true, PayloadRaw: raw}, nil
 }
@@ -1003,6 +1032,7 @@ func (slgMapManager *SlgMapManager) HandlePlaceMapAllianceFlag(
 	slgMapActor *mapactor.SlgMapActor,
 	ask *rpcpb.SlgMapPlaceFlagAsk,
 ) (*rpcpb.SlgMapPlaceFlagAnswer, error) {
+	// 1. 按建筑类型确定占地尺寸与名称并校验目标坐标可落位
 	state := slgMapManager.ensureMapInitialized(slgMapActor)
 	fp := int32(1)
 	name := "[" + ask.GetAllianceTag() + "]联盟旗帜"
@@ -1013,6 +1043,7 @@ func (slgMapManager *SlgMapManager) HandlePlaceMapAllianceFlag(
 	if !slgMapManager.CanPlaceFootprint(state, ask.GetX(), ask.GetY(), fp) {
 		return &rpcpb.SlgMapPlaceFlagAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_SLG_RELOCATE_BLOCKED)}, nil
 	}
+	// 2. 分配实体 ID、构造联盟旗帜/要塞实体并落位入图、异步落盘与广播出现
 	objID, err := slgMapManager.idService.NextMapObjID()
 	if err != nil {
 		return &rpcpb.SlgMapPlaceFlagAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)}, nil
@@ -1079,10 +1110,12 @@ func (slgMapManager *SlgMapManager) HandleTickMapMacro(
 	slgMapActor *mapactor.SlgMapActor,
 	_ *rpcpb.SlgMapMacroTickAsk,
 ) (*rpcpb.SlgMapMacroTickAnswer, error) {
+	// 1. 校验存在处于宏观缩放 LOD3 的在线观察者
 	state := slgMapManager.ensureMapInitialized(slgMapActor)
 	if len(state.MacroWatchers) == 0 {
 		return &rpcpb.SlgMapMacroTickAnswer{Ok: true}, nil
 	}
+	// 2. 收集全部宏观观察者 ID 并批量推送最新战略沙盘快照
 	playerIDs := make([]int64, 0, len(state.MacroWatchers))
 	for playerID := range state.MacroWatchers {
 		playerIDs = append(playerIDs, playerID)
@@ -1125,6 +1158,7 @@ func (slgMapManager *SlgMapManager) FlushDirtyToMongo(state *mapactor.SlgMapActo
 功能: HandleShutdownMap 优雅停服将全量快照入缓冲区、停止后台定时器并同步排空全部 BulkWrite 后关闭唯一 SlgMapActor
 */
 func (slgMapManager *SlgMapManager) HandleShutdownMap(slgMapActor *mapactor.SlgMapActor) (*rpcpb.SlgMapShutdownAnswer, error) {
+	// 1. 若大地图已初始化则将全量静态实体与在外部队快照同步入异步写回缓冲区
 	if slgMapActor.State != nil && slgMapActor.State.Initialized {
 		for objID := range slgMapActor.State.ObjMap {
 			slgMapActor.State.DirtyObjIDs[objID] = true
@@ -1136,6 +1170,7 @@ func (slgMapManager *SlgMapManager) HandleShutdownMap(slgMapActor *mapactor.SlgM
 			slgMapManager.slgMapPersistManager.SyncDirtyStateToBuffers(slgMapActor.State, false)
 		}
 	}
+	// 2. 停止异步刷盘定时器、同步排空全部待写变更并关闭 SlgMapActor
 	if slgMapManager.slgMapPersistManager != nil {
 		slgMapManager.slgMapPersistManager.StopAndDrain()
 	}
@@ -1252,8 +1287,10 @@ func (slgMapManager *SlgMapManager) BroadcastTroopLeave(state *mapactor.SlgMapAc
 功能: CollectNineGridWatchers 收集中心 AOI 桶及周边九宫格内全部在线观察者（纯内存 O(9)，零跨块边界！）
 */
 func (slgMapManager *SlgMapManager) CollectNineGridWatchers(state *mapactor.SlgMapActorState, x, y int32) map[int64]bool {
+	// 1. 定位中心坐标所属的 AOI 空间桶索引
 	cx, cy := slgMapManager.aoiCellOf(x, y)
 	watchers := make(map[int64]bool)
+	// 2. 遍历中心桶及周边 8 个相邻桶，合并去重全部在线观察者
 	for dx := int32(-1); dx <= 1; dx++ {
 		for dy := int32(-1); dy <= 1; dy++ {
 			nx, ny := cx+dx, cy+dy

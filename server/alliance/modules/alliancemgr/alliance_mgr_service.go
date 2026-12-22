@@ -122,6 +122,7 @@ func (allianceMgrService *AllianceMgrService) HandleListAlliances(req *rpcpb.All
 功能: ReserveCreateAlliance 校验建盟重名与简称并预分配新联盟ID
 */
 func (allianceMgrService *AllianceMgrService) ReserveCreateAlliance(req *rpcpb.AllianceRpcCreateAsk) (int64, string, string, int32) {
+	// 1. 规范化区服ID并调用本服 AllianceMgrActor 预占名称与新联盟ID
 	sectorID := normalizeSectorID(req.GetSectorId())
 	ans, err := actor.CallProto[*rpcpb.AllianceMgrCreateAnswer](
 		mgractor.AllianceMgrActorID{SectorID: sectorID},
@@ -135,6 +136,8 @@ func (allianceMgrService *AllianceMgrService) ReserveCreateAlliance(req *rpcpb.A
 			Notice:   req.GetNotice(),
 		},
 	)
+
+	// 2. 校验预占结果并返回分配的联盟ID、名称与简称
 	if err != nil || ans == nil {
 		return 0, "", "", int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)
 	}

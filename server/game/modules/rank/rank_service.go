@@ -54,10 +54,12 @@ func (rankService *RankService) actorID() rankactor.ServerRankActorID {
 功能: Start 启动 30 秒周期本服跳表异步刷盘循环
 */
 func (rankService *RankService) Start() error {
+	// 1. 启动后台定时协程，每 30 秒向本服 ServerRankActor 投递一次异步刷盘指令
 	go func() {
 		ticker := time.NewTicker(30 * time.Second)
 		defer ticker.Stop()
 		for {
+			// 2. 监听停服信号安全退出，定时触发时投递刷盘消息
 			select {
 			case <-rankService.stopCh:
 				return
@@ -146,6 +148,7 @@ func (rankService *RankService) PostRemovePlayer(playerID int64) {
 功能: QueryRank 查询本服榜（走本进程跳表）或 KvK 跨服三榜（代理调用 Center）
 */
 func (rankService *RankService) QueryRank(rankType clientpb.RankType, topN int32, playerID int64, allianceID int64, homeSectorID int32) *clientpb.RankListResp {
+	// 1. 根据榜单维度确定查询“自身名次”所对应的实体 ID（个人/联盟/区服）
 	entityID := playerID
 	if rankType == clientpb.RankType_RANK_TYPE_SLG_ALLIANCE_POWER || rankType == clientpb.RankType_RANK_TYPE_KVK_ALLIANCE_SCORE {
 		entityID = allianceID
@@ -153,6 +156,7 @@ func (rankService *RankService) QueryRank(rankType clientpb.RankType, topN int32
 		entityID = int64(homeSectorID)
 	}
 
+	// 2. KvK 跨服三榜代理调用 Center 获取全区排行快照
 	if rankType == clientpb.RankType_RANK_TYPE_KVK_PLAYER_SCORE ||
 		rankType == clientpb.RankType_RANK_TYPE_KVK_ALLIANCE_SCORE ||
 		rankType == clientpb.RankType_RANK_TYPE_KVK_SECTOR_SCORE {
@@ -169,6 +173,7 @@ func (rankService *RankService) QueryRank(rankType clientpb.RankType, topN int32
 		return &resp
 	}
 
+	// 3. 本服常规榜单直接调用进程内 ServerRankActor 内存跳表查询
 	ans, err := actor.CallProto[*rpcpb.ServerRankQueryAnswer](
 		rankService.actorID(),
 		&rpcpb.ServerRankQueryAsk{

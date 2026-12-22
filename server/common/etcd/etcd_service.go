@@ -82,6 +82,7 @@ func (etcdService *EtcdService) selfKey() string {
 功能: Init 初始化本节点注册元数据并连接 etcd v3 客户端
 */
 func (etcdService *EtcdService) Init() error {
+	// 1. 解析节点类型并组装本进程服务注册元数据
 	appConfig := etcdService.appConfig
 	nodeKind, err := ParseNodeKind(appConfig.Node.Kind)
 	if err != nil {
@@ -104,6 +105,7 @@ func (etcdService *EtcdService) Init() error {
 		ProcessName:    fmt.Sprintf("%s-%d", nodeKind, serverID),
 	}
 
+	// 2. 创建 etcd v3 客户端连接实例
 	dialTimeout := etcdService.etcdConfig.DialTimeoutSec
 	if dialTimeout <= 0 {
 		dialTimeout = 5
@@ -119,7 +121,7 @@ func (etcdService *EtcdService) Init() error {
 	}
 	etcdService.etcdClient = etcdClient
 
-	// 连通性检查（带重试应对容器启动顺序窗口）
+	// 3. 带重试执行 etcd 连通性探测（应对容器启动顺序窗口）
 	var lastErr error
 	for attempt := 1; attempt <= 15; attempt++ {
 		pingCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -147,6 +149,7 @@ func (etcdService *EtcdService) Start() error {
 功能: registerWithLease 向 etcd 申请 TTL 租约并写入当前节点健康注册元数据
 */
 func (etcdService *EtcdService) registerWithLease() error {
+	// 1. 申请 TTL 租约并将本节点元数据绑定租约写入 etcd
 	leaseTTL := etcdService.etcdConfig.LeaseTTLSec
 	if leaseTTL <= 0 {
 		leaseTTL = 10
@@ -171,6 +174,7 @@ func (etcdService *EtcdService) registerWithLease() error {
 		return fmt.Errorf("put etcd node key failed: %w", err)
 	}
 
+	// 2. 开启租约自动续约通道并替换当前租约控制句柄
 	keepCtx, cancelKeep := context.WithCancel(context.Background())
 	keepAliveCh, err := etcdService.etcdClient.KeepAlive(keepCtx, leaseResp.ID)
 	if err != nil {
@@ -186,6 +190,7 @@ func (etcdService *EtcdService) registerWithLease() error {
 	etcdService.cancelKeep = cancelKeep
 	etcdService.mu.Unlock()
 
+	// 3. 记录节点注册日志并启动后台续约与断线重连协程
 	slog.Info("node registered to etcd",
 		"key", etcdService.selfKey(),
 		"leaseId", leaseResp.ID,
@@ -202,11 +207,13 @@ func (etcdService *EtcdService) registerWithLease() error {
 功能: maintainLeaseLoop 后台续约 etcd 节点健康租约，租约失效时自动重新注册
 */
 func (etcdService *EtcdService) maintainLeaseLoop(keepCtx context.Context, keepAliveCh <-chan *clientv3.LeaseKeepAliveResponse) {
+	// 1. 持续消费 etcd 租约续约回包并响应上下文取消
 	for {
 		select {
 		case <-keepCtx.Done():
 			return
 		case keepResp, ok := <-keepAliveCh:
+			// 2. 续约通道异常关闭时每隔 2 秒重试重新申请租约注册
 			if !ok || keepResp == nil {
 				if keepCtx.Err() != nil {
 					return
@@ -233,6 +240,7 @@ func (etcdService *EtcdService) maintainLeaseLoop(keepCtx context.Context, keepA
 功能: Stop 撤销租约立即下线本节点，停止全部 Watch 并关闭 etcd 客户端
 */
 func (etcdService *EtcdService) Stop() error {
+	// 1. 加锁摘取并清空续约句柄、租约ID与全部 Watch 取消函数
 	etcdService.mu.Lock()
 	cancelKeep := etcdService.cancelKeep
 	etcdService.cancelKeep = nil
@@ -242,12 +250,15 @@ func (etcdService *EtcdService) Stop() error {
 	etcdService.watchCancels = nil
 	etcdService.mu.Unlock()
 
+	// 2. 依次取消所有 Watch 与续约协程
 	for _, cancelWatch := range watchCancels {
 		cancelWatch()
 	}
 	if cancelKeep != nil {
 		cancelKeep()
 	}
+
+	// 3. 主动撤销当前租约使节点立即下线并关闭 etcd 客户端
 	if etcdService.etcdClient == nil {
 		return nil
 	}
@@ -265,6 +276,7 @@ func (etcdService *EtcdService) Stop() error {
 功能: SelectHealthyNodes 查询指定 NodeKind 当前在 etcd 中存活的全部节点（按 NodeID 升序）
 */
 func (etcdService *EtcdService) SelectHealthyNodes(nodeKind NodeKind) ([]NodeInfo, error) {
+	// 1. 按节点类型前缀从 etcd 拉取当前全部在线节点键值
 	if etcdService.etcdClient == nil {
 		return nil, fmt.Errorf("etcd client is not initialized")
 	}
@@ -276,6 +288,7 @@ func (etcdService *EtcdService) SelectHealthyNodes(nodeKind NodeKind) ([]NodeInf
 		return nil, fmt.Errorf("etcd get prefix %s failed: %w", etcdService.kindPrefix(nodeKind), err)
 	}
 
+	// 2. 反序列化节点元数据并按路由ID升序排序返回
 	nodes := make([]NodeInfo, 0, len(getResp.Kvs))
 	for _, entryKV := range getResp.Kvs {
 		var nodeInfo NodeInfo
@@ -304,6 +317,7 @@ func (etcdService *EtcdService) AllianceReplaceRoutingKey() string {
 功能: GetValue 读取 etcd 指定键的字符串值（键不存在时返回空串且无错误）
 */
 func (etcdService *EtcdService) GetValue(key string) (string, error) {
+	// 1. 校验 etcd 客户端就绪并带超时查询目标键
 	if etcdService.etcdClient == nil {
 		return "", fmt.Errorf("etcd client is not initialized")
 	}
@@ -314,6 +328,8 @@ func (etcdService *EtcdService) GetValue(key string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("etcd get key %s failed: %w", key, err)
 	}
+
+	// 2. 键不存在时返回空串，否则返回首个键值字符串
 	if len(getResp.Kvs) == 0 {
 		return "", nil
 	}
@@ -356,6 +372,7 @@ func (etcdService *EtcdService) DeleteKey(key string) error {
 功能: WatchKey 监听 etcd 指定单键的变更或删除事件，并在每次变更时回调最新字符串值
 */
 func (etcdService *EtcdService) WatchKey(key string, onChange func(string)) error {
+	// 1. 校验客户端并注册可取消的 Watch 上下文句柄
 	if etcdService.etcdClient == nil {
 		return fmt.Errorf("etcd client is not initialized")
 	}
@@ -364,6 +381,7 @@ func (etcdService *EtcdService) WatchKey(key string, onChange func(string)) erro
 	etcdService.watchCancels = append(etcdService.watchCancels, cancelWatch)
 	etcdService.mu.Unlock()
 
+	// 2. 启动后台协程监听单键变更事件（断流自动重连并回调最新值）
 	go func() {
 		watchCh := etcdService.etcdClient.Watch(watchCtx, key)
 		for {
@@ -402,6 +420,7 @@ func (etcdService *EtcdService) WatchKey(key string, onChange func(string)) erro
 功能: WatchKind 监听指定 NodeKind 前缀下的节点上下线事件，并在每次变更时回调最新全量节点列表
 */
 func (etcdService *EtcdService) WatchKind(nodeKind NodeKind, onChange func([]NodeInfo)) error {
+	// 1. 校验客户端并登记节点前缀 Watch 取消句柄
 	if etcdService.etcdClient == nil {
 		return fmt.Errorf("etcd client is not initialized")
 	}
@@ -410,6 +429,7 @@ func (etcdService *EtcdService) WatchKind(nodeKind NodeKind, onChange func([]Nod
 	etcdService.watchCancels = append(etcdService.watchCancels, cancelWatch)
 	etcdService.mu.Unlock()
 
+	// 2. 启动后台协程监听前缀事件（断流重连并拉取最新健康节点列表回调）
 	watchPrefix := etcdService.kindPrefix(nodeKind)
 	go func() {
 		watchCh := etcdService.etcdClient.Watch(watchCtx, watchPrefix, clientv3.WithPrefix())

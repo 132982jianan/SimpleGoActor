@@ -23,9 +23,11 @@ type RankManager struct{}
 功能: ensureLocalBoard 确保指定本服榜类型的内存跳表与元数据映射已初始化
 */
 func ensureLocalBoard(state *rankactor.ServerRankActorState, rankType int32) *rankmodel.LocalRankBoard {
+	// 1. 懒初始化顶层榜单映射表
 	if state.Boards == nil {
 		state.Boards = make(map[int32]*rankmodel.LocalRankBoard)
 	}
+	// 2. 获取或新建指定榜单类型的内存跳表与元数据表
 	board, ok := state.Boards[rankType]
 	if !ok {
 		board = &rankmodel.LocalRankBoard{
@@ -41,6 +43,7 @@ func ensureLocalBoard(state *rankactor.ServerRankActorState, rankType int32) *ra
 功能: ensureLoaded 若 Actor 内存状态尚未加载则从 MongoDB 懒加载持久化数据
 */
 func (rankManager *RankManager) ensureLoaded(state *rankactor.ServerRankActorState) {
+	// 1. 若已完成初始化加载则直接跳过，否则初始化内存容器
 	if state.Loaded {
 		return
 	}
@@ -49,6 +52,7 @@ func (rankManager *RankManager) ensureLoaded(state *rankactor.ServerRankActorSta
 	if mongo.Db.DbSlgRank == nil {
 		return
 	}
+	// 2. 从本服 MongoDB 加载全部榜单文档并重建内存跳表与元数据索引
 	docs, err := mongo.Db.DbSlgRank.FindMany(mongo.All[db.DbSlgRank](), mongo.NoSort[db.DbSlgRank](), 20)
 	if err != nil {
 		return
@@ -68,9 +72,11 @@ func (rankManager *RankManager) ensureLoaded(state *rankactor.ServerRankActorSta
 功能: flushAll 将内存中全部脏排行榜快照批量持久化落盘至 MongoDB
 */
 func (rankManager *RankManager) flushAll(state *rankactor.ServerRankActorState, force bool) {
+	// 1. 校验数据库句柄与榜单状态表可用性
 	if mongo.Db.DbSlgRank == nil || state.Boards == nil {
 		return
 	}
+	// 2. 遍历各内存榜单，将脏榜（或强制刷盘时的全量榜单）按跳表顺序落盘至 MongoDB
 	nowMs := clock.NowMillis()
 	for rankType, board := range state.Boards {
 		if !force && !board.Dirty {
@@ -99,10 +105,12 @@ func (rankManager *RankManager) HandleUpsertServerRankScore(
 	rankActor *rankactor.ServerRankActor,
 	ask *rpcpb.ServerRankUpsertAsk,
 ) (*rpcpb.ServerRankUpsertAnswer, error) {
+	// 1. 懒加载榜单并校验实体 ID 有效性
 	rankManager.ensureLoaded(rankActor.State)
 	if ask.GetEntityId() <= 0 {
 		return &rpcpb.ServerRankUpsertAnswer{Ok: true}, nil
 	}
+	// 2. 更新实体展示元数据、写入跳表分值并标记榜单为脏
 	nowMs := clock.NowMillis()
 	board := ensureLocalBoard(rankActor.State, ask.GetRankType())
 	board.Meta[ask.GetEntityId()] = &rank.SlgRankEntry{
@@ -125,8 +133,10 @@ func (rankManager *RankManager) HandleDeleteServerRankEntity(
 	rankActor *rankactor.ServerRankActor,
 	ask *rpcpb.ServerRankDeleteAsk,
 ) (*rpcpb.ServerRankDeleteAnswer, error) {
+	// 1. 确保本服榜单已从数据库懒加载完毕
 	rankManager.ensureLoaded(rankActor.State)
 	state := rankActor.State
+	// 2. 按是否指定榜单类型执行全榜摘除或单榜摘除，并清理元数据与标记脏态
 	if ask.GetRankType() <= 0 {
 		for _, board := range state.Boards {
 			if board.List.Delete(ask.GetEntityId()) {

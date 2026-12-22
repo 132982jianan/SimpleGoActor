@@ -80,6 +80,7 @@ func (gameRpcImpl *GameRpcImpl) ForceKvkReturn(_ context.Context, ask *rpcpb.Gam
 功能: PushClientMsg 向本节点指定在线玩家/多玩家/全服在线玩家下行推送客户端消息
 */
 func (gameRpcImpl *GameRpcImpl) PushClientMsg(_ context.Context, ask *rpcpb.GamePushClientMsgAsk) (*rpcpb.GamePushClientMsgAnswer, error) {
+	// 1. 按全服广播、指定玩家列表或单玩家分支推送消息并统计送达数
 	var pushed int32
 	if ask.GetBroadcast() {
 		pushed = gameRpcImpl.playerService.BroadcastRawToOnlinePlayers(ask.GetMsgId(), ask.GetBody())
@@ -94,6 +95,7 @@ func (gameRpcImpl *GameRpcImpl) PushClientMsg(_ context.Context, ask *rpcpb.Game
 			pushed = 1
 		}
 	}
+	// 2. 返回本次推送成功覆盖的在线玩家数量
 	return &rpcpb.GamePushClientMsgAnswer{Ok: true, PushedCount: pushed}, nil
 }
 
@@ -101,9 +103,11 @@ func (gameRpcImpl *GameRpcImpl) PushClientMsg(_ context.Context, ask *rpcpb.Game
 功能: AllianceNotify 接收独立联盟服主动通知（帮助减时 / 科技升级 / 入盟踢出），投递至玩家邮箱
 */
 func (gameRpcImpl *GameRpcImpl) AllianceNotify(_ context.Context, ask *rpcpb.GameAllianceNotifyAsk) (*rpcpb.GameAllianceNotifyAnswer, error) {
+	// 1. 校验目标玩家 ID 合法性
 	if ask.GetPlayerId() <= 0 {
 		return &rpcpb.GameAllianceNotifyAnswer{Ok: false}, nil
 	}
+	// 2. 将联盟服通知异步投递至对应 PlayerActor 邮箱串行生效
 	_ = actor.PostProto(
 		playeractor.PlayerActorID{PlayerID: ask.GetPlayerId()},
 		&rpcpb.PlayerAllianceNotifyInternalAsk{
@@ -124,8 +128,10 @@ func (gameRpcImpl *GameRpcImpl) AllianceNotify(_ context.Context, ask *rpcpb.Gam
 功能: SyncClockOffset 同步全局分布式逻辑时钟偏移，并向本服全部在线客户端广播最新时钟
 */
 func (gameRpcImpl *GameRpcImpl) SyncClockOffset(_ context.Context, ask *rpcpb.GameSyncClockOffsetAsk) (*rpcpb.GameSyncClockOffsetAnswer, error) {
+	// 1. 更新本进程全局逻辑时钟偏移量
 	clock.SetOffsetMillis(ask.GetOffsetMs())
 	nowMs := clock.NowMillis()
+	// 2. 序列化时钟同步推送并广播给本服全部在线客户端
 	if raw, err := proto.Marshal(&clientpb.ClockSyncPush{
 		ServerTimeMs: nowMs,
 		OffsetMs:     clock.OffsetMillis(),
@@ -142,6 +148,7 @@ func (gameRpcImpl *GameRpcImpl) SyncClockOffset(_ context.Context, ask *rpcpb.Ga
 功能: GetNodeStats 查询本游戏服实时运行指标（供 Portal /api/gm/cluster/status 监控展示）
 */
 func (gameRpcImpl *GameRpcImpl) GetNodeStats(_ context.Context, _ *rpcpb.GameGetNodeStatsAsk) (*rpcpb.GameGetNodeStatsAnswer, error) {
+	// 1. 统计本服数据库中的大地图实体总数与活跃行军部队数
 	var objCount, troopCount int32
 	if mongo.Db.DbSlgMapObj != nil {
 		if n, err := mongo.Db.DbSlgMapObj.Count(mongo.All[db.DbSlgMapObj]()); err == nil {
@@ -153,6 +160,7 @@ func (gameRpcImpl *GameRpcImpl) GetNodeStats(_ context.Context, _ *rpcpb.GameGet
 			troopCount = int32(n)
 		}
 	}
+	// 2. 汇总节点基础信息、在线人数、活跃战局与集结数量并返回
 	return &rpcpb.GameGetNodeStatsAnswer{
 		ServerId:      gameRpcImpl.appConfig.Node.EffectiveServerID(),
 		ServerMode:    gameRpcImpl.appConfig.Node.ServerMode,

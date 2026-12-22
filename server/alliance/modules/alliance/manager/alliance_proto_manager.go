@@ -20,6 +20,7 @@ func (allianceProtoManager *AllianceProtoManager) BuildDetailProto(
 	maxMembers int32,
 	territoryLimit int32,
 ) *clientpb.AllianceDetail {
+	// 1. 校验联盟主文档并组装按职级与战力降序排列的成员列表
 	allianceDoc := state.Alliance
 	if allianceDoc == nil {
 		return nil
@@ -44,6 +45,7 @@ func (allianceProtoManager *AllianceProtoManager) BuildDetailProto(
 		return members[i].Power > members[j].Power
 	})
 
+	// 2. 组装按申请时间倒序排列的入盟申请列表与联盟动态日志
 	applies := make([]*clientpb.AllianceApplyInfo, 0, len(state.ApplyMap))
 	for _, apply := range state.ApplyMap {
 		applies = append(applies, &clientpb.AllianceApplyInfo{
@@ -66,6 +68,7 @@ func (allianceProtoManager *AllianceProtoManager) BuildDetailProto(
 		})
 	}
 
+	// 3. 深拷贝科技进度映射并封装完整联盟详情视图返回
 	techLevels := allianceProtoManager.CloneTechLevels(allianceDoc.TechLevels)
 	techExp := make(map[int32]int64, len(allianceDoc.TechExp))
 	for techID, expVal := range allianceDoc.TechExp {

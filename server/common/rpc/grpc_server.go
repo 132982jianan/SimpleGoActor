@@ -50,6 +50,7 @@ func (grpcServerService *GRPCServerService) Server() *grpc.Server {
 功能: Init 创建 gRPC 实例、注册健康检查并绑定 TCP 监听端口
 */
 func (grpcServerService *GRPCServerService) Init() error {
+	// 1. 创建 gRPC Server 实例并注册标准健康检查服务
 	grpcServer := grpc.NewServer()
 	healthServer := health.NewServer()
 	grpc_health_v1.RegisterHealthServer(grpcServer, healthServer)
@@ -58,6 +59,7 @@ func (grpcServerService *GRPCServerService) Init() error {
 	grpcServerService.grpcServer = grpcServer
 	grpcServerService.healthServer = healthServer
 
+	// 2. 绑定节点配置的内部 RPC TCP 监听端口
 	listenAddr := fmt.Sprintf("0.0.0.0:%d", grpcServerService.appConfig.Node.ListenRPCPort())
 	tcpListener, err := net.Listen("tcp", listenAddr)
 	if err != nil {
@@ -84,6 +86,7 @@ func (grpcServerService *GRPCServerService) Start() error {
 功能: Stop 标记健康检查下线并优雅停止 gRPC 服务
 */
 func (grpcServerService *GRPCServerService) Stop() error {
+	// 1. 将健康检查置为下线并异步触发 gRPC GracefulStop
 	grpcServerService.healthServer.SetServingStatus("", grpc_health_v1.HealthCheckResponse_NOT_SERVING)
 	stoppedCh := make(chan struct{})
 	go func() {
@@ -91,6 +94,7 @@ func (grpcServerService *GRPCServerService) Stop() error {
 		close(stoppedCh)
 	}()
 
+	// 2. 限时 10 秒等待优雅排空，超时则强制调用 Stop 结束服务
 	stopTimer := time.NewTimer(10 * time.Second)
 	defer stopTimer.Stop()
 

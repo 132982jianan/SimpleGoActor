@@ -55,14 +55,15 @@ func (slgTransferManager *SlgTransferManager) ensureTokenMap() {
 功能: IssueTransferToken 签发 30 秒一次性安全切服票据
 */
 func (slgTransferManager *SlgTransferManager) IssueTransferToken(account string, playerID int64, homeSectorID int32) string {
+	// 1. 生成 128 位随机十六进制一次性切服票据
 	var buf [16]byte
 	_, _ = rand.Read(buf[:])
 	token := hex.EncodeToString(buf[:])
 
+	// 2. 加锁惰性清理过期票据并登记新票据（30 秒有效期）
 	slgTransferManager.tokenMu.Lock()
 	slgTransferManager.ensureTokenMap()
 	nowMs := clock.NowMillis()
-	// 清理过期票据
 	for k, v := range slgTransferManager.tokenMap {
 		if v.ExpireAtMs < nowMs {
 			delete(slgTransferManager.tokenMap, k)
@@ -83,6 +84,7 @@ func (slgTransferManager *SlgTransferManager) IssueTransferToken(account string,
 功能: PeekTransferToken 只读查询跨服切服票据（用于解析真实账号路由，不核销票据）
 */
 func (slgTransferManager *SlgTransferManager) PeekTransferToken(token string) (*TransferTokenEntry, bool) {
+	// 1. 校验票据非空并在锁保护下查找缓存条目
 	if token == "" {
 		return nil, false
 	}
@@ -95,6 +97,7 @@ func (slgTransferManager *SlgTransferManager) PeekTransferToken(token string) (*
 	if !ok {
 		return nil, false
 	}
+	// 2. 过期时清理并返回无效，有效时返回只读副本不核销原票据
 	if entry.ExpireAtMs < clock.NowMillis() {
 		delete(slgTransferManager.tokenMap, token)
 		return nil, false
@@ -107,6 +110,7 @@ func (slgTransferManager *SlgTransferManager) PeekTransferToken(token string) (*
 功能: ConsumeTransferToken 原子核销一次性切服票据（仅允许消费一次，过期无效）
 */
 func (slgTransferManager *SlgTransferManager) ConsumeTransferToken(token string) (*TransferTokenEntry, bool) {
+	// 1. 校验票据非空并在锁保护下查找缓存条目
 	if token == "" {
 		return nil, false
 	}
@@ -119,6 +123,7 @@ func (slgTransferManager *SlgTransferManager) ConsumeTransferToken(token string)
 	if !ok {
 		return nil, false
 	}
+	// 2. 立即删除实现一次性原子核销并校验未过期
 	delete(slgTransferManager.tokenMap, token)
 	if entry.ExpireAtMs < clock.NowMillis() {
 		return nil, false
@@ -132,6 +137,7 @@ func (slgTransferManager *SlgTransferManager) ConsumeTransferToken(token string)
 功能: HandleTransferPlayerIn 目标同构 game 节点接收跨服快照迁入（永久迁服 / 进 KvK / 出 KvK 返乡统一入口）
 */
 func (slgTransferManager *SlgTransferManager) HandleTransferPlayerIn(ask *rpcpb.GameTransferPlayerInAsk) (*rpcpb.GameTransferPlayerInAnswer, error) {
+	// 1. 反序列化跨服投递的完整玩家主档快照并读取本服节点信息
 	var doc db.DbPlayer
 	if err := json.Unmarshal(ask.GetPlayerJson(), &doc); err != nil {
 		return &rpcpb.GameTransferPlayerInAnswer{
@@ -145,6 +151,7 @@ func (slgTransferManager *SlgTransferManager) HandleTransferPlayerIn(ask *rpcpb.
 	isKvk := slgTransferManager.appConfig.Node.IsKvkMode()
 	nowMs := clock.NowMillis()
 
+	// 2. 按切服类型分支落城/解虚影、覆盖落库、同步跳表并按需签发一次性登录票据
 	switch ask.GetChangeType() {
 	case rpcpb.ChangeServerType_CHANGE_SERVER_MIGRATE:
 		// 永久迁服：在目标服落盘新主档并在安全区随机落点建城
@@ -282,6 +289,7 @@ func (slgTransferManager *SlgTransferManager) HandleTransferPlayerIn(ask *rpcpb.
 功能: HandleMigratePreview 永久迁服前置条件预检（已退盟/无行军/不在KvK/移民令足够/冷却完毕/可选目标服列表）
 */
 func (slgTransferManager *SlgTransferManager) HandleMigratePreview(playerActor *playeractor.PlayerActor) {
+	// 1. 计算迁服冷却剩余秒数、在外部队数与移民令库存
 	player := playerActor.State.Player
 	globalCfg := config.Global()
 	nowMs := clock.NowMillis()
@@ -296,6 +304,7 @@ func (slgTransferManager *SlgTransferManager) HandleMigratePreview(playerActor *
 	activeTroops := slgTransferManager.slgWorldService.CountActiveTroops(player.Doc.PlayerID)
 	itemCount := player.ItemCount(globalCfg.SlgMigrateItemId)
 
+	// 2. 加载账号各服角色分布与 etcd 在线常规游戏服节点，筛选可选目标区服列表
 	var dbAcc *db.DbAccount
 	if mongo.Db.DbAccount != nil {
 		dbAcc, _ = mongo.Db.DbAccount.FindOne(player.Doc.Account)
@@ -327,6 +336,7 @@ func (slgTransferManager *SlgTransferManager) HandleMigratePreview(playerActor *
 		})
 	}
 
+	// 3. 回发永久迁服前置条件预检与可选目标服列表
 	slgTransferManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MIGRATE_PREVIEW_RESP, &clientpb.SlgMigratePreviewResp{
 		Code:              clientpb.ErrorCode_ERROR_CODE_OK,
 		CurrentSectorId:   player.Doc.HomeSectorID,
@@ -344,6 +354,7 @@ func (slgTransferManager *SlgTransferManager) HandleMigratePreview(playerActor *
 功能: loadNormalSectors 从全局 db_sector 动态加载常规区服元数据（无库记录时回退至 etcd 在线常规服列表）
 */
 func (slgTransferManager *SlgTransferManager) loadNormalSectors(healthyNormalMap map[int32]etcd.NodeInfo) []*db.DbSector {
+	// 1. 优先从全局 db_sector 表读取常规区服配置，空表时回退为当前 etcd 在线常规节点
 	var sectors []*db.DbSector
 	if mongo.Db.DbSector != nil {
 		if docs, err := mongo.Db.DbSector.FindMany(mongo.All[db.DbSector](), mongo.NoSort[db.DbSector](), 200); err == nil && len(docs) > 0 {
@@ -361,6 +372,7 @@ func (slgTransferManager *SlgTransferManager) loadNormalSectors(healthyNormalMap
 			})
 		}
 	}
+	// 2. 按区服 ID 升序排列后返回
 	sort.Slice(sectors, func(leftIndex, rightIndex int) bool {
 		return sectors[leftIndex].SectorID < sectors[rightIndex].SectorID
 	})
@@ -550,6 +562,7 @@ func (slgTransferManager *SlgTransferManager) HandleMigrateServer(playerActor *p
 功能: HandleKvkInfo 查询当前 KvK 赛季阶段、倒计时与阵营积分概览
 */
 func (slgTransferManager *SlgTransferManager) HandleKvkInfo(playerActor *playeractor.PlayerActor) {
+	// 1. 组装本服 KvK 基础状态与玩家跨服传送令库存
 	player := playerActor.State.Player
 	globalCfg := config.Global()
 	resp := &clientpb.SlgKvkInfoResp{
@@ -558,6 +571,7 @@ func (slgTransferManager *SlgTransferManager) HandleKvkInfo(playerActor *playera
 		InKvkServer:       slgTransferManager.appConfig.Node.IsKvkMode(),
 		TeleportItemCount: player.ItemCount(globalCfg.SlgKvkTeleportItemId),
 	}
+	// 2. 跨服向 Center 拉取当前赛季阶段、倒计时、个人积分与各区服总分并回发客户端
 	if ans, err := rpc.CallCenter(rpcpb.CenterRpcServiceClient.KvkGetInfo, &rpcpb.CenterKvkGetInfoAsk{PlayerId: player.Doc.PlayerID}); err == nil && ans != nil {
 		var centerInfo clientpb.SlgKvkInfoResp
 		if proto.Unmarshal(ans.GetSectorScoresRaw(), &centerInfo) == nil {
@@ -698,6 +712,7 @@ func (slgTransferManager *SlgTransferManager) HandleKvkExit(playerActor *playera
 功能: RunPlayerKvkExit 在 PlayerActor 邮箱内执行 KvK 退出/赛终返乡（强召回在外部队 -> 销毁1001临时城 -> 快照回写本服 -> 清理s1001 -> 在线重定向）
 */
 func (slgTransferManager *SlgTransferManager) RunPlayerKvkExit(playerActor *playeractor.PlayerActor, onlineRedirect bool) bool {
+	// 1. 冻结玩家操作、强召回战场全部在外部队并销毁 1001 临时主城
 	player := playerActor.State.Player
 	if player == nil {
 		return false
@@ -706,6 +721,7 @@ func (slgTransferManager *SlgTransferManager) RunPlayerKvkExit(playerActor *play
 	slgTransferManager.slgWorldService.ForceRecallAllTroops(player.Doc.PlayerID)
 	_, _ = slgTransferManager.slgWorldService.RemoveCityForTransfer(player.Doc.PlayerID, player.Doc.CrossCityObjID, false)
 
+	// 2. 序列化最新完整内城快照并跨服 gRPC 迁回原归属服（同时解除原服虚影）
 	homeSector := player.Doc.HomeSectorID
 	if homeSector <= 0 {
 		homeSector = 1
@@ -725,7 +741,7 @@ func (slgTransferManager *SlgTransferManager) RunPlayerKvkExit(playerActor *play
 		return false
 	}
 
-	// 清理 s1001.db_player 并恢复 global.db_account.currentServerId = homeSector
+	// 3. 清理 s1001.db_player 临时主档并恢复 global.db_account 当前所在服为原服
 	if mongo.Db.DbPlayer != nil {
 		_, _ = mongo.Db.DbPlayer.DeleteOne(player.Doc.PlayerID)
 	}
@@ -745,6 +761,7 @@ func (slgTransferManager *SlgTransferManager) RunPlayerKvkExit(playerActor *play
 		)
 	}
 
+	// 4. 若玩家在线则推送无感切服重定向并关闭旧会话，最后关闭当前战场 PlayerActor
 	if onlineRedirect && playerActor.State.SessionID > 0 {
 		slgTransferManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_KVK_EXIT_RESP, &clientpb.SlgKvkExitResp{
 			Code:          clientpb.ErrorCode_ERROR_CODE_OK,
@@ -784,6 +801,7 @@ func (slgTransferManager *SlgTransferManager) RunPlayerKvkExit(playerActor *play
 功能: HandleForceKvkReturnBatch 响应 Center 赛终防雪崩节流批量强制返乡指令（每批最多 50 人，同时处理在线和离线战场玩家）
 */
 func (slgTransferManager *SlgTransferManager) HandleForceKvkReturnBatch(ask *rpcpb.GameForceKvkReturnAsk) (*rpcpb.GameForceKvkReturnAnswer, error) {
+	// 1. 校验本节点为 KvK 战场服并分页拉取本批次待返乡玩家主档
 	if !slgTransferManager.appConfig.Node.IsKvkMode() || mongo.Db.DbPlayer == nil {
 		return &rpcpb.GameForceKvkReturnAnswer{Ok: true}, nil
 	}
@@ -795,6 +813,7 @@ func (slgTransferManager *SlgTransferManager) HandleForceKvkReturnBatch(ask *rpc
 	if err != nil {
 		return &rpcpb.GameForceKvkReturnAnswer{Ok: false}, nil
 	}
+	// 2. 逐人优先通知在线 PlayerActor 执行返乡，离线玩家则直接回写快照、摘城并清理 s1001
 	var returned int32
 	for idx, doc := range docs {
 		if int64(idx) >= batchSize {
@@ -842,6 +861,7 @@ func (slgTransferManager *SlgTransferManager) HandleForceKvkReturnBatch(ask *rpc
 			slog.Warn("offline kvk return failed", "playerId", doc.PlayerID, "error", callErr)
 		}
 	}
+	// 3. 统计是否仍有未处理余量并返回本批次执行结果
 	remaining := int32(0)
 	if int64(len(docs)) > batchSize {
 		remaining = int32(len(docs)) - returned

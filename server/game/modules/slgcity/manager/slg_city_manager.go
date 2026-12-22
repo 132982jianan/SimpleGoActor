@@ -47,6 +47,7 @@ func (slgCityManager *SlgCityManager) HandleCityInfo(playerActor *playeractor.Pl
 功能: HandleResourceCollect 一键收取内城资源建筑离线产出（上限 12 小时）
 */
 func (slgCityManager *SlgCityManager) HandleResourceCollect(playerActor *playeractor.PlayerActor, req *clientpb.SlgResourceCollectReq) {
+	// 1. 确定本次收取的资源建筑范围（单项建筑或四类资源建筑全收）
 	player := playerActor.State.Player
 	nowMs := clock.NowMillis()
 	target := req.GetBuildingType()
@@ -61,6 +62,7 @@ func (slgCityManager *SlgCityManager) HandleResourceCollect(playerActor *playera
 	if target >= int32(xls.ESlgBuildingType_farm) && target <= int32(xls.ESlgBuildingType_gold_mine) {
 		types = []int32{target}
 	}
+	// 2. 逐建筑结算待收取离线产出、重置上次收取时间戳并入包
 	for _, bType := range types {
 		amt := player.PendingResourceForBuilding(bType, nowMs)
 		if amt <= 0 {
@@ -82,6 +84,7 @@ func (slgCityManager *SlgCityManager) HandleResourceCollect(playerActor *playera
 			player.AddItem(model.ItemGold, amt)
 		}
 	}
+	// 3. 有产出时标记脏数据并回发收取汇总与最新内城快照
 	if food+wood+stone+gold > 0 {
 		playerActor.State.Dirty = true
 	}
@@ -99,6 +102,7 @@ func (slgCityManager *SlgCityManager) HandleResourceCollect(playerActor *playera
 功能: HandleBuildUpgrade 发起内城建筑升级（支持 1~14 类建筑与主城等级前置校验）
 */
 func (slgCityManager *SlgCityManager) HandleBuildUpgrade(playerActor *playeractor.PlayerActor, req *clientpb.SlgBuildUpgradeReq) {
+	// 1. 校验建筑下一级配置与主城等级前置条件
 	player := playerActor.State.Player
 	bType := req.GetBuildingType()
 	curLv := player.Doc.SlgData.Buildings[bType]
@@ -120,7 +124,7 @@ func (slgCityManager *SlgCityManager) HandleBuildUpgrade(playerActor *playeracto
 		return
 	}
 
-	// 检查建造队列上限（默认 1 条，同类建筑禁止重叠）
+	// 2. 检查建造队列上限与同类建筑互斥，并扣除升级所需四类资源
 	activeBuildQueues := 0
 	for _, q := range player.Doc.SlgData.Queues {
 		if q.QueueType == 1 {
@@ -147,6 +151,7 @@ func (slgCityManager *SlgCityManager) HandleBuildUpgrade(playerActor *playeracto
 		return
 	}
 
+	// 3. 创建建造队列写入档案、标记脏数据并回发客户端
 	nowMs := clock.NowMillis()
 	durSec := int64(nextCfg.UpgradeSec)
 	if durSec <= 0 {
@@ -175,6 +180,7 @@ func (slgCityManager *SlgCityManager) HandleBuildUpgrade(playerActor *playeracto
 功能: HandleQueueSpeedup 使用通用加速卡缩短任意内城队列剩余时间（减至 <= nowMs 立即结算完工）
 */
 func (slgCityManager *SlgCityManager) HandleQueueSpeedup(playerActor *playeractor.PlayerActor, req *clientpb.SlgQueueSpeedupReq) {
+	// 1. 校验加速卡道具配置（排除行军加速卡）并定位目标进行中队列
 	player := playerActor.State.Player
 	itemID := req.GetItemId()
 	count := int64(req.GetCount())
@@ -202,6 +208,7 @@ func (slgCityManager *SlgCityManager) HandleQueueSpeedup(playerActor *playeracto
 		})
 		return
 	}
+	// 2. 扣除加速卡并扣减队列完工时间，若已到期则立即触发队列结算
 	if !player.ConsumeItem(itemID, count) {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_QUEUE_SPEEDUP_RESP, &clientpb.SlgQueueSpeedupResp{
 			Code: clientpb.ErrorCode_BAG_ITEM_NOT_ENOUGH,
@@ -218,6 +225,7 @@ func (slgCityManager *SlgCityManager) HandleQueueSpeedup(playerActor *playeracto
 		slgCityManager.playerService.SettleFinishedQueues(playerActor, nowMs, true)
 	}
 
+	// 3. 回发加速结果与最新内城快照
 	slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_QUEUE_SPEEDUP_RESP, &clientpb.SlgQueueSpeedupResp{
 		Code:     clientpb.ErrorCode_ERROR_CODE_OK,
 		Finished: finished,
@@ -229,6 +237,7 @@ func (slgCityManager *SlgCityManager) HandleQueueSpeedup(playerActor *playeracto
 功能: HandleTechResearch 开始研究学院科技（经济线/军事线）
 */
 func (slgCityManager *SlgCityManager) HandleTechResearch(playerActor *playeractor.PlayerActor, req *clientpb.SlgTechResearchReq) {
+	// 1. 校验科技配置、等级上限、学院与前置科技条件及研究队列空闲状态
 	player := playerActor.State.Player
 	techID := req.GetTechId()
 	cfg := config.Tables().TbSlgTechConfig.Get(techID)
@@ -267,6 +276,7 @@ func (slgCityManager *SlgCityManager) HandleTechResearch(playerActor *playeracto
 		}
 	}
 
+	// 2. 按目标等级倍率扣除研究资源
 	nextLv := curLv + 1
 	mult := int64(nextLv)
 	if !player.ConsumeResources(cfg.BaseFood*mult, cfg.BaseWood*mult, cfg.BaseStone*mult, cfg.BaseGold*mult) {
@@ -276,6 +286,7 @@ func (slgCityManager *SlgCityManager) HandleTechResearch(playerActor *playeracto
 		return
 	}
 
+	// 3. 创建科技研究队列写入档案并回发客户端
 	nowMs := clock.NowMillis()
 	durSec := int64(cfg.BaseResearchSec) * mult
 	if durSec <= 0 {
@@ -304,6 +315,7 @@ func (slgCityManager *SlgCityManager) HandleTechResearch(playerActor *playeracto
 功能: HandleTrainTroop 四大兵营训练 T1~T4 士兵（步/骑/弓/法各兵营独立队列）
 */
 func (slgCityManager *SlgCityManager) HandleTrainTroop(playerActor *playeractor.PlayerActor, req *clientpb.SlgTrainTroopReq) {
+	// 1. 校验造兵数量范围、兵种配置、解锁科技前置及同兵营队列互斥
 	player := playerActor.State.Player
 	unitID := req.GetUnitId()
 	count := req.GetCount()
@@ -335,6 +347,7 @@ func (slgCityManager *SlgCityManager) HandleTrainTroop(playerActor *playeractor.
 		}
 	}
 
+	// 2. 扣除训练所需资源并计算训练耗时
 	c64 := int64(count)
 	if !player.ConsumeResources(int64(uCfg.CostFood)*c64, int64(uCfg.CostWood)*c64, int64(uCfg.CostStone)*c64, int64(uCfg.CostGold)*c64) {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_TRAIN_TROOP_RESP, &clientpb.SlgTrainTroopResp{
@@ -343,6 +356,7 @@ func (slgCityManager *SlgCityManager) HandleTrainTroop(playerActor *playeractor.
 		return
 	}
 
+	// 3. 创建造兵队列写入档案并回发客户端
 	nowMs := clock.NowMillis()
 	durSec := int64(math.Ceil(float64(count)/10.0)) * int64(uCfg.TrainSecPerTen)
 	if durSec < 5 {
@@ -371,6 +385,7 @@ func (slgCityManager *SlgCityManager) HandleTrainTroop(playerActor *playeractor.
 功能: HandleHealWounded 医院治疗重伤兵（支持指定兵种或一键全治，消耗造价 30% 资源）
 */
 func (slgCityManager *SlgCityManager) HandleHealWounded(playerActor *playeractor.PlayerActor, req *clientpb.SlgHealWoundedReq) {
+	// 1. 校验医院治疗队列空闲并汇总本次待治疗重伤兵清单
 	player := playerActor.State.Player
 	for _, q := range player.Doc.SlgData.Queues {
 		if q.QueueType == 4 {
@@ -406,6 +421,7 @@ func (slgCityManager *SlgCityManager) HandleHealWounded(playerActor *playeractor
 		return
 	}
 
+	// 2. 按造价 30% 计算并扣除治疗资源，同时从医院伤兵池划出待治兵力
 	var food, wood, stone, gold int64
 	var totalHeal int32
 	for uID, cnt := range toHeal {
@@ -431,6 +447,7 @@ func (slgCityManager *SlgCityManager) HandleHealWounded(playerActor *playeractor
 		}
 	}
 
+	// 3. 生成治疗队列写入档案并回发客户端
 	nowMs := clock.NowMillis()
 	durSec := int64(math.Max(5, float64(totalHeal)/20.0))
 	q := dbplayer.SlgQueue{
@@ -457,6 +474,7 @@ func (slgCityManager *SlgCityManager) HandleHealWounded(playerActor *playeractor
 功能: HandleHeroRecruit 消耗传说英雄信物招募新奇幻英雄（8 名英雄任选解锁）
 */
 func (slgCityManager *SlgCityManager) HandleHeroRecruit(playerActor *playeractor.PlayerActor, req *clientpb.SlgHeroRecruitReq) {
+	// 1. 校验英雄配置、未重复拥有状态并扣除传说英雄信物
 	player := playerActor.State.Player
 	heroID := req.GetHeroId()
 	if config.Tables().TbSlgHeroConfig.Get(heroID) == nil {
@@ -478,6 +496,7 @@ func (slgCityManager *SlgCityManager) HandleHeroRecruit(playerActor *playeractor
 		return
 	}
 
+	// 2. 创建初始 1 级 1 星英雄写入档案、同步战力并回发英雄与属性面板
 	hero := &dbplayer.SlgHero{HeroID: heroID, Level: 1, Star: 1, ActiveSkillLv: 1, PassiveSkillLv: 1}
 	player.Doc.SlgData.Heroes[heroID] = hero
 	playerActor.State.Dirty = true
@@ -494,6 +513,7 @@ func (slgCityManager *SlgCityManager) HandleHeroRecruit(playerActor *playeractor
 功能: HandleHeroUpgrade 使用史诗英雄经验书升级英雄
 */
 func (slgCityManager *SlgCityManager) HandleHeroUpgrade(playerActor *playeractor.PlayerActor, req *clientpb.SlgHeroUpgradeReq) {
+	// 1. 校验目标英雄已拥有并扣除指定数量的英雄经验书
 	player := playerActor.State.Player
 	hero := player.Doc.SlgData.Heroes[req.GetHeroId()]
 	if hero == nil {
@@ -512,6 +532,7 @@ func (slgCityManager *SlgCityManager) HandleHeroUpgrade(playerActor *playeractor
 		})
 		return
 	}
+	// 2. 累加经验并按阶梯升级至上限 60 级，同步战力后回发响应
 	hero.Exp += bookCount * 500
 	for hero.Level < 60 {
 		need := hero.Level * 300
@@ -535,6 +556,7 @@ func (slgCityManager *SlgCityManager) HandleHeroUpgrade(playerActor *playeractor
 功能: HandleHeroStarUp 英雄消耗信物升星（未拥有时自动招募，已拥有则升星至最高 5 星）
 */
 func (slgCityManager *SlgCityManager) HandleHeroStarUp(playerActor *playeractor.PlayerActor, req *clientpb.SlgHeroStarUpReq) {
+	// 1. 校验英雄配置存在性
 	player := playerActor.State.Player
 	heroID := req.GetHeroId()
 	if config.Tables().TbSlgHeroConfig.Get(heroID) == nil {
@@ -543,6 +565,7 @@ func (slgCityManager *SlgCityManager) HandleHeroStarUp(playerActor *playeractor.
 		})
 		return
 	}
+	// 2. 未拥有时扣 1 信物直接解锁招募，已拥有时校验 5 星上限并按当前星级消耗信物升星
 	hero := player.Doc.SlgData.Heroes[heroID]
 	if hero == nil {
 		if !player.ConsumeItem(50502, 1) {
@@ -569,6 +592,7 @@ func (slgCityManager *SlgCityManager) HandleHeroStarUp(playerActor *playeractor.
 		}
 		hero.Star++
 	}
+	// 3. 标记脏数据、重算同步战力并回发英雄与最新属性面板
 	playerActor.State.Dirty = true
 	slgCityManager.playerService.SyncPowerAndCityMeta(playerActor)
 
@@ -583,6 +607,7 @@ func (slgCityManager *SlgCityManager) HandleHeroStarUp(playerActor *playeractor.
 功能: HandleHeroSkillUp 升级英雄主动/被动技能等级（上限 5 级）
 */
 func (slgCityManager *SlgCityManager) HandleHeroSkillUp(playerActor *playeractor.PlayerActor, req *clientpb.SlgHeroSkillUpReq) {
+	// 1. 校验目标英雄已拥有及对应技能槽位（主动/被动）未达 5 级上限
 	player := playerActor.State.Player
 	hero := player.Doc.SlgData.Heroes[req.GetHeroId()]
 	if hero == nil {
@@ -605,6 +630,7 @@ func (slgCityManager *SlgCityManager) HandleHeroSkillUp(playerActor *playeractor
 		})
 		return
 	}
+	// 2. 扣除信物并提升对应技能等级，同步战力后回发响应
 	if !player.ConsumeItem(50502, 1) {
 		slgCityManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_HERO_SKILL_UP_RESP, &clientpb.SlgHeroSkillUpResp{
 			Code: clientpb.ErrorCode_BAG_ITEM_NOT_ENOUGH,
@@ -630,6 +656,7 @@ func (slgCityManager *SlgCityManager) HandleHeroSkillUp(playerActor *playeractor
 功能: HandleFormationSave 保存英雄带兵预设编队（槽位 1~5）
 */
 func (slgCityManager *SlgCityManager) HandleFormationSave(playerActor *playeractor.PlayerActor, req *clientpb.SlgFormationSaveReq) {
+	// 1. 校验预设槽位范围（1~5）并规范编队名称与有效兵种配比
 	player := playerActor.State.Player
 	in := req.GetPreset()
 	if in == nil || in.GetSlotIndex() < 1 || in.GetSlotIndex() > 5 {
@@ -655,6 +682,7 @@ func (slgCityManager *SlgCityManager) HandleFormationSave(playerActor *playeract
 		Units:     units,
 	}
 
+	// 2. 按槽位覆盖或追加预设编队并标记脏数据
 	replaced := false
 	for i := range player.Doc.SlgData.Presets {
 		if player.Doc.SlgData.Presets[i].SlotIndex == saved.SlotIndex {
@@ -668,6 +696,7 @@ func (slgCityManager *SlgCityManager) HandleFormationSave(playerActor *playeract
 	}
 	playerActor.State.Dirty = true
 
+	// 3. 组装全量预设编队视图并回发客户端
 	presetsProto := make([]*clientpb.SlgFormationPreset, 0, len(player.Doc.SlgData.Presets))
 	for _, p := range player.Doc.SlgData.Presets {
 		presetsProto = append(presetsProto, &clientpb.SlgFormationPreset{

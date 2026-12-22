@@ -43,10 +43,12 @@ func (slgBattleService *SlgBattleService) Init() error {
 功能: Start 启动 2Hz (500ms) 全局战斗节拍广播器（每 500ms 空间追击、逢偶拍 1000ms 技能回合结算）
 */
 func (slgBattleService *SlgBattleService) Start() error {
+	// 1. 启动 500ms (2Hz) 后台定时协程驱动所有活跃战局推进
 	go func() {
 		ticker := time.NewTicker(500 * time.Millisecond)
 		defer ticker.Stop()
 		for {
+			// 2. 监听停服信号优雅退出，每拍广播半步心跳触发空间追击与偶拍回合结算
 			select {
 			case <-slgBattleService.stopCh:
 				return

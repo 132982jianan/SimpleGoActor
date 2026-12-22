@@ -156,10 +156,13 @@ func (allianceService *AllianceService) resolveAllianceID(sectorID int32, allian
 功能: HandleGetAllianceDetail 查询单联盟完整详情
 */
 func (allianceService *AllianceService) HandleGetAllianceDetail(req *rpcpb.AllianceRpcDetailAsk) (*rpcpb.AllianceRpcDetailAnswer, error) {
+	// 1. 解析目标联盟ID（未传入时按区服与玩家ID反查）
 	allianceID := allianceService.resolveAllianceID(req.GetSectorId(), req.GetAllianceId(), req.GetPlayerId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcDetailAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
+
+	// 2. 投递至单联盟 Actor 查询完整详情并返回
 	ans, err := actor.CallProto[*rpcpb.AllianceActorGetDetailAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorGetDetailAsk{},
@@ -174,11 +177,13 @@ func (allianceService *AllianceService) HandleGetAllianceDetail(req *rpcpb.Allia
 功能: HandleCreateAlliance 创建本服新联盟（先经 AllianceMgrService 占名发号，再初始化 AllianceActor 落库）
 */
 func (allianceService *AllianceService) HandleCreateAlliance(req *rpcpb.AllianceRpcCreateAsk) (*rpcpb.AllianceRpcCreateAnswer, error) {
+	// 1. 通过区服联盟管理服务校验重名并预占新联盟ID
 	allianceID, name, tag, errCode := allianceService.allianceMgrService.ReserveCreateAlliance(req)
 	if errCode != int32(clientpb.ErrorCode_ERROR_CODE_OK) {
 		return &rpcpb.AllianceRpcCreateAnswer{ErrorCode: errCode}, nil
 	}
 
+	// 2. 初始化单联盟 AllianceActor 状态并落库
 	actAns, err := actor.CallProto[*rpcpb.AllianceActorInitNewAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorInitNewAsk{
@@ -196,6 +201,8 @@ func (allianceService *AllianceService) HandleCreateAlliance(req *rpcpb.Alliance
 	if err != nil || actAns == nil || !actAns.GetOk() {
 		return &rpcpb.AllianceRpcCreateAnswer{ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)}, nil
 	}
+
+	// 3. 组装建盟成功响应与初始科技等级返回
 	return &rpcpb.AllianceRpcCreateAnswer{
 		ErrorCode:   int32(clientpb.ErrorCode_ERROR_CODE_OK),
 		AllianceId:  allianceID,
@@ -209,9 +216,12 @@ func (allianceService *AllianceService) HandleCreateAlliance(req *rpcpb.Alliance
 功能: HandleApplyAlliance 申请加入指定联盟
 */
 func (allianceService *AllianceService) HandleApplyAlliance(req *rpcpb.AllianceRpcApplyAsk) (*rpcpb.AllianceRpcApplyAnswer, error) {
+	// 1. 校验玩家在本服尚未加入任何联盟
 	if allianceService.allianceMgrService.LookupPlayerAllianceID(req.GetSectorId(), req.GetPlayerId()) > 0 {
 		return &rpcpb.AllianceRpcApplyAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_ALREADY_IN)}, nil
 	}
+
+	// 2. 向目标联盟 Actor 提交入盟申请并返回结果
 	ans, err := actor.CallProto[*rpcpb.AllianceActorApplyAnswer](
 		allianceactor.AllianceActorID{AllianceID: req.GetAllianceId()},
 		&rpcpb.AllianceActorApplyAsk{
@@ -233,10 +243,13 @@ func (allianceService *AllianceService) HandleApplyAlliance(req *rpcpb.AllianceR
 功能: HandleApproveApply 审批入盟申请
 */
 func (allianceService *AllianceService) HandleApproveApply(req *rpcpb.AllianceRpcApproveAsk) (*rpcpb.AllianceRpcApproveAnswer, error) {
+	// 1. 解析审批官所属联盟ID
 	allianceID := allianceService.resolveAllianceID(req.GetSectorId(), req.GetAllianceId(), req.GetOperatorPlayerId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcApproveAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
+
+	// 2. 转发审批指令至单联盟 Actor 并返回最新详情
 	ans, err := actor.CallProto[*rpcpb.AllianceActorApproveAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorApproveAsk{
@@ -255,10 +268,13 @@ func (allianceService *AllianceService) HandleApproveApply(req *rpcpb.AllianceRp
 功能: HandleLeaveOrKick 主动退盟或踢出成员
 */
 func (allianceService *AllianceService) HandleLeaveOrKick(req *rpcpb.AllianceRpcLeaveKickAsk) (*rpcpb.AllianceRpcLeaveKickAnswer, error) {
+	// 1. 解析操作者所属联盟ID
 	allianceID := allianceService.resolveAllianceID(req.GetSectorId(), req.GetAllianceId(), req.GetOperatorPlayerId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcLeaveKickAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
+
+	// 2. 转发退盟或踢人请求至单联盟 Actor 并返回结果
 	ans, err := actor.CallProto[*rpcpb.AllianceActorLeaveOrKickAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorLeaveOrKickAsk{
@@ -276,10 +292,13 @@ func (allianceService *AllianceService) HandleLeaveOrKick(req *rpcpb.AllianceRpc
 功能: HandleSetMemberRank 调整成员职级或官职
 */
 func (allianceService *AllianceService) HandleSetMemberRank(req *rpcpb.AllianceRpcSetRankAsk) (*rpcpb.AllianceRpcSetRankAnswer, error) {
+	// 1. 解析操作者所属联盟ID
 	allianceID := allianceService.resolveAllianceID(req.GetSectorId(), req.GetAllianceId(), req.GetOperatorPlayerId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcSetRankAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
+
+	// 2. 转发职级或官职调整请求至单联盟 Actor 并返回结果
 	ans, err := actor.CallProto[*rpcpb.AllianceActorSetRankAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorSetRankAsk{
@@ -299,10 +318,13 @@ func (allianceService *AllianceService) HandleSetMemberRank(req *rpcpb.AllianceR
 功能: HandleListHelp 查询盟友待帮助队列列表
 */
 func (allianceService *AllianceService) HandleListHelp(req *rpcpb.AllianceRpcHelpListAsk) (*rpcpb.AllianceRpcHelpListAnswer, error) {
+	// 1. 解析玩家所属联盟ID
 	allianceID := allianceService.resolveAllianceID(req.GetSectorId(), req.GetAllianceId(), req.GetPlayerId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcHelpListAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
+
+	// 2. 投递至单联盟 Actor 查询可协助队列列表并返回
 	ans, err := actor.CallProto[*rpcpb.AllianceActorListHelpAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorListHelpAsk{PlayerId: req.GetPlayerId()},
@@ -317,10 +339,13 @@ func (allianceService *AllianceService) HandleListHelp(req *rpcpb.AllianceRpcHel
 功能: HandleRequestHelp 发布己方队列联盟求助
 */
 func (allianceService *AllianceService) HandleRequestHelp(req *rpcpb.AllianceRpcHelpRequestAsk) (*rpcpb.AllianceRpcHelpRequestAnswer, error) {
+	// 1. 解析求助玩家所属联盟ID
 	allianceID := allianceService.resolveAllianceID(req.GetSectorId(), req.GetAllianceId(), req.GetPlayerId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcHelpRequestAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
+
+	// 2. 转发队列求助请求至单联盟 Actor 并返回结果
 	ans, err := actor.CallProto[*rpcpb.AllianceActorRequestHelpAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorRequestHelpAsk{
@@ -342,10 +367,13 @@ func (allianceService *AllianceService) HandleRequestHelp(req *rpcpb.AllianceRpc
 功能: HandleClickHelpAll 一键帮助全部盟友并主动推送减时
 */
 func (allianceService *AllianceService) HandleClickHelpAll(req *rpcpb.AllianceRpcHelpClickAsk) (*rpcpb.AllianceRpcHelpClickAnswer, error) {
+	// 1. 解析施助者所属联盟ID
 	allianceID := allianceService.resolveAllianceID(req.GetSectorId(), req.GetAllianceId(), req.GetHelperId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcHelpClickAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
+
+	// 2. 转发一键帮助指令至单联盟 Actor 并返回协助次数
 	ans, err := actor.CallProto[*rpcpb.AllianceActorClickHelpAllAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorClickHelpAllAsk{
@@ -363,10 +391,13 @@ func (allianceService *AllianceService) HandleClickHelpAll(req *rpcpb.AllianceRp
 功能: HandleDonateTech 联盟科技捐献并在升级时推送全盟在线成员
 */
 func (allianceService *AllianceService) HandleDonateTech(req *rpcpb.AllianceRpcTechDonateAsk) (*rpcpb.AllianceRpcTechDonateAnswer, error) {
+	// 1. 解析捐献玩家所属联盟ID
 	allianceID := allianceService.resolveAllianceID(req.GetSectorId(), req.GetAllianceId(), req.GetPlayerId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcTechDonateAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
+
+	// 2. 转发科技捐献请求至单联盟 Actor 并返回最新科技进度
 	ans, err := actor.CallProto[*rpcpb.AllianceActorDonateTechAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorDonateTechAsk{
@@ -390,10 +421,13 @@ func (allianceService *AllianceService) HandleDonateTech(req *rpcpb.AllianceRpcT
 功能: HandleReserveTerritory 校验并增减联盟领地旗帜或要塞配额
 */
 func (allianceService *AllianceService) HandleReserveTerritory(req *rpcpb.AllianceRpcReserveTerritoryAsk) (*rpcpb.AllianceRpcReserveTerritoryAnswer, error) {
+	// 1. 解析玩家所属联盟ID
 	allianceID := allianceService.resolveAllianceID(req.GetSectorId(), req.GetAllianceId(), req.GetPlayerId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcReserveTerritoryAnswer{ErrorCode: int32(clientpb.ErrorCode_ALLIANCE_NOT_IN)}, nil
 	}
+
+	// 2. 转发领地配额变更请求至单联盟 Actor 并返回最新配额
 	ans, err := actor.CallProto[*rpcpb.AllianceActorReserveTerritoryAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorReserveTerritoryAsk{
@@ -415,10 +449,13 @@ func (allianceService *AllianceService) HandleReserveTerritory(req *rpcpb.Allian
 功能: HandleUpdateMemberServer 同步联盟成员当前所在游戏服、在线状态与战力
 */
 func (allianceService *AllianceService) HandleUpdateMemberServer(req *rpcpb.AllianceRpcUpdateMemberServerAsk) (*rpcpb.AllianceRpcUpdateMemberServerAnswer, error) {
+	// 1. 解析成员所属联盟ID
 	allianceID := allianceService.resolveAllianceID(req.GetSectorId(), req.GetAllianceId(), req.GetPlayerId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcUpdateMemberServerAnswer{Ok: false}, nil
 	}
+
+	// 2. 投递成员所在服、在线状态与战力更新至单联盟 Actor
 	ans, err := actor.CallProto[*rpcpb.AllianceActorUpdateMemberAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorUpdateMemberAsk{
@@ -439,10 +476,13 @@ func (allianceService *AllianceService) HandleUpdateMemberServer(req *rpcpb.Alli
 功能: HandleGetPlayerAlliance 查询玩家所属联盟简要信息、科技等级与全盟成员分布
 */
 func (allianceService *AllianceService) HandleGetPlayerAlliance(req *rpcpb.AllianceRpcGetPlayerAllianceAsk) (*rpcpb.AllianceRpcGetPlayerAllianceAnswer, error) {
+	// 1. 通过区服索引反查玩家所属联盟ID
 	allianceID := allianceService.allianceMgrService.LookupPlayerAllianceID(req.GetSectorId(), req.GetPlayerId())
 	if allianceID <= 0 {
 		return &rpcpb.AllianceRpcGetPlayerAllianceAnswer{}, nil
 	}
+
+	// 2. 向单联盟 Actor 查询成员分布并反序列化响应
 	ans, err := actor.CallProto[*rpcpb.AllianceActorGetPlayerInfoAnswer](
 		allianceactor.AllianceActorID{AllianceID: allianceID},
 		&rpcpb.AllianceActorGetPlayerInfoAsk{PlayerId: req.GetPlayerId()},

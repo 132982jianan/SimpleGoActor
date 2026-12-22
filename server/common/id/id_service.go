@@ -37,9 +37,12 @@ type IDService struct {
 功能: nextSeq 以原子自增方式生成单进程内唯一递增序列号
 */
 func (idService *IDService) nextSeq(seqKey string) (int64, error) {
+	// 1. 纯单元测试无 MongoDB 环境时降级使用进程内原子递增发号
 	if mongo.Db.DbIdSeq == nil {
 		return idService.memFallback.Add(1), nil
 	}
+
+	// 2. 通过 MongoDB FindOneAndUpdate 原子自增全局序列号并返回最新值
 	dbIdSeqSchema := mongo.Schema[db.DbIdSeq]()
 	dbIdSeq, err := mongo.Db.DbIdSeq.FindOneAndUpdate(
 		mongo.Eq(dbIdSeqSchema, &dbIdSeqSchema.Key, seqKey),

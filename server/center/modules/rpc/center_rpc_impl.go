@@ -153,6 +153,7 @@ func (centerRpcImpl *CenterRpcImpl) CrossRankQuery(_ context.Context, req *rpcpb
 功能: SyncClockAdvance 快进或重置全集群分布式逻辑时钟，持久化至 MongoDB 并广播给全部 game / alliance 节点及在线客户端
 */
 func (centerRpcImpl *CenterRpcImpl) SyncClockAdvance(_ context.Context, req *rpcpb.CenterSyncClockAdvanceAsk) (*rpcpb.CenterSyncClockAdvanceAnswer, error) {
+	// 1. 重置或推进本地逻辑时钟偏移并持久化至全局时钟表
 	var newOffset int64
 	if req.GetResetZero() {
 		clock.Reset()
@@ -169,7 +170,7 @@ func (centerRpcImpl *CenterRpcImpl) SyncClockAdvance(_ context.Context, req *rpc
 		})
 	}
 
-	//广播给全集群所有在线 game 和 alliance 节点（含 alliance1~alliance4）
+	// 2. 广播给全集群所有在线 game 和 alliance 节点（含 alliance1~alliance4）
 	commonrpc.BroadcastGames(rpcpb.GameRpcServiceClient.SyncClockOffset, &rpcpb.GameSyncClockOffsetAsk{
 		OffsetMs: newOffset,
 	})
@@ -177,7 +178,7 @@ func (centerRpcImpl *CenterRpcImpl) SyncClockAdvance(_ context.Context, req *rpc
 		OffsetMs: newOffset,
 	})
 
-	// 同时广播给全部在线玩家客户端同步倒计时显示
+	// 3. 同步广播给全部在线玩家客户端刷新倒计时并返回最新逻辑时间
 	pushBytes, _ := proto.Marshal(&clientpb.ClockSyncPush{
 		ServerTimeMs: nowMs,
 		OffsetMs:     newOffset,

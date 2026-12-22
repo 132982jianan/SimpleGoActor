@@ -122,6 +122,7 @@ func (playerManager *PlayerManager) AllOnlineSessions() []int64 {
 功能: PersistPlayer 将 PlayerActor 内存主档立即落盘至本服独占库 s<serverId>.db_player 并同步全局账号角色摘要
 */
 func (playerManager *PlayerManager) PersistPlayer(playerActor *playeractor.PlayerActor) {
+	// 1. 校验内存主档有效性并刷新更新时间后整文档替换落盘本服 db_player
 	player := playerActor.State.Player
 	if player == nil || player.Doc == nil {
 		return
@@ -134,7 +135,7 @@ func (playerManager *PlayerManager) PersistPlayer(playerActor *playeractor.Playe
 	}
 	playerActor.State.Dirty = false
 
-	// 同步更新 global.db_account 中的角色等级/战力摘要，便于 Portal 选服展示
+	// 2. 同步更新 global.db_account 中的角色等级/战力摘要，便于 Portal 选服展示
 	if mongo.Db.DbAccount != nil && player.Doc.Account != "" {
 		dbAccountSchema := mongo.Schema[db.DbAccount]()
 		accountRoleSchema := mongo.Schema[account.AccountRole]()
@@ -168,6 +169,7 @@ func (playerManager *PlayerManager) SendProtoToActor(playerActor *playeractor.Pl
 功能: SyncPowerAndCityMeta 重算属性战力并同步本服跳表、大地图主城元数据与联盟服战力
 */
 func (playerManager *PlayerManager) SyncPowerAndCityMeta(playerActor *playeractor.PlayerActor) {
+	// 1. 重算玩家全量属性与总战力，常规服下异步刷新本服战力跳表
 	player := playerActor.State.Player
 	if player == nil {
 		return
@@ -183,6 +185,7 @@ func (playerManager *PlayerManager) SyncPowerAndCityMeta(playerActor *playeracto
 			power,
 		)
 	}
+	// 2. 同步最新主城等级、护盾、城墙耐久与燃烧状态至大地图实体
 	if playerManager.worldCityHooks != nil {
 		playerManager.worldCityHooks.SyncPlayerCityMeta(
 			player.Doc.PlayerID,
@@ -197,6 +200,7 @@ func (playerManager *PlayerManager) SyncPowerAndCityMeta(playerActor *playeracto
 			player.Doc.SlgData.BurnEndMs,
 		)
 	}
+	// 3. 若已加入联盟则异步上报成员最新战力、昵称与所在服至独立联盟服
 	if player.Doc.AllianceID > 0 {
 		rpc.PostAlliance(player.Doc.HomeSectorID, rpcpb.AllianceRpcServiceClient.UpdateMemberServer, &rpcpb.AllianceRpcUpdateMemberServerAsk{
 			SectorId:        player.Doc.HomeSectorID,
@@ -221,6 +225,7 @@ func (playerManager *PlayerManager) HandlePlayerOnline(
 	selfServerID := playerManager.appConfig.Node.EffectiveServerID()
 	isKvk := playerManager.appConfig.Node.IsKvkMode()
 
+	// 1. 加载本服玩家主档或首次建档（KvK 战场服禁止直接创角），并绑定在线会话索引
 	if playerActor.State.Player == nil {
 		var doc *db.DbPlayer
 		if mongo.Db.DbPlayer != nil {
@@ -249,7 +254,7 @@ func (playerManager *PlayerManager) HandlePlayerOnline(
 	playerActor.State.Transferring = false
 	playerManager.RegisterOnlineSession(playerID, ask.GetSessionId())
 
-	// 同步独立联盟服中的最新联盟归属与联盟科技等级，并更新成员当前所在服（支持本服与 KvK 1001 互通）
+	// 2. 同步独立联盟服中的最新联盟归属与联盟科技等级，并更新成员当前所在服（支持本服与 KvK 1001 互通）
 	if rpc.HasDefaultCluster() {
 		if aInfo, err := rpc.CallAlliance(player.Doc.HomeSectorID, rpcpb.AllianceRpcServiceClient.GetPlayerAlliance, &rpcpb.AllianceRpcGetPlayerAllianceAsk{
 			SectorId: player.Doc.HomeSectorID,
@@ -275,7 +280,7 @@ func (playerManager *PlayerManager) HandlePlayerOnline(
 		}
 	}
 
-	// 幂等校验/自愈本服主城（防孤儿态无城、防双城）
+	// 3. 幂等校验并自愈本服大地图主城坐标（防孤儿态无城、防双城）
 	cityObjID, cityX, cityY := player.ActiveCityCoords(isKvk)
 	if playerManager.worldCityHooks != nil {
 		ensuredObjID, ensuredX, ensuredY, ok := playerManager.worldCityHooks.EnsurePlayerCity(
@@ -303,7 +308,7 @@ func (playerManager *PlayerManager) HandlePlayerOnline(
 		}
 	}
 
-	// 结算离线期间已完工的内城队列并刷新体力
+	// 4. 结算离线期间已完工的内城队列、刷新体力并同步战力与持久化
 	nowMs := clock.NowMillis()
 	player.RefreshStamina(nowMs)
 	playerManager.SettleFinishedQueues(playerActor, nowMs, false)
@@ -312,6 +317,7 @@ func (playerManager *PlayerManager) HandlePlayerOnline(
 		playerManager.PersistPlayer(playerActor)
 	}
 
+	// 5. 序列化主档摘要、注册关闭清理钩子并返回上线结果
 	brief := player.ToBriefProto()
 	briefRaw, _ := proto.Marshal(brief)
 
@@ -336,6 +342,7 @@ func (playerManager *PlayerManager) HandlePlayerClientMsg(
 	playerActor *playeractor.PlayerActor,
 	ask *rpcpb.PlayerClientMsgAsk,
 ) (*rpcpb.PlayerClientMsgAnswer, error) {
+	// 1. 校验玩家主档已就绪且未处于跨服迁移冻结状态
 	if playerActor.State.Player == nil {
 		return &rpcpb.PlayerClientMsgAnswer{Ok: false}, nil
 	}
@@ -346,8 +353,8 @@ func (playerManager *PlayerManager) HandlePlayerClientMsg(
 		)
 		return &rpcpb.PlayerClientMsgAnswer{Ok: false}, nil
 	}
+	// 2. 执行业务请求前先按逻辑时钟结算已到期队列，再按 MsgId 分发至对应 Handler
 	msgID := clientpb.MsgId(ask.GetMsgId())
-	// 每次业务请求前先按 GameClock 结算已到期队列
 	playerManager.SettleFinishedQueues(playerActor, clock.NowMillis(), true)
 	ok := network.Dispatch(playerManager.clientMsgDispatcher, playerActor, msgID, ask.GetBody())
 	return &rpcpb.PlayerClientMsgAnswer{Ok: ok}, nil
@@ -357,6 +364,7 @@ func (playerManager *PlayerManager) HandlePlayerClientMsg(
 功能: SettleFinishedQueues 检查并结算所有已到期（finishTimeMs <= nowMs）的建筑/科技/造兵/治疗队列
 */
 func (playerManager *PlayerManager) SettleFinishedQueues(playerActor *playeractor.PlayerActor, nowMs int64, pushClient bool) int {
+	// 1. 拆分已到期队列与进行中队列，无到期项时直接返回
 	player := playerActor.State.Player
 	if player == nil || len(player.Doc.SlgData.Queues) == 0 {
 		return 0
@@ -374,6 +382,7 @@ func (playerManager *PlayerManager) SettleFinishedQueues(playerActor *playeracto
 	if len(finished) == 0 {
 		return 0
 	}
+	// 2. 按队列类型逐项兑现建筑升级、科技研究、练兵与伤兵治疗结果
 	player.Doc.SlgData.Queues = remaining
 	for _, q := range finished {
 		switch q.QueueType {
@@ -397,6 +406,7 @@ func (playerManager *PlayerManager) SettleFinishedQueues(playerActor *playeracto
 			}
 		}
 	}
+	// 3. 标记脏数据、重算同步战力与主城元数据，并在需要时向在线客户端推送完工与属性面板
 	playerActor.State.Dirty = true
 	playerManager.SyncPowerAndCityMeta(playerActor)
 
@@ -444,11 +454,13 @@ func (playerManager *PlayerManager) HandlePlayerSaveTick(playerActor *playeracto
 功能: HandlePlayerOffline 向下线玩家会话解绑并保存档案（注意：断线绝不销毁地图城池与外出行军，保活档案！）
 */
 func (playerManager *PlayerManager) HandlePlayerOffline(playerActor *playeractor.PlayerActor, ask *rpcpb.PlayerOfflineAsk) (*rpcpb.PlayerOfflineAnswer, error) {
+	// 1. 校验会话 ID 一致性并解除在线会话绑定
 	if ask.GetSessionId() > 0 && playerActor.State.SessionID != ask.GetSessionId() {
 		return &rpcpb.PlayerOfflineAnswer{Ok: true}, nil
 	}
 	playerActor.State.SessionID = 0
 	playerManager.UnregisterOnlineSession(playerActor.ID.PlayerID)
+	// 2. 若已加入联盟则异步向联盟服上报成员离线状态
 	if playerActor.State.Player != nil && playerActor.State.Player.Doc.AllianceID > 0 {
 		rpc.PostAlliance(playerActor.State.Player.Doc.HomeSectorID, rpcpb.AllianceRpcServiceClient.UpdateMemberServer, &rpcpb.AllianceRpcUpdateMemberServerAsk{
 			SectorId:        playerActor.State.Player.Doc.HomeSectorID,
@@ -458,6 +470,7 @@ func (playerManager *PlayerManager) HandlePlayerOffline(playerActor *playeractor
 			Online:          false,
 		})
 	}
+	// 3. 刷盘持久化玩家主档并关闭 PlayerActor
 	playerManager.PersistPlayer(playerActor)
 	playerActor.Close()
 	return &rpcpb.PlayerOfflineAnswer{Ok: true}, nil
@@ -470,6 +483,7 @@ func (playerManager *PlayerManager) HandlePlayerAllianceNotify(
 	playerActor *playeractor.PlayerActor,
 	ask *rpcpb.PlayerAllianceNotifyInternalAsk,
 ) (*rpcpb.PlayerAllianceNotifyInternalAnswer, error) {
+	// 1. 校验玩家主档已加载并获取当前逻辑时间与模式
 	player := playerActor.State.Player
 	if player == nil {
 		return &rpcpb.PlayerAllianceNotifyInternalAnswer{Ok: false}, nil
@@ -477,6 +491,7 @@ func (playerManager *PlayerManager) HandlePlayerAllianceNotify(
 	isKvk := playerManager.appConfig.Node.IsKvkMode()
 	nowMs := clock.NowMillis()
 
+	// 2. 按联盟事件类型更新归属信息、扣减队列互助时间或刷新联盟科技属性
 	switch ask.GetEventType() {
 	case define.AllianceEventJoinApproved:
 		player.Doc.AllianceID = ask.GetAllianceId()
@@ -528,6 +543,7 @@ func (playerManager *PlayerManager) HandlePlayerAllianceNotify(
 		})
 	}
 
+	// 3. 向在线会话转发联盟推送帧，并在入盟/被踢时补充同步玩家摘要
 	if len(ask.GetAlliancePushRaw()) > 0 && playerActor.State.SessionID > 0 {
 		playerManager.sessionService.NotifySendRaw(playerActor.State.SessionID, int32(clientpb.MsgId_ALLIANCE_UPDATE_PUSH), ask.GetAlliancePushRaw())
 	}
@@ -667,6 +683,7 @@ func (playerManager *PlayerManager) HandlePlayerCityAttacked(
 	playerActor *playeractor.PlayerActor,
 	ask *rpcpb.PlayerCityAttackedAsk,
 ) (*rpcpb.PlayerCityAttackedAnswer, error) {
+	// 1. 校验玩家主档并结算城墙耐久扣减与失火持续时间
 	player := playerActor.State.Player
 	if player == nil {
 		return &rpcpb.PlayerCityAttackedAnswer{Ok: false}, nil
@@ -681,6 +698,7 @@ func (playerManager *PlayerManager) HandlePlayerCityAttacked(
 		player.Doc.SlgData.BurnEndMs = ask.GetBurnEndMs()
 	}
 
+	// 2. 扣除仓库保护上限以外的可掠夺资源并统计实际掠夺量
 	protectCap := player.WarehouseProtectCap()
 	actualLoot := make(map[int32]int64)
 	for itemID, reqAmt := range ask.GetLootRequest() {
@@ -698,6 +716,7 @@ func (playerManager *PlayerManager) HandlePlayerCityAttacked(
 		player.ConsumeItem(itemID, take)
 		actualLoot[itemID] = take
 	}
+	// 3. 标记脏数据、在未破城时同步主城元数据并向在线客户端推送最新内城快照
 	// 破城归零时由 SlgMapActor 紧接着原子随机打飞并通过 HandlePlayerCityForcedRelocate 重置坐标与满城防，此处严禁原地把城防同步回满
 	playerActor.State.Dirty = true
 	if !ask.GetWallBroken() {
@@ -768,6 +787,7 @@ func (playerManager *PlayerManager) HandlePlayerPushRaw(playerActor *playeractor
 功能: HandlePlayerGmGrant GM 发奖（资源/道具/兵力/体力）并实时推送前端刷新
 */
 func (playerManager *PlayerManager) HandlePlayerGmGrant(playerActor *playeractor.PlayerActor, ask *rpcpb.PlayerGmGrantInternalAsk) (*rpcpb.PlayerGmGrantInternalAnswer, error) {
+	// 1. 校验玩家主档已加载并依次发放道具、空闲兵力与体力（体力封顶上限）
 	player := playerActor.State.Player
 	if player == nil {
 		return &rpcpb.PlayerGmGrantInternalAnswer{Ok: false}, nil
@@ -791,6 +811,7 @@ func (playerManager *PlayerManager) HandlePlayerGmGrant(playerActor *playeractor
 			player.Doc.SlgData.Stamina = maxS
 		}
 	}
+	// 2. 重算同步战力、立即落库并向在线客户端推送内城快照与背包增量
 	playerActor.State.Dirty = true
 	playerManager.SyncPowerAndCityMeta(playerActor)
 	playerManager.PersistPlayer(playerActor)

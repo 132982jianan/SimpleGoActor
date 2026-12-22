@@ -48,10 +48,12 @@ func (playerService *PlayerService) Init() error {
 功能: Start 启动 5 分钟脏数据定时刷盘与 1 秒内城队列完工驱动定时器（绝不直接读写状态，严格通过 BroadcastProto 投递邮箱）
 */
 func (playerService *PlayerService) Start() error {
+	// 1. 解析配置的玩家脏数据存盘周期，非法值时回退为默认 300 秒
 	saveIntervalSec := int(config.Global().PlayerSaveIntervalSec)
 	if saveIntervalSec <= 0 {
 		saveIntervalSec = 300
 	}
+	// 2. 启动后台定时协程，周期通过 BroadcastProto 触发各 PlayerActor 刷盘与队列到期检查
 	go func() {
 		saveTicker := time.NewTicker(time.Duration(saveIntervalSec) * time.Second)
 		queueTicker := time.NewTicker(1 * time.Second)

@@ -193,11 +193,13 @@ func (slgRallyManager *SlgRallyManager) HandleMarkRallyMemberArrived(
 	slgRallyActor *rallyactor.SlgRallyActor,
 	ask *rpcpb.SlgRallyArriveAsk,
 ) (*rpcpb.SlgRallyArriveAnswer, error) {
+	// 1. 查找目标集结成员，不存在时直接拒绝
 	state := slgRallyActor.State
 	member := state.Members[ask.GetPlayerId()]
 	if member == nil {
 		return &rpcpb.SlgRallyArriveAnswer{Ok: false}, nil
 	}
+	// 2. 若集结已发车或解散则自动全额退还迟到成员兵力，否则标记已抵达
 	if state.State != 1 {
 		delete(state.Members, ask.GetPlayerId())
 		slgRallyManager.refundMember(member)
@@ -254,6 +256,7 @@ func (slgRallyManager *SlgRallyManager) HandleTickRallyCountdown(
 	slgRallyActor *rallyactor.SlgRallyActor,
 	_ *rpcpb.SlgRallyTickAsk,
 ) (*rpcpb.SlgRallyTickAnswer, error) {
+	// 1. 检查准备期集结是否到达发车时间，到期时合并已抵达成员兵力并退还迟到者
 	state := slgRallyActor.State
 	if state.State == 1 && clock.NowMillis() >= state.LaunchTimeMs {
 		state.State = 2
@@ -273,6 +276,7 @@ func (slgRallyManager *SlgRallyManager) HandleTickRallyCountdown(
 				mergedUnits[unitID] += count
 			}
 		}
+		// 2. 通过异步回调通知大地图生成集结大军并关闭当前集结房间 Actor
 		if slgRallyManager.rallyLaunchCallback != nil && leader != nil && len(mergedUnits) > 0 {
 			slgRallyManager.rallyLaunchCallback.PostLaunchRallyArmy(RallyLaunchPayload{
 				RallyID:        state.RallyID,

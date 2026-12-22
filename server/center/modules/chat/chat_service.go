@@ -62,6 +62,7 @@ func (chatService *ChatService) HandleShutdownCrossChat(chatActor *chatactor.Cha
 功能: HandleSend 发送跨服战区或跨服联盟聊天消息
 */
 func (chatService *ChatService) HandleSend(req *rpcpb.CenterCrossChatSendAsk) (*rpcpb.CenterCrossChatSendAnswer, error) {
+	// 1. 将跨服战区或跨服联盟聊天请求投递至 ChatActor 串行处理
 	ans, err := actor.CallProto[*rpcpb.ChatActorSendAnswer](
 		chatactor.ChatActorID{},
 		&rpcpb.ChatActorSendAsk{
@@ -75,6 +76,8 @@ func (chatService *ChatService) HandleSend(req *rpcpb.CenterCrossChatSendAsk) (*
 			TargetMemberIds: req.GetTargetMemberIds(),
 		},
 	)
+
+	// 2. 校验处理结果并返回客户端响应载荷
 	if err != nil || ans == nil {
 		return &rpcpb.CenterCrossChatSendAnswer{ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)}, nil
 	}

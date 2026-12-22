@@ -77,6 +77,7 @@ func (rankService *RankService) HandleShutdownCrossRank(rankActor *rankactor.Ran
 功能: HandleReportScore 上报 KvK 个人/联盟/区服阵营积分
 */
 func (rankService *RankService) HandleReportScore(req *rpcpb.CenterKvkReportScoreAsk) (int64, error) {
+	// 1. 将个人、联盟与区服阵营增量积分投递至 RankActor 串行累加
 	ans, err := actor.CallProto[*rpcpb.RankActorAddScoreAnswer](
 		rankactor.RankActorID{},
 		&rpcpb.RankActorAddScoreAsk{
@@ -90,6 +91,8 @@ func (rankService *RankService) HandleReportScore(req *rpcpb.CenterKvkReportScor
 			KillsDelta:   req.GetKillsDelta(),
 		},
 	)
+
+	// 2. 校验结果并返回玩家最新累计总积分
 	if err != nil || ans == nil {
 		return 0, err
 	}
@@ -100,6 +103,7 @@ func (rankService *RankService) HandleReportScore(req *rpcpb.CenterKvkReportScor
 功能: HandleQueryRank 查询 KvK 跨服排行榜 Top-N 与自身名次
 */
 func (rankService *RankService) HandleQueryRank(req *rpcpb.CenterCrossRankQueryAsk) (*rpcpb.CenterCrossRankQueryAnswer, error) {
+	// 1. 向 RankActor 查询指定榜单的 Top-N 条目与自身排名
 	ans, err := actor.CallProto[*rpcpb.RankActorQueryAnswer](
 		rankactor.RankActorID{},
 		&rpcpb.RankActorQueryAsk{
@@ -108,6 +112,8 @@ func (rankService *RankService) HandleQueryRank(req *rpcpb.CenterCrossRankQueryA
 			EntityId: req.GetEntityId(),
 		},
 	)
+
+	// 2. 校验查询状态并封装序列化后的榜单载荷返回
 	if err != nil || ans == nil || !ans.GetOk() {
 		return &rpcpb.CenterCrossRankQueryAnswer{ErrorCode: int32(clientpb.ErrorCode_RANK_TYPE_INVALID)}, nil
 	}
@@ -121,6 +127,7 @@ func (rankService *RankService) HandleQueryRank(req *rpcpb.CenterCrossRankQueryA
 功能: ExportSnapshot 导出当前全部 KvK 榜单快照（供 KvK 赛季结算与信息面板读取）
 */
 func (rankService *RankService) ExportSnapshot() ([]rankmodel.RankMeta, []rankmodel.RankMeta) {
+	// 1. 从 RankActor 导出个人榜与区服榜原始有序快照
 	ans, err := actor.CallProto[*rpcpb.RankActorExportAnswer](
 		rankactor.RankActorID{},
 		&rpcpb.RankActorExportAsk{},
@@ -128,6 +135,8 @@ func (rankService *RankService) ExportSnapshot() ([]rankmodel.RankMeta, []rankmo
 	if err != nil || ans == nil {
 		return nil, nil
 	}
+
+	// 2. 将个人榜与区服榜 Protobuf 条目转换为领域 RankMeta 模型列表返回
 	players := make([]rankmodel.RankMeta, 0, len(ans.GetPlayers()))
 	for _, item := range ans.GetPlayers() {
 		players = append(players, rankmodel.RankMeta{

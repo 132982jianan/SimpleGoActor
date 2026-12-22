@@ -81,6 +81,7 @@ func (slgMapMarchManager *SlgMapMarchManager) HandleSpawnMapTroop(
 功能: tryPushAttackWarning 当部队以敌对姿态攻击玩家主城时向守方推送红光告警
 */
 func (slgMapMarchManager *SlgMapMarchManager) tryPushAttackWarning(state *mapactor.SlgMapActorState, troop *db.DbSlgTroop) {
+	// 1. 过滤非攻城敌袭类行军并校验目标为其他玩家的合法主城
 	if troop.TargetObjID <= 0 || slgMapMarchManager.playerService == nil {
 		return
 	}
@@ -94,6 +95,7 @@ func (slgMapMarchManager *SlgMapMarchManager) tryPushAttackWarning(state *mapact
 	if targetObj == nil || !maputil.IsCityObjType(targetObj.ObjType) || targetObj.OwnerPlayerID <= 0 || targetObj.OwnerPlayerID == troop.OwnerPlayerID {
 		return
 	}
+	// 2. 向守方在线玩家推送敌袭红光告警及预计到达时间
 	slgMapMarchManager.playerService.PushProtoToPlayer(targetObj.OwnerPlayerID, clientpb.MsgId_SLG_ATTACK_WARN_PUSH, &clientpb.SlgAttackWarnPush{
 		ServerId:        state.ServerID,
 		AttackerTroopId: troop.TroopID,
@@ -191,6 +193,7 @@ func (slgMapMarchManager *SlgMapMarchManager) HandleSpeedupMapTroop(
 	slgMapActor *mapactor.SlgMapActor,
 	ask *rpcpb.SlgMapSpeedupTroopAsk,
 ) (*rpcpb.SlgMapSpeedupTroopAnswer, error) {
+	// 1. 校验部队归属并按加速比例提升移动速度与缩短剩余抵达时间
 	state := slgMapMarchManager.slgMapManager.ensureMapInitialized(slgMapActor)
 	troop := state.TroopMap[ask.GetTroopId()]
 	if troop == nil || troop.OwnerPlayerID != ask.GetPlayerId() {
@@ -207,6 +210,7 @@ func (slgMapMarchManager *SlgMapMarchManager) HandleSpeedupMapTroop(
 		remain := float64(troop.ArriveTimeMs - nowMs)
 		troop.ArriveTimeMs = nowMs + int64(math.Max(200, remain/factor))
 	}
+	// 2. 标记部队脏态、同步刷新光轨与 AOI 视图并返回最新部队简报
 	state.DirtyTroopIDs[troop.TroopID] = true
 	slgMapMarchManager.slgMapManager.SyncMarchLine(state, troop, false)
 	cx, cy := slgMapMarchManager.slgMapManager.aoiCellOf(troop.CurX100/100, troop.CurY100/100)
@@ -222,6 +226,7 @@ func (slgMapMarchManager *SlgMapMarchManager) HandleRecallMapTroop(
 	slgMapActor *mapactor.SlgMapActor,
 	ask *rpcpb.SlgMapRecallTroopAsk,
 ) (*rpcpb.SlgMapRecallTroopAnswer, error) {
+	// 1. 校验部队归属，若正处于实时战局则先异步通知 SlgBattleActor 脱战撤军
 	state := slgMapMarchManager.slgMapManager.ensureMapInitialized(slgMapActor)
 	troop := state.TroopMap[ask.GetTroopId()]
 	if troop == nil || troop.OwnerPlayerID != ask.GetPlayerId() {
@@ -233,6 +238,7 @@ func (slgMapMarchManager *SlgMapMarchManager) HandleRecallMapTroop(
 			&rpcpb.SlgBattleRetreatAsk{UnitEntityId: troop.TroopID},
 		)
 	}
+	// 2. 采集中则先结算已采资源，再统一切换为返城行军并返回最新部队简报
 	if troop.State == int32(clientpb.SlgTroopState_SLG_TROOP_GATHERING) && troop.TargetObjID > 0 {
 		slgMapMarchManager.finishGatherAndReturn(state, troop, state.ObjMap[troop.TargetObjID])
 	} else {
@@ -249,6 +255,7 @@ func (slgMapMarchManager *SlgMapMarchManager) HandleRecallAllMapPlayerTroops(
 	slgMapActor *mapactor.SlgMapActor,
 	ask *rpcpb.SlgMapRecallAllOfPlayerAsk,
 ) (*rpcpb.SlgMapRecallAllOfPlayerAnswer, error) {
+	// 1. 收集指定玩家在当前大地图上的全部在外部队 ID 列表
 	state := slgMapMarchManager.slgMapManager.ensureMapInitialized(slgMapActor)
 	troopIDs := make([]int64, 0)
 	for troopID, troop := range state.TroopMap {
@@ -256,6 +263,7 @@ func (slgMapMarchManager *SlgMapMarchManager) HandleRecallAllMapPlayerTroops(
 			troopIDs = append(troopIDs, troopID)
 		}
 	}
+	// 2. 逐支脱战、摘除大地图索引与光轨并异步回写兵力与奖励归城入账
 	for _, troopID := range troopIDs {
 		troop := state.TroopMap[troopID]
 		if troop == nil {
@@ -281,6 +289,7 @@ func (slgMapMarchManager *SlgMapMarchManager) HandleBroadcastMapBattleFrame(
 	slgMapActor *mapactor.SlgMapActor,
 	ask *rpcpb.SlgMapBroadcastBattleAsk,
 ) (*rpcpb.SlgMapBroadcastBattleAnswer, error) {
+	// 1. 反序列化实时战斗帧并收集战场中心九宫格内的在线观察者与参战双方玩家
 	state := slgMapMarchManager.slgMapManager.ensureMapInitialized(slgMapActor)
 	var frame clientpb.SlgBattleFramePush
 	if proto.Unmarshal(ask.GetFrameRaw(), &frame) != nil || slgMapMarchManager.playerService == nil {
@@ -292,6 +301,7 @@ func (slgMapMarchManager *SlgMapMarchManager) HandleBroadcastMapBattleFrame(
 			watchers[u.GetOwnerPlayerId()] = true
 		}
 	}
+	// 2. 向去重后的观察者集合原样转发战斗帧字节载荷
 	for playerID := range watchers {
 		slgMapMarchManager.playerService.PushRawToPlayer(playerID, int32(clientpb.MsgId_SLG_BATTLE_FRAME_PUSH), ask.GetFrameRaw())
 	}
@@ -434,6 +444,7 @@ func (slgMapMarchManager *SlgMapMarchManager) advanceTroop(state *mapactor.SlgMa
 功能: moveAlongWaypointsWithStop 按固定步长沿路径点折线推进部队，并在距目标中心 stopDistX100 外缘精准停靠（杜绝与目标重叠）
 */
 func (slgMapMarchManager *SlgMapMarchManager) moveAlongWaypointsWithStop(troop *db.DbSlgTroop, remainDistX100 float64, stopDistX100 float64) bool {
+	// 1. 校验航点非空，若起点已处于目标停靠外缘距离内则直接判定抵达
 	if len(troop.Waypoints) == 0 {
 		return true
 	}
@@ -446,6 +457,7 @@ func (slgMapMarchManager *SlgMapMarchManager) moveAlongWaypointsWithStop(troop *
 	if stopDistX100 > 0 && math.Hypot(finalX-cx, finalY-cy) <= stopDistX100 {
 		return true
 	}
+	// 2. 沿折线航点逐步消耗剩余行军步长，若进入目标停靠半径则投影回外缘精准停靠
 	for remainDistX100 > 0 {
 		nextIdx := int(troop.WaypointIdx) + 1
 		if nextIdx >= len(troop.Waypoints) {
@@ -488,6 +500,7 @@ func (slgMapMarchManager *SlgMapMarchManager) moveAlongWaypointsWithStop(troop *
 			}
 		}
 	}
+	// 3. 回写部队最新百倍坐标并返回是否已到达终点或停靠外缘
 	troop.CurX100 = int32(math.Round(cx))
 	troop.CurY100 = int32(math.Round(cy))
 	if stopDistX100 > 0 && math.Hypot(finalX-cx, finalY-cy) <= stopDistX100 {
@@ -500,9 +513,11 @@ func (slgMapMarchManager *SlgMapMarchManager) moveAlongWaypointsWithStop(troop *
 功能: onTroopArrived 在单 SlgMapActor 内权威分派全部 14 种 SLG 行军到达行为
 */
 func (slgMapMarchManager *SlgMapMarchManager) onTroopArrived(state *mapactor.SlgMapActorState, troop *db.DbSlgTroop) {
+	// 1. 移除已抵达部队的行军光轨并读取行军指令类型
 	slgMapMarchManager.slgMapManager.SyncMarchLine(state, troop, true)
 	mType := clientpb.SlgMarchType(troop.MarchType)
 
+	// 2. 按行军类型权威分派扎营、侦查、采集、开战、驻防、建旗、商队贸易或遗迹探索行为
 	switch mType {
 	case clientpb.SlgMarchType_SLG_MARCH_MOVE_AND_CAMP:
 		troop.State = int32(clientpb.SlgTroopState_SLG_TROOP_CAMPING)
@@ -676,6 +691,7 @@ func (slgMapMarchManager *SlgMapMarchManager) onTroopArrived(state *mapactor.Slg
 功能: finishGatherAndReturn 结算矿点采集收获并切换部队为满载返城状态
 */
 func (slgMapMarchManager *SlgMapMarchManager) finishGatherAndReturn(state *mapactor.SlgMapActorState, troop *db.DbSlgTroop, obj *db.DbSlgMapObj) {
+	// 1. 释放矿点采集占位，若资源已采空则同步摘除该矿点实体
 	if obj != nil {
 		if state.ObjGatherTroop[obj.ObjID] == troop.TroopID {
 			delete(state.ObjGatherTroop, obj.ObjID)
@@ -684,6 +700,7 @@ func (slgMapMarchManager *SlgMapMarchManager) finishGatherAndReturn(state *mapac
 			slgMapMarchManager.slgMapManager.RemoveObjFromState(state, obj.ObjID)
 		}
 	}
+	// 2. 将携带采集资源转入返城奖励清单、投递采集报告邮件并出发返城
 	if troop.CarriedResourceItemID > 0 && troop.CarriedAmount > 0 {
 		if troop.RewardItems == nil {
 			troop.RewardItems = make(map[int32]int64)
@@ -704,14 +721,14 @@ func (slgMapMarchManager *SlgMapMarchManager) finishGatherAndReturn(state *mapac
 功能: startReturnHome 将部队切换为返城行军状态并自动对齐玩家最新主城坐标（支持主城迁城/打飞后自动改道回新家）
 */
 func (slgMapMarchManager *SlgMapMarchManager) startReturnHome(state *mapactor.SlgMapActorState, troop *db.DbSlgTroop) {
-	// 部队返城前先消除其原目标主城的敌袭告警
+	// 1. 消除原目标主城的敌袭告警，并同步对齐玩家最新主城坐标（兼容迁城/打飞）
 	slgMapMarchManager.slgMapManager.ClearTroopAttackWarning(state, troop)
 
-	// 若归属玩家在部队外出期间迁城或被打飞，自动更新返城终点为最新主城坐标
 	if cityObj := state.ObjMap[state.Player2CityObjID[troop.OwnerPlayerID]]; cityObj != nil {
 		troop.HomeCityX = cityObj.X
 		troop.HomeCityY = cityObj.Y
 	}
+	// 2. 规划返城 A* 路径、重置部队返程状态与抵达时间，并刷新光轨与 AOI 广播
 	terrainMap := model.SharedTerrainMap()
 	startX, startY := troop.CurX100/100, troop.CurY100/100
 	wps := model.FindPath(terrainMap, startX, startY, troop.HomeCityX, troop.HomeCityY, troop.MarchType == int32(clientpb.SlgMarchType_SLG_MARCH_SCOUT))
@@ -747,6 +764,7 @@ func (slgMapMarchManager *SlgMapMarchManager) replanTroopPath(
 	targetX, targetY int32,
 	targetObjID, targetTroopID int64,
 ) {
+	// 1. 从当前实时位置执行 A* 寻路并结合目标占地与射程计算有效行军距离
 	terrainMap := model.SharedTerrainMap()
 	startX, startY := troop.CurX100/100, troop.CurY100/100
 	wps := model.FindPath(terrainMap, startX, startY, targetX, targetY, false)
@@ -764,6 +782,7 @@ func (slgMapMarchManager *SlgMapMarchManager) replanTroopPath(
 	}
 	stopDistTiles := maputil.ResolveMarchStopDistX100(marchType, troop.AttackRangeX100, targetFootprint, false) / 100.0
 	effectiveDist := math.Max(0.3, dist-stopDistTiles)
+	// 2. 更新部队行军目标、航点与预计抵达时间，并刷新光轨与 AOI 广播
 	troop.MarchType = marchType
 	troop.State = int32(clientpb.SlgTroopState_SLG_TROOP_MARCHING)
 	troop.TargetX = targetX
@@ -785,11 +804,13 @@ func (slgMapMarchManager *SlgMapMarchManager) replanTroopPath(
 功能: troopToBattleParticipant 将大地图部队实体转换为独立 SlgBattleActor 所需的参战单位快照
 */
 func (slgMapMarchManager *SlgMapMarchManager) troopToBattleParticipant(troop *db.DbSlgTroop, side int32) *battlemodel.BattleParticipant {
+	// 1. 提取主将英雄 ID 并汇总当前在战总兵力
 	var leadHero int32
 	if len(troop.HeroIDs) > 0 {
 		leadHero = troop.HeroIDs[0]
 	}
 	total := maputil.SumUnits(troop.Units)
+	// 2. 深拷贝英雄与兵种表并组装实时战局参战单位快照
 	return &battlemodel.BattleParticipant{
 		UnitEntityID:    troop.TroopID,
 		Side:            side,
@@ -816,6 +837,7 @@ func (slgMapMarchManager *SlgMapMarchManager) troopToBattleParticipant(troop *db
 功能: launchTroopVsObjBattle 为行军部队与静态地图实体（野怪/城池/据点）创建或动态增援独立实时战局
 */
 func (slgMapMarchManager *SlgMapMarchManager) launchTroopVsObjBattle(state *mapactor.SlgMapActorState, troop *db.DbSlgTroop, obj *db.DbSlgMapObj, kind string) {
+	// 1. 切换部队为交战态并广播，若目标实体已有进行中战局则直接异步增援入团
 	troop.State = int32(clientpb.SlgTroopState_SLG_TROOP_FIGHTING)
 	cx, cy := slgMapMarchManager.slgMapManager.aoiCellOf(troop.CurX100/100, troop.CurY100/100)
 	slgMapMarchManager.slgMapManager.BroadcastTroopEnter(state, cx, cy, troop)
@@ -826,6 +848,7 @@ func (slgMapMarchManager *SlgMapMarchManager) launchTroopVsObjBattle(state *mapa
 		return
 	}
 
+	// 2. 分配新战局 ID、绑定双方索引并构造守方实体（野怪/城池/据点）参战快照
 	battleID, _ := slgMapMarchManager.idService.NextBattleID()
 	state.ObjBattleID[obj.ObjID] = battleID
 	state.TroopBattleID[troop.TroopID] = battleID
@@ -876,6 +899,7 @@ func (slgMapMarchManager *SlgMapMarchManager) launchTroopVsObjBattle(state *mapa
 		RewardItemCount: rewardItemCount,
 	}
 
+	// 3. 异步拉起独立 SlgBattleActor 开启 1Hz 实时战斗
 	slgMapMarchManager.slgBattleService.PostStartBattle(battlemgr.BattleCreatePayload{
 		BattleID:     battleID,
 		ServerID:     state.ServerID,
@@ -891,6 +915,7 @@ func (slgMapMarchManager *SlgMapMarchManager) launchTroopVsObjBattle(state *mapa
 功能: launchTroopVsTroopBattle 为两支敌对野外部队创建或并入实时野外团战
 */
 func (slgMapMarchManager *SlgMapMarchManager) launchTroopVsTroopBattle(state *mapactor.SlgMapActorState, atkTroop, defTroop *db.DbSlgTroop, kind string, objID int64) {
+	// 1. 置双方部队为交战态，若守方已在战局中则直接将攻方异步增援入团
 	atkTroop.State = int32(clientpb.SlgTroopState_SLG_TROOP_FIGHTING)
 	defTroop.State = int32(clientpb.SlgTroopState_SLG_TROOP_FIGHTING)
 	if existingID := state.TroopBattleID[defTroop.TroopID]; existingID > 0 {
@@ -898,6 +923,7 @@ func (slgMapMarchManager *SlgMapMarchManager) launchTroopVsTroopBattle(state *ma
 		slgMapMarchManager.slgBattleService.PostReinforceBattle(existingID, slgMapMarchManager.troopToBattleParticipant(atkTroop, maputil.BattleSideAttacker))
 		return
 	}
+	// 2. 分配新战局 ID、登记部队与关联矿点战局索引并异步拉起实时野外团战
 	battleID, _ := slgMapMarchManager.idService.NextBattleID()
 	state.TroopBattleID[atkTroop.TroopID] = battleID
 	state.TroopBattleID[defTroop.TroopID] = battleID
@@ -1042,6 +1068,7 @@ func (slgMapMarchManager *SlgMapMarchManager) settleBattleResult(state *mapactor
 功能: creditTroopBackHome 将归城部队兵力、重伤兵与携带战利品异步回写至所属 PlayerActor
 */
 func (slgMapMarchManager *SlgMapMarchManager) creditTroopBackHome(troop *db.DbSlgTroop) {
+	// 1. 过滤系统野怪部队并按 KvK 模式换算击杀积分收益
 	if troop.OwnerPlayerID <= 0 {
 		return
 	}
@@ -1049,6 +1076,7 @@ func (slgMapMarchManager *SlgMapMarchManager) creditTroopBackHome(troop *db.DbSl
 	if slgMapMarchManager.appConfig != nil && slgMapMarchManager.appConfig.Node.IsKvkMode() && troop.KillsGain > 0 {
 		kvkScore = troop.KillsGain * 10
 	}
+	// 2. 异步单向投递归城入账消息至所属 PlayerActor 邮箱
 	_ = actor.PostProto(
 		playeractor.PlayerActorID{PlayerID: troop.OwnerPlayerID},
 		&rpcpb.PlayerMarchReturnAsk{
@@ -1068,12 +1096,14 @@ func (slgMapMarchManager *SlgMapMarchManager) creditTroopBackHome(troop *db.DbSl
 功能: BuildTroopForRallyLaunch 从联盟集结发车载荷构建大军部队文档
 */
 func BuildTroopForRallyLaunch(payload rallymgr.RallyLaunchPayload, troopID int64) *db.DbSlgTroop {
+	// 1. 规划队长主城至集结目标的 A* 路径并计算行军时长与起始区块
 	terrainMap := model.SharedTerrainMap()
 	wps := model.FindPath(terrainMap, payload.StartX, payload.StartY, payload.TargetX, payload.TargetY, false)
 	nowMs := clock.NowMillis()
 	speed := 2.4
 	dist := model.PathLengthTiles(wps)
 	rx, ry := terrainMap.RegionOf(payload.StartX, payload.StartY)
+	// 2. 封装集结大军兵力、英雄、负重与属性快照返回大地图部队文档
 	return &db.DbSlgTroop{
 		TroopID:              troopID,
 		OwnerPlayerID:        payload.LeaderPlayerID,

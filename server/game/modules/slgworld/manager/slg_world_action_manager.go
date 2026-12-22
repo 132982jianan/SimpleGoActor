@@ -40,6 +40,7 @@ func (slgWorldActionManager *SlgWorldActionManager) mapActorID() mapactor.SlgMap
 功能: HandleViewportSubscribe 更新玩家大地图视口范围订阅并返回可见 AOI 桶内对象与部队快照
 */
 func (slgWorldActionManager *SlgWorldActionManager) HandleViewportSubscribe(playerActor *playeractor.PlayerActor, req *clientpb.SlgViewportSubscribeReq) {
+	// 1. 同步调用 SlgMapActor 刷新玩家视口 AOI 桶订阅并触发可见快照推送
 	_, _ = actor.CallProto[*rpcpb.SlgMapViewportSubscribeAnswer](
 		slgWorldActionManager.mapActorID(),
 		&rpcpb.SlgMapViewportSubscribeAsk{
@@ -51,6 +52,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleViewportSubscribe(play
 			ZoomLod:  req.GetZoomLod(),
 		},
 	)
+	// 2. 向客户端回发视口订阅确认响应与当前游戏服 ID
 	slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_VIEWPORT_SUBSCRIBE_RESP, &clientpb.SlgViewportSubscribeResp{
 		Code:     clientpb.ErrorCode_ERROR_CODE_OK,
 		ServerId: slgWorldActionManager.appConfig.Node.EffectiveServerID(),
@@ -61,6 +63,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleViewportSubscribe(play
 功能: HandleObjDetail 查询大地图单个静态实体（城池/矿点/野怪/圣坛）的详细信息
 */
 func (slgWorldActionManager *SlgWorldActionManager) HandleObjDetail(playerActor *playeractor.PlayerActor, req *clientpb.SlgObjDetailReq) {
+	// 1. 同步调用 SlgMapActor 查询目标静态实体实时详情
 	ans, err := actor.CallProto[*rpcpb.SlgMapObjDetailAnswer](
 		slgWorldActionManager.mapActorID(),
 		&rpcpb.SlgMapObjDetailAsk{
@@ -74,6 +77,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleObjDetail(playerActor 
 		})
 		return
 	}
+	// 2. 反序列化实体详情视图并回发客户端
 	var detail clientpb.SlgMapObjDetail
 	_ = proto.Unmarshal(ans.GetPayloadRaw(), &detail)
 	slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_OBJ_DETAIL_RESP, &clientpb.SlgObjDetailResp{
@@ -86,6 +90,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleObjDetail(playerActor 
 功能: HandleMapSearch 按实体类型与等级在大地图范围内搜索最近目标坐标
 */
 func (slgWorldActionManager *SlgWorldActionManager) HandleMapSearch(playerActor *playeractor.PlayerActor, req *clientpb.SlgMapSearchReq) {
+	// 1. 以玩家当前主城坐标为原点，调用 SlgMapActor 全图检索最近野外目标
 	_, cityX, cityY := playerActor.State.Player.ActiveCityCoords(slgWorldActionManager.appConfig.Node.IsKvkMode())
 	ans, err := actor.CallProto[*rpcpb.SlgMapSearchNearestAnswer](
 		slgWorldActionManager.mapActorID(),
@@ -104,6 +109,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleMapSearch(playerActor 
 		})
 		return
 	}
+	// 2. 反序列化最近目标简报并回发客户端
 	var brief clientpb.SlgMapObjBrief
 	_ = proto.Unmarshal(ans.GetPayloadRaw(), &brief)
 	slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MAP_SEARCH_RESP, &clientpb.SlgMapSearchResp{
@@ -117,6 +123,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleMapSearch(playerActor 
 功能: HandleCityRelocate 处理玩家定点迁城或随机迁城请求并同步大地图主城坐标
 */
 func (slgWorldActionManager *SlgWorldActionManager) HandleCityRelocate(playerActor *playeractor.PlayerActor, req *clientpb.SlgCityRelocateReq) {
+	// 1. 按迁城模式映射消耗道具 ID 并预扣背包迁城令
 	player := playerActor.State.Player
 	itemID := int32(50201)
 	if req.GetRelocateMode() == 2 {
@@ -130,6 +137,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleCityRelocate(playerAct
 		})
 		return
 	}
+	// 2. 同步调用 SlgMapActor 校验落点并迁移主城，失败时自动退还迁城令
 	ans, err := actor.CallProto[*rpcpb.SlgMapRelocateCityAnswer](slgWorldActionManager.mapActorID(), &rpcpb.SlgMapRelocateCityAsk{
 		PlayerId:     player.Doc.PlayerID,
 		RelocateMode: req.GetRelocateMode(),
@@ -145,6 +153,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleCityRelocate(playerAct
 		slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_CITY_RELOCATE_RESP, &clientpb.SlgCityRelocateResp{Code: code})
 		return
 	}
+	// 3. 回写新主城坐标、立即持久化并回发迁城结果与内城快照
 	if slgWorldActionManager.appConfig.Node.IsKvkMode() {
 		player.Doc.CrossCityX = ans.GetNewX()
 		player.Doc.CrossCityY = ans.GetNewY()
@@ -170,6 +179,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleCityRelocate(playerAct
 功能: HandlePeaceShield 消耗和平护盾道具为主城开启免战保护并同步大地图状态
 */
 func (slgWorldActionManager *SlgWorldActionManager) HandlePeaceShield(playerActor *playeractor.PlayerActor, req *clientpb.SlgPeaceShieldReq) {
+	// 1. 校验护盾道具配置与背包数量并扣除道具
 	player := playerActor.State.Player
 	itemID := req.GetItemId()
 	if itemID <= 0 {
@@ -188,6 +198,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandlePeaceShield(playerActo
 		})
 		return
 	}
+	// 2. 叠加延长主城护盾截止时间、同步大地图元数据并回发响应
 	nowMs := clock.NowMillis()
 	baseMs := nowMs
 	if player.Doc.SlgData.ShieldEndMs > baseMs {
@@ -206,6 +217,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandlePeaceShield(playerActo
 功能: HandleBookmarkOp 处理大地图坐标收藏夹的查询、新增与删除请求
 */
 func (slgWorldActionManager *SlgWorldActionManager) HandleBookmarkOp(playerActor *playeractor.PlayerActor, req *clientpb.SlgBookmarkOpReq) {
+	// 1. 按操作类型执行坐标书签新增或按 ID 删除并标记脏数据
 	player := playerActor.State.Player
 	switch req.GetOp() {
 	case maputil.BookmarkOpAdd:
@@ -229,6 +241,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleBookmarkOp(playerActor
 		player.Doc.SlgData.Bookmarks = kept
 		playerActor.State.Dirty = true
 	}
+	// 2. 组装全量坐标书签列表视图并回发客户端
 	out := make([]*clientpb.SlgBookmark, 0, len(player.Doc.SlgData.Bookmarks))
 	for _, bookmark := range player.Doc.SlgData.Bookmarks {
 		out = append(out, &clientpb.SlgBookmark{
@@ -250,6 +263,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleBookmarkOp(playerActor
 功能: HandleRallyList 查询本联盟当前进行中的全部集结列表详情
 */
 func (slgWorldActionManager *SlgWorldActionManager) HandleRallyList(playerActor *playeractor.PlayerActor) {
+	// 1. 未加入联盟时直接返回空列表
 	player := playerActor.State.Player
 	if player.Doc.AllianceID <= 0 {
 		slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_LIST_RESP, &clientpb.SlgRallyListResp{
@@ -257,6 +271,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleRallyList(playerActor 
 		})
 		return
 	}
+	// 2. 查询本联盟当前活跃集结详情列表并回发客户端
 	rallies := slgWorldActionManager.slgRallyService.ListAllianceRallies(player.Doc.AllianceID)
 	slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_LIST_RESP, &clientpb.SlgRallyListResp{
 		Code:    clientpb.ErrorCode_ERROR_CODE_OK,
@@ -382,6 +397,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleRallyCreate(playerActo
 功能: HandleRallyJoin 扣除参与者兵力并派遣援军加入指定联盟集结
 */
 func (slgWorldActionManager *SlgWorldActionManager) HandleRallyJoin(playerActor *playeractor.PlayerActor, req *clientpb.SlgRallyJoinReq) {
+	// 1. 校验玩家已加入联盟并核验城内空闲兵力后预扣出征兵力
 	player := playerActor.State.Player
 	if player.Doc.AllianceID <= 0 {
 		slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_JOIN_RESP, &clientpb.SlgRallyJoinResp{
@@ -412,6 +428,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleRallyJoin(playerActor 
 	for unitID, count := range units {
 		player.Doc.SlgData.IdleTroops[unitID] -= count
 	}
+	// 2. 调用 SlgRallyActor 加入目标集结，失败时原地退还预扣兵力并回发结果
 	_, cityX, cityY := player.ActiveCityCoords(slgWorldActionManager.appConfig.Node.IsKvkMode())
 	attrRaw, _ := json.Marshal(player.AttrTable.ToBattleSnapshot())
 	info, code := slgWorldActionManager.slgRallyService.JoinRally(req.GetRallyId(), &rpcpb.SlgRallyJoinAsk{
@@ -452,6 +469,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleRallyKickOrCancel(play
 功能: HandleWonderInfo 查询大地图中央王座、关隘与圣坛等战略建筑占领归属信息
 */
 func (slgWorldActionManager *SlgWorldActionManager) HandleWonderInfo(playerActor *playeractor.PlayerActor) {
+	// 1. 同步调用 SlgMapActor 查询全服王座、关隘与圣坛实时占领归属
 	ans, err := actor.CallProto[*rpcpb.SlgMapWonderInfoAnswer](
 		slgWorldActionManager.mapActorID(),
 		&rpcpb.SlgMapWonderInfoAsk{PlayerId: playerActor.ID.PlayerID},
@@ -462,6 +480,7 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleWonderInfo(playerActor
 		})
 		return
 	}
+	// 2. 反序列化奇观信息响应并回发客户端
 	var resp clientpb.SlgWonderInfoResp
 	_ = proto.Unmarshal(ans.GetPayloadRaw(), &resp)
 	slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_WONDER_INFO_RESP, &resp)

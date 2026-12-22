@@ -53,6 +53,7 @@ func (accountService *AccountService) Stop() error {
 功能: NotifySessionClosed 通知账号与玩家领域指定 WebSocket 会话已断开连接
 */
 func (accountService *AccountService) NotifySessionClosed(sessionID int64, accountName string, playerID int64) {
+	// 1. 已绑定账号时优先经 AccountActor 串行处理断线与玩家离线
 	if accountName != "" {
 		_, _ = actor.CallProto[*rpcpb.AccountSessionClosedAnswer](
 			accountactor.AccountActorID{Account: accountName},
@@ -62,6 +63,7 @@ func (accountService *AccountService) NotifySessionClosed(sessionID int64, accou
 		)
 		return
 	}
+	// 2. 未绑定账号但存在角色 ID 时直接通知 PlayerActor 执行离线收口
 	if playerID > 0 {
 		_, _ = actor.CallProto[*rpcpb.PlayerOfflineAnswer](
 			playeractor.PlayerActorID{PlayerID: playerID},

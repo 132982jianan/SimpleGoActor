@@ -36,9 +36,11 @@ func (sessionManager *SessionManager) HandleSessionConnected(
 	sessionActor *sessionactor.SessionActor,
 	sessionConnectedAsk *rpcpb.SessionConnectedAsk,
 ) (*rpcpb.SessionConnectedAnswer, error) {
+	// 1. 初始化会话 ID 与远端地址状态
 	sessionActor.State.SessionID = sessionConnectedAsk.GetSessionId()
 	sessionActor.State.RemoteAddr = sessionConnectedAsk.GetRemoteAddr()
 
+	// 2. 注册 OnClose 清理钩子：关闭底层连接并联动通知账号/玩家领域下线
 	sessionActor.OnClose(func() {
 		if sessionActor.State.ConnWriter != nil {
 			sessionActor.State.ConnWriter.Close()
@@ -52,6 +54,7 @@ func (sessionManager *SessionManager) HandleSessionConnected(
 		}
 	})
 
+	// 3. 记录建连日志并返回初始化成功
 	slog.Info("session connected after rsa/aes handshake",
 		"sessionId", sessionActor.State.SessionID,
 		"remoteAddr", sessionActor.State.RemoteAddr,
@@ -66,11 +69,13 @@ func (sessionManager *SessionManager) HandleSessionClientMsg(
 	sessionActor *sessionactor.SessionActor,
 	ask *rpcpb.SessionRecvClientMsgAsk,
 ) (*rpcpb.SessionRecvClientMsgAnswer, error) {
+	// 1. 优先尝试在 Session 级分发器中直接处理心跳、登录等会话级协议
 	msgID := clientpb.MsgId(ask.GetMsgId())
 	if network.Dispatch(sessionManager.clientMsgDispatcher, sessionActor, msgID, ask.GetBody()) {
 		return &rpcpb.SessionRecvClientMsgAnswer{Ok: true}, nil
 	}
 
+	// 2. 校验会话已完成登录认证，拒绝未登录连接的业务上行请求
 	if sessionActor.State.PlayerID <= 0 {
 		slog.Warn("reject client request before player login",
 			"sessionId", sessionActor.State.SessionID,
@@ -78,6 +83,7 @@ func (sessionManager *SessionManager) HandleSessionClientMsg(
 		)
 		return &rpcpb.SessionRecvClientMsgAnswer{Ok: false}, nil
 	}
+	// 3. 将已认证玩家的业务消息转发至 PlayerActor 邮箱处理
 	if sessionManager.sessionEventListener != nil {
 		sessionManager.sessionEventListener.NotifyPlayerClientMsg(
 			sessionActor.State.PlayerID,
@@ -98,6 +104,7 @@ func (sessionManager *SessionManager) SendProtoDirect(
 	msgID clientpb.MsgId,
 	protoMessage proto.Message,
 ) {
+	// 1. 校验会话写句柄与消息体非空并序列化 Protobuf 字节
 	if sessionActor == nil || sessionActor.State.ConnWriter == nil || protoMessage == nil {
 		return
 	}
@@ -110,6 +117,7 @@ func (sessionManager *SessionManager) SendProtoDirect(
 		)
 		return
 	}
+	// 2. 通过底层连接加密写出客户端消息帧
 	if sendErr := sessionActor.State.ConnWriter.SendClientMsg(int32(msgID), 0, bodyBytes); sendErr != nil {
 		slog.Debug("session direct send client msg failed",
 			"sessionId", sessionActor.State.SessionID,
@@ -143,9 +151,11 @@ func (sessionManager *SessionManager) HandleSessionSendMsg(
 	sessionActor *sessionactor.SessionActor,
 	sessionSendMsgAsk *rpcpb.SessionSendMsgAsk,
 ) (*rpcpb.SessionSendMsgAnswer, error) {
+	// 1. 校验底层连接写句柄可用
 	if sessionActor.State.ConnWriter == nil {
 		return &rpcpb.SessionSendMsgAnswer{Ok: false}, nil
 	}
+	// 2. 写出编码后的客户端协议帧并返回发送结果
 	if err := sessionActor.State.ConnWriter.SendClientMsg(sessionSendMsgAsk.GetMsgId(), sessionSendMsgAsk.GetSeq(), sessionSendMsgAsk.GetBody()); err != nil {
 		slog.Debug("session send client msg failed",
 			"sessionId", sessionActor.State.SessionID,
@@ -203,6 +213,7 @@ func (sessionManager *SessionManager) sendKickedPushAndClose(
 	reason clientpb.LogoutReason,
 	message string,
 ) {
+	// 1. 若连接仍存在且非切服重定向原因，则先下发踢下线推送并短暂等待缓冲冲刷后关闭连接
 	if sessionActor.State.ConnWriter != nil {
 		if reason != clientpb.LogoutReason_LOGOUT_SERVER_TRANSFER {
 			bodyBytes, err := proto.Marshal(&clientpb.AccountKickedPush{
@@ -217,5 +228,6 @@ func (sessionManager *SessionManager) sendKickedPushAndClose(
 		time.Sleep(50 * time.Millisecond)
 		sessionActor.State.ConnWriter.Close()
 	}
+	// 2. 关闭 SessionActor 结束会话生命周期
 	sessionActor.Close()
 }

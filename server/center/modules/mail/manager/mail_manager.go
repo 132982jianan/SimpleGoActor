@@ -29,6 +29,7 @@ type MailManager struct {
 功能: ensureLoaded 若 Actor 内存状态尚未加载则从 MongoDB 懒加载持久化数据
 */
 func (mailManager *MailManager) ensureLoaded(mailActor *mailactor.MailActor) {
+	// 1. 校验是否已加载并初始化内存邮件映射表
 	state := mailActor.State
 	if state.Loaded {
 		return
@@ -38,6 +39,8 @@ func (mailManager *MailManager) ensureLoaded(mailActor *mailactor.MailActor) {
 	if mongo.Db.DbMail == nil {
 		return
 	}
+
+	// 2. 按收件人ID倒序查询历史邮件并过滤掉已过期条目
 	dbMail := mongo.Schema[db.DbMail]()
 	docs, err := mongo.Db.DbMail.FindMany(
 		mongo.Eq(dbMail, &dbMail.ReceiverID, mailActor.ID.PlayerID),
@@ -189,6 +192,7 @@ func (mailManager *MailManager) HandleMarkMailRead(
 	mailActor *mailactor.MailActor,
 	ask *rpcpb.MailActorReadAsk,
 ) (*rpcpb.MailActorReadAnswer, error) {
+	// 1. 懒加载邮箱，未指定邮件ID时一键将全部未读邮件标为已读并落盘
 	mailManager.ensureLoaded(mailActor)
 	state := mailActor.State
 	if ask.GetMailId() <= 0 {
@@ -202,6 +206,8 @@ func (mailManager *MailManager) HandleMarkMailRead(
 		}
 		return &rpcpb.MailActorReadAnswer{Ok: true}, nil
 	}
+
+	// 2. 定位单封指定邮件，标记已读并持久化更新
 	mailDoc, ok := state.MailMap[ask.GetMailId()]
 	if !ok {
 		return &rpcpb.MailActorReadAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_MAIL_NOT_FOUND)}, nil
@@ -276,6 +282,7 @@ func (mailManager *MailManager) HandleRemovePlayerMail(
 	mailActor *mailactor.MailActor,
 	ask *rpcpb.MailActorDeleteAsk,
 ) (*rpcpb.MailActorDeleteAnswer, error) {
+	// 1. 懒加载邮箱，未指定邮件ID时一键清理已读且无未领附件的邮件
 	mailManager.ensureLoaded(mailActor)
 	state := mailActor.State
 	if ask.GetMailId() <= 0 {
@@ -289,6 +296,8 @@ func (mailManager *MailManager) HandleRemovePlayerMail(
 		}
 		return &rpcpb.MailActorDeleteAnswer{Ok: true}, nil
 	}
+
+	// 2. 校验并删除单封指定邮件的缓存与持久化记录
 	if _, ok := state.MailMap[ask.GetMailId()]; !ok {
 		return &rpcpb.MailActorDeleteAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_MAIL_NOT_FOUND)}, nil
 	}

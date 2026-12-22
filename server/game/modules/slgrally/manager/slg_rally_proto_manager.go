@@ -25,6 +25,7 @@ func (slgRallyProtoManager *SlgRallyProtoManager) TotalRallyTroops(state *rallya
 功能: ToRallyInfoProto 将 SlgRallyActor 内存集结状态转换为客户端集结详情视图
 */
 func (slgRallyProtoManager *SlgRallyProtoManager) ToRallyInfoProto(state *rallyactor.SlgRallyActorState) *clientpb.SlgRallyInfo {
+	// 1. 按加入顺序遍历成员表并组装客户端成员视图列表
 	members := make([]*clientpb.SlgRallyMemberInfo, 0, len(state.MemberOrder))
 	for _, playerID := range state.MemberOrder {
 		member, ok := state.Members[playerID]
@@ -43,6 +44,7 @@ func (slgRallyProtoManager *SlgRallyProtoManager) ToRallyInfoProto(state *rallya
 			Arrived:    member.Arrived,
 		})
 	}
+	// 2. 汇总集结基础元信息、总兵力与成员明细并返回 Protobuf 视图
 	return &clientpb.SlgRallyInfo{
 		RallyId:        state.RallyID,
 		ServerId:       state.ServerID,

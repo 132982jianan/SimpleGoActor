@@ -32,6 +32,7 @@ func (slgMapPersistManager *SlgMapPersistManager) ensureBuffers() (
 	*mongo.AsyncPersistBuffer[int64, db.DbSlgMapObj],
 	*mongo.AsyncPersistBuffer[int64, db.DbSlgTroop],
 ) {
+	// 1. 加锁保证静态实体与在外部队两个异步缓冲区仅初始化一次
 	slgMapPersistManager.initMu.Lock()
 	defer slgMapPersistManager.initMu.Unlock()
 	if slgMapPersistManager.objBuffer == nil {
@@ -43,6 +44,7 @@ func (slgMapPersistManager *SlgMapPersistManager) ensureBuffers() (
 			mapPersistPageSize,
 		)
 	}
+	// 2. 懒初始化在外部队异步写回缓冲区并返回双缓冲区句柄
 	if slgMapPersistManager.troopBuffer == nil {
 		slgMapPersistManager.troopBuffer = mongo.NewAsyncPersistBuffer[int64, db.DbSlgTroop](
 			mongo.CollectionSlgTroop,
@@ -188,6 +190,7 @@ func (slgMapPersistManager *SlgMapPersistManager) SyncDirtyStateToBuffers(state 
 功能: StopAndDrain 停服时停止后台定时器并同步排空全部未落盘的实体与部队变更
 */
 func (slgMapPersistManager *SlgMapPersistManager) StopAndDrain() {
+	// 1. 加锁摘取并清空双缓冲区指针，防止重复停止
 	slgMapPersistManager.initMu.Lock()
 	objBuf := slgMapPersistManager.objBuffer
 	troopBuf := slgMapPersistManager.troopBuffer
@@ -195,6 +198,7 @@ func (slgMapPersistManager *SlgMapPersistManager) StopAndDrain() {
 	slgMapPersistManager.troopBuffer = nil
 	slgMapPersistManager.initMu.Unlock()
 
+	// 2. 依次停止后台错峰刷盘协程并同步排空剩余未落盘变更
 	if objBuf != nil {
 		_ = objBuf.Stop()
 	}
@@ -215,6 +219,7 @@ func cloneMapObjSnapshot(obj *db.DbSlgMapObj) *db.DbSlgMapObj {
 功能: cloneTroopSnapshot 深拷贝在外部队实体及其切片/映射字段，确保后台 BulkWrite 零数据竞态
 */
 func cloneTroopSnapshot(troop *db.DbSlgTroop) *db.DbSlgTroop {
+	// 1. 浅拷贝部队结构体标量字段，并深拷贝英雄列表、兵种分布与航点切片
 	copied := *troop
 	if len(troop.HeroIDs) > 0 {
 		copied.HeroIDs = append([]int32(nil), troop.HeroIDs...)
@@ -231,6 +236,7 @@ func cloneTroopSnapshot(troop *db.DbSlgTroop) *db.DbSlgTroop {
 	if len(troop.Waypoints) > 0 {
 		copied.Waypoints = append(troop.Waypoints[:0:0], troop.Waypoints...)
 	}
+	// 2. 深拷贝商队运输资源与战利品奖励映射，彻底隔离后台落盘并发访问
 	if len(troop.TradeResMap) > 0 {
 		copied.TradeResMap = make(map[int32]int64, len(troop.TradeResMap))
 		for k, v := range troop.TradeResMap {

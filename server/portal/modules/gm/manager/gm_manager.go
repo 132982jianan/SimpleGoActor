@@ -207,6 +207,7 @@ func (gmManager *GmManager) HandleAllianceReplace(request *model.GmAllianceRepla
 功能: buildDefaultGrantItems 构造 GM 一键测试礼包的默认资源与加速/迁服道具清单
 */
 func (gmManager *GmManager) buildDefaultGrantItems() map[int32]int64 {
+	// 1. 组装默认发放的四类基础资源、加速道具、迁服令与招募令清单并返回
 	return map[int32]int64{
 		1001:  500000,
 		1002:  500000,

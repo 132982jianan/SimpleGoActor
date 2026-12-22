@@ -43,6 +43,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) mapActorID() mapactor.SlgMapAc
 功能: resolveTargetObjBrief 通过 SlgMapActor 权威反查目标静态实体的真实坐标与占地信息
 */
 func (slgWorldMarchManager *SlgWorldMarchManager) resolveTargetObjBrief(objID int64) (*clientpb.SlgMapObjBrief, bool) {
+	// 1. 校验目标实体 ID 并同步调用 SlgMapActor 获取实体详情
 	if objID <= 0 {
 		return nil, false
 	}
@@ -53,6 +54,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) resolveTargetObjBrief(objID in
 	if err != nil || ans == nil || !ans.GetOk() {
 		return nil, false
 	}
+	// 2. 反序列化详情载荷并提取权威简报与坐标信息
 	var detail clientpb.SlgMapObjDetail
 	if proto.Unmarshal(ans.GetPayloadRaw(), &detail) != nil || detail.GetBrief() == nil {
 		return nil, false
@@ -312,6 +314,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchCreate(playerActor 
 功能: HandleMarchRedirect 处理大地图自由行军改道或战中拉扯换目标指令
 */
 func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchRedirect(playerActor *playeractor.PlayerActor, req *clientpb.SlgMarchRedirectReq) {
+	// 1. 同步调用 SlgMapActor 重算部队自由行军路径或下发战中换目标走位指令
 	ans, err := actor.CallProto[*rpcpb.SlgMapRedirectTroopAnswer](
 		slgWorldMarchManager.mapActorID(),
 		&rpcpb.SlgMapRedirectTroopAsk{
@@ -333,6 +336,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchRedirect(playerActo
 		})
 		return
 	}
+	// 2. 反序列化最新部队简报并回发客户端
 	var brief clientpb.SlgTroopBrief
 	_ = proto.Unmarshal(ans.GetPayloadRaw(), &brief)
 	slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MARCH_REDIRECT_RESP, &clientpb.SlgMarchRedirectResp{
@@ -345,6 +349,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchRedirect(playerActo
 功能: HandleMarchSpeedup 消耗行军加速道具缩短指定部队的剩余行军耗时
 */
 func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchSpeedup(playerActor *playeractor.PlayerActor, req *clientpb.SlgMarchSpeedupReq) {
+	// 1. 规范并预扣行军加速道具
 	player := playerActor.State.Player
 	itemID := req.GetItemId()
 	if itemID <= 0 {
@@ -356,6 +361,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchSpeedup(playerActor
 		})
 		return
 	}
+	// 2. 同步调用 SlgMapActor 缩短目标部队剩余行军耗时，失败时自动退还道具
 	ans, err := actor.CallProto[*rpcpb.SlgMapSpeedupTroopAnswer](
 		slgWorldMarchManager.mapActorID(),
 		&rpcpb.SlgMapSpeedupTroopAsk{
@@ -371,6 +377,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchSpeedup(playerActor
 		})
 		return
 	}
+	// 3. 标记脏数据并回发加速后的部队简报
 	playerActor.State.Dirty = true
 	var brief clientpb.SlgTroopBrief
 	_ = proto.Unmarshal(ans.GetPayloadRaw(), &brief)
@@ -384,6 +391,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchSpeedup(playerActor
 功能: HandleMarchRecall 处理行军或采集部队中途召回返城指令
 */
 func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchRecall(playerActor *playeractor.PlayerActor, req *clientpb.SlgMarchRecallReq) {
+	// 1. 同步调用 SlgMapActor 召回指定在外部队掉头返城
 	ans, err := actor.CallProto[*rpcpb.SlgMapRecallTroopAnswer](
 		slgWorldMarchManager.mapActorID(),
 		&rpcpb.SlgMapRecallTroopAsk{
@@ -397,6 +405,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMarchRecall(playerActor 
 		})
 		return
 	}
+	// 2. 反序列化返程部队简报并回发客户端
 	var brief clientpb.SlgTroopBrief
 	_ = proto.Unmarshal(ans.GetPayloadRaw(), &brief)
 	slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MARCH_RECALL_RESP, &clientpb.SlgMarchRecallResp{
@@ -498,6 +507,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleScout(playerActor *playe
 功能: HandleMonsterSiegeStart 处理怪物攻城 PvE 防守演练触发请求并派兵攻打主城
 */
 func (slgWorldMarchManager *SlgWorldMarchManager) HandleMonsterSiegeStart(playerActor *playeractor.PlayerActor, req *clientpb.SlgMonsterSiegeStartReq) {
+	// 1. 确定攻城波次并在玩家主城附近安全边界选取兽潮刷新点与寻路路径
 	player := playerActor.State.Player
 	cityObjID, cityX, cityY := player.ActiveCityCoords(slgWorldMarchManager.appConfig.Node.IsKvkMode())
 	wave := req.GetWaveLevel()
@@ -514,6 +524,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMonsterSiegeStart(player
 	}
 	terrainMap := worldmodel.SharedTerrainMap()
 	waypoints := worldmodel.FindPath(terrainMap, spawnX, spawnY, cityX, cityY, false)
+	// 2. 构造攻城兽潮部队文档并同步落位至 SlgMapActor
 	nowMs := clock.NowMillis()
 	troopID, _ := slgWorldMarchManager.idService.NextTroopID()
 	dist := worldmodel.PathLengthTiles(waypoints)
@@ -555,6 +566,7 @@ func (slgWorldMarchManager *SlgWorldMarchManager) HandleMonsterSiegeStart(player
 		})
 		return
 	}
+	// 3. 回发怪物攻城部队简报并触发客户端敌袭红光告警推送
 	var brief clientpb.SlgTroopBrief
 	_ = proto.Unmarshal(ans.GetPayloadRaw(), &brief)
 	slgWorldMarchManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_MONSTER_SIEGE_START_RESP, &clientpb.SlgMonsterSiegeStartResp{

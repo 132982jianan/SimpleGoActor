@@ -29,6 +29,7 @@ type AllianceMgrManager struct {
 功能: ensureLoaded 懒加载当前区服的联盟摘要与成员归属索引（严格按 sector_id 过滤）
 */
 func (allianceMgrManager *AllianceMgrManager) ensureLoaded(allianceMgrActor *mgractor.AllianceMgrActor) {
+	// 1. 校验是否已加载并初始化区服内存索引容器
 	state := allianceMgrActor.State
 	if state.Loaded {
 		return
@@ -39,6 +40,7 @@ func (allianceMgrManager *AllianceMgrManager) ensureLoaded(allianceMgrActor *mgr
 	state.SectorTagUsedMap = make(map[string]int64)
 	state.Loaded = true
 
+	// 2. 按区服ID从数据库加载联盟主表，构建摘要与重名索引
 	sectorID := allianceMgrActor.ID.SectorID
 	allianceFilter := mongo.All[db.DbAlliance]()
 	if sectorID > 0 {
@@ -70,6 +72,7 @@ func (allianceMgrManager *AllianceMgrManager) ensureLoaded(allianceMgrActor *mgr
 		}
 	}
 
+	// 3. 按联盟ID集合批量加载成员表，回填玩家归属索引与成员人数
 	if mongo.Db.DbAllianceMember != nil && len(allianceIDSet) > 0 {
 		allianceIDs := make([]int64, 0, len(allianceIDSet))
 		for allianceID := range allianceIDSet {
@@ -266,7 +269,10 @@ func (allianceMgrManager *AllianceMgrManager) HandleUpdateAllianceSummary(
 	allianceMgrActor *mgractor.AllianceMgrActor,
 	ask *rpcpb.AllianceMgrUpdateSummaryAsk,
 ) (*rpcpb.AllianceMgrUpdateSummaryAnswer, error) {
+	// 1. 懒加载当前区服联盟摘要索引
 	allianceMgrManager.ensureLoaded(allianceMgrActor)
+
+	// 2. 更新目标联盟的成员数、总战力、盟主与公告缓存
 	if summary, ok := allianceMgrActor.State.AllianceID2SummaryMap[ask.GetAllianceId()]; ok {
 		summary.MemberCount = ask.GetMemberCount()
 		summary.Power = ask.GetPower()

@@ -98,11 +98,13 @@ func (actorManager *ActorManager) registerDescriptor(key handlerKey, descriptor 
 功能: resolve 按类型或接口在 DI 容器中查找唯一匹配的已注册 Bean
 */
 func (actorManager *ActorManager) resolve(idType reflect.Type, ask proto.Message) (actorGroupRuntime, *handlerDescriptor, error) {
+	// 1. 校验请求消息非空并提取消息反射类型
 	if ask == nil {
 		return nil, nil, fmt.Errorf("actor ask message cannot be nil")
 	}
 	askType := reflect.TypeOf(ask)
 
+	// 2. 加读锁查找对应的 ActorGroupRuntime 与消息处理器描述符
 	actorManager.mu.RLock()
 	actorGroup := actorManager.idType2GroupMap[idType]
 	descriptor := actorManager.handlerKey2DescMap[handlerKey{actorIDType: idType, askType: askType}]
@@ -177,6 +179,7 @@ func PostProto(actorID ActorKey, ask proto.Message, initialState ...any) error {
 功能: PostProto 向当前 ActorManager 中的目标 Actor 异步非阻塞投递 Ask 消息
 */
 func (actorManager *ActorManager) PostProto(actorID ActorKey, ask proto.Message, initialState ...any) error {
+	// 1. 校验 ActorID 并解析路由对应的 ActorGroup 与处理器描述符
 	if actorID == nil {
 		return fmt.Errorf("actor id is nil")
 	}
@@ -186,6 +189,7 @@ func (actorManager *ActorManager) PostProto(actorID ActorKey, ask proto.Message,
 		return err
 	}
 
+	// 2. 校验可选初始状态约束并向目标 Actor 异步非阻塞投递消息
 	var initState any
 	if len(initialState) > 0 {
 		if !descriptor.allowSpawn {

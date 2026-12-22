@@ -54,11 +54,13 @@ func (sessionService *SessionService) Stop() error {
 功能: NotifySessionConnected 握手成功后通过 PostProto 创建 SessionActor（initialState 透传底层连接写句柄）
 */
 func (sessionService *SessionService) NotifySessionConnected(wsConn *network.WSConnection) {
+	// 1. 构造携带底层连接写句柄的 SessionActor 初始状态
 	initialState := &sessionactor.SessionActorState{
 		SessionID:  wsConn.SessionID(),
 		RemoteAddr: wsConn.RemoteAddr(),
 		ConnWriter: wsConn,
 	}
+	// 2. 异步创建 SessionActor，若创建失败则立即关闭底层连接防止泄漏
 	err := actor.PostProto(
 		sessionactor.SessionActorID{SessionID: wsConn.SessionID()},
 		&rpcpb.SessionConnectedAsk{

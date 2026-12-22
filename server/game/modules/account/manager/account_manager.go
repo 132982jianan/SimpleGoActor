@@ -338,6 +338,7 @@ func (accountManager *AccountManager) HandleAccountKick(
 	accountActor *accountactor.AccountActor,
 	accountKickAsk *rpcpb.AccountKickInternalAsk,
 ) (*rpcpb.AccountKickInternalAnswer, error) {
+	// 1. 强制关闭当前在线会话连接并清空绑定状态
 	if accountActor.State.SessionID > 0 {
 		_ = actor.PostProto(
 			sessionactor.SessionActorID{SessionID: accountActor.State.SessionID},
@@ -348,6 +349,7 @@ func (accountManager *AccountManager) HandleAccountKick(
 		)
 		accountActor.State.SessionID = 0
 	}
+	// 2. 同步通知对应 PlayerActor 刷盘离线并释放内存实例
 	if accountActor.State.PlayerID > 0 {
 		_, _ = actor.CallProto[*rpcpb.PlayerOfflineAnswer](
 			playeractor.PlayerActorID{PlayerID: accountActor.State.PlayerID},
@@ -355,6 +357,7 @@ func (accountManager *AccountManager) HandleAccountKick(
 		)
 		accountActor.State.PlayerID = 0
 	}
+	// 3. 释放全局账号在线占位并关闭 AccountActor
 	accountManager.releaseAccountOnlineClaim(accountActor.ID.Account)
 	accountActor.Close()
 	return &rpcpb.AccountKickInternalAnswer{Ok: true}, nil
@@ -367,15 +370,18 @@ func (accountManager *AccountManager) HandleSessionClosed(
 	accountActor *accountactor.AccountActor,
 	accountSessionClosedAsk *rpcpb.AccountSessionClosedAsk,
 ) (*rpcpb.AccountSessionClosedAnswer, error) {
+	// 1. 校验断开的会话是否仍为当前绑定会话，避免旧连接回调误伤新会话
 	if accountActor.State.SessionID != accountSessionClosedAsk.GetSessionId() {
 		return &rpcpb.AccountSessionClosedAnswer{Ok: true}, nil
 	}
+	// 2. 同步通知对应 PlayerActor 执行下线刷盘
 	if accountActor.State.PlayerID > 0 {
 		_, _ = actor.CallProto[*rpcpb.PlayerOfflineAnswer](
 			playeractor.PlayerActorID{PlayerID: accountActor.State.PlayerID},
 			&rpcpb.PlayerOfflineAsk{SessionId: accountSessionClosedAsk.GetSessionId(), Reason: "session_closed"},
 		)
 	}
+	// 3. 释放账号在线占位并关闭当前 AccountActor
 	accountManager.releaseAccountOnlineClaim(accountActor.ID.Account)
 	accountActor.Close()
 	return &rpcpb.AccountSessionClosedAnswer{Ok: true}, nil
@@ -406,9 +412,11 @@ func (accountManager *AccountManager) findRoleByHomeSector(roles []account.Accou
 功能: releaseAccountOnlineClaim 玩家下线或切服时释放全局账号表中的本服在线占位标记
 */
 func (accountManager *AccountManager) releaseAccountOnlineClaim(accountName string) {
+	// 1. 校验数据库句柄与账号名有效性
 	if mongo.Db.DbAccount == nil || accountName == "" {
 		return
 	}
+	// 2. 按当前服 ID 条件原子清除全局账号在线归属占位，防止误清其他服的新登录占位
 	selfServerID := accountManager.appConfig.Node.EffectiveServerID()
 	dbAccountSchema := mongo.Schema[db.DbAccount]()
 	_, _ = mongo.Db.DbAccount.UpdateOne(

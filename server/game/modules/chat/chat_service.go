@@ -74,6 +74,7 @@ func (chatService *ChatService) HandleShutdownWorldChat(chatActor *chatactor.Ser
 功能: History 拉取聊天历史（世界频道查本服，联盟/跨服频道查 Center）
 */
 func (chatService *ChatService) History(channel clientpb.ChatChannel, allianceID int64) *clientpb.ChatHistoryResp {
+	// 1. 联盟频道先校验归属，再跨服向 Center 查询联盟聊天历史
 	if channel == clientpb.ChatChannel_CHAT_CHANNEL_ALLIANCE {
 		if allianceID <= 0 {
 			return &clientpb.ChatHistoryResp{Code: clientpb.ErrorCode_CHAT_CHANNEL_FORBIDDEN, Channel: channel}
@@ -89,6 +90,7 @@ func (chatService *ChatService) History(channel clientpb.ChatChannel, allianceID
 		_ = proto.Unmarshal(ans.GetPayloadRaw(), &resp)
 		return &resp
 	}
+	// 2. 跨服频道直接向 Center 查询跨服战区聊天历史
 	if channel == clientpb.ChatChannel_CHAT_CHANNEL_CROSS {
 		ans, err := rpc.CallCenter(rpcpb.CenterRpcServiceClient.CrossChatHistory, &rpcpb.CenterCrossChatHistoryAsk{
 			Channel: int32(channel),
@@ -101,6 +103,7 @@ func (chatService *ChatService) History(channel clientpb.ChatChannel, allianceID
 		return &resp
 	}
 
+	// 3. 世界频道查询本服 ServerChatActor 维护的内存历史记录
 	ans, err := actor.CallProto[*rpcpb.ServerChatHistoryAnswer](
 		chatService.actorID(),
 		&rpcpb.ServerChatHistoryAsk{},
@@ -125,6 +128,7 @@ func (chatService *ChatService) Send(
 	allianceTag string,
 	content string,
 ) *clientpb.ChatSendResp {
+	// 1. 联盟频道：校验归属、向联盟服拉取成员名单后交由 Center 跨服广播
 	if channel == clientpb.ChatChannel_CHAT_CHANNEL_ALLIANCE {
 		if allianceID <= 0 {
 			return &clientpb.ChatSendResp{Code: clientpb.ErrorCode_CHAT_CHANNEL_FORBIDDEN}
@@ -156,6 +160,7 @@ func (chatService *ChatService) Send(
 		_ = proto.Unmarshal(ans.GetPayloadRaw(), &msg)
 		return &clientpb.ChatSendResp{Code: clientpb.ErrorCode_ERROR_CODE_OK, Message: &msg}
 	}
+	// 2. 跨服频道：通过 Center 在全服战区内广播消息
 	if channel == clientpb.ChatChannel_CHAT_CHANNEL_CROSS {
 		ans, err := rpc.CallCenter(rpcpb.CenterRpcServiceClient.CrossChatSend, &rpcpb.CenterCrossChatSendAsk{
 			Channel:      int32(channel),
@@ -176,6 +181,7 @@ func (chatService *ChatService) Send(
 		return &clientpb.ChatSendResp{Code: clientpb.ErrorCode_ERROR_CODE_OK, Message: &msg}
 	}
 
+	// 3. 世界频道：交由本服 ServerChatActor 写入历史并在本服在线玩家间广播
 	ans, err := actor.CallProto[*rpcpb.ServerChatSendAnswer](
 		chatService.actorID(),
 		&rpcpb.ServerChatSendAsk{

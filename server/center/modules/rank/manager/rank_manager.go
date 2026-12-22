@@ -23,9 +23,12 @@ type RankManager struct{}
 功能: ensureBoard 确保指定榜类型的内存跳表与元数据映射已初始化
 */
 func (rankManager *RankManager) ensureBoard(state *rankactor.RankActorState, rankType int32) *rankmodel.RankBoard {
+	// 1. 初始化榜单总表容器（如尚未创建）
 	if state.Boards == nil {
 		state.Boards = make(map[int32]*rankmodel.RankBoard)
 	}
+
+	// 2. 获取或新建指定榜类型的跳表与元数据映射
 	board, ok := state.Boards[rankType]
 	if !ok {
 		board = &rankmodel.RankBoard{
@@ -50,6 +53,7 @@ func (rankManager *RankManager) upsertAdd(
 	killsDelta int64,
 	nowMs int64,
 ) int64 {
+	// 1. 校验实体ID并获取或初始化元数据记录
 	if entityID <= 0 {
 		return 0
 	}
@@ -63,6 +67,8 @@ func (rankManager *RankManager) upsertAdd(
 		}
 		board.Meta[entityID] = meta
 	}
+
+	// 2. 同步最新名称、标签、所属区服并累加积分与击杀数
 	if name != "" {
 		meta.Name = name
 	}
@@ -75,6 +81,8 @@ func (rankManager *RankManager) upsertAdd(
 	meta.Score += scoreDelta
 	meta.Kills += killsDelta
 	meta.UpdatedAt = nowMs
+
+	// 3. 写入内存跳表重排位置并返回最新总积分
 	board.List.Upsert(entityID, meta.Score, nowMs)
 	return meta.Score
 }
@@ -190,10 +198,12 @@ func (rankManager *RankManager) HandleExportCrossRankSnapshot(
 	rankActor *rankactor.RankActor,
 	_ *rpcpb.RankActorExportAsk,
 ) (*rpcpb.RankActorExportAnswer, error) {
+	// 1. 获取个人积分榜与区服阵营榜跳表实例
 	state := rankActor.State
 	playerBoard := rankManager.ensureBoard(state, int32(clientpb.RankType_RANK_TYPE_KVK_PLAYER_SCORE))
 	sectorBoard := rankManager.ensureBoard(state, int32(clientpb.RankType_RANK_TYPE_KVK_SECTOR_SCORE))
 
+	// 2. 按跳表名次顺序导出个人榜全部元数据条目
 	players := make([]*rpcpb.RankActorMetaItem, 0, playerBoard.List.Len())
 	for _, item := range playerBoard.List.All() {
 		if meta := playerBoard.Meta[item.Key]; meta != nil {
@@ -208,6 +218,8 @@ func (rankManager *RankManager) HandleExportCrossRankSnapshot(
 			})
 		}
 	}
+
+	// 3. 按跳表名次顺序导出区服阵营榜全部元数据条目并返回
 	sectors := make([]*rpcpb.RankActorMetaItem, 0, sectorBoard.List.Len())
 	for _, item := range sectorBoard.List.All() {
 		if meta := sectorBoard.Meta[item.Key]; meta != nil {

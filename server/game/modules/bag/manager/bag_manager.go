@@ -23,6 +23,7 @@ type BagManager struct {
 功能: HandleBagInfo 查询玩家全量背包道具与资源余额
 */
 func (bagManager *BagManager) HandleBagInfo(playerActor *playeractor.PlayerActor) {
+	// 1. 收集当前持有数量大于 0 的道具并按道具 ID 升序排列
 	player := playerActor.State.Player
 	items := make([]*clientpb.ItemStack, 0, len(player.Doc.Items))
 	for itemID, count := range player.Doc.Items {
@@ -31,6 +32,7 @@ func (bagManager *BagManager) HandleBagInfo(playerActor *playeractor.PlayerActor
 		}
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].ItemId < items[j].ItemId })
+	// 2. 向客户端回发完整背包道具列表
 	bagManager.playerService.SendToActor(playerActor, clientpb.MsgId_BAG_INFO_RESP, &clientpb.BagInfoResp{
 		Code:  clientpb.ErrorCode_ERROR_CODE_OK,
 		Items: items,
@@ -41,6 +43,7 @@ func (bagManager *BagManager) HandleBagInfo(playerActor *playeractor.PlayerActor
 功能: HandleItemUse 使用背包道具（支持资源宝箱、体力药水、和平护盾等）
 */
 func (bagManager *BagManager) HandleItemUse(playerActor *playeractor.PlayerActor, req *clientpb.ItemUseReq) {
+	// 1. 解析使用数量并校验道具配置、可使用性及背包库存
 	player := playerActor.State.Player
 	itemID := req.GetItemId()
 	count := int64(req.GetCount())
@@ -68,6 +71,7 @@ func (bagManager *BagManager) HandleItemUse(playerActor *playeractor.PlayerActor
 		return
 	}
 
+	// 2. 按道具类型扣除库存并结算资源箱、体力恢复或和平护盾效果
 	nowMs := clock.NowMillis()
 	changed := make([]*clientpb.ItemStack, 0, 2)
 
@@ -107,6 +111,7 @@ func (bagManager *BagManager) HandleItemUse(playerActor *playeractor.PlayerActor
 		return
 	}
 
+	// 3. 标记脏数据并回发道具使用响应、背包增量与内城快照推送
 	playerActor.State.Dirty = true
 	bagManager.playerService.SendToActor(playerActor, clientpb.MsgId_ITEM_USE_RESP, &clientpb.ItemUseResp{
 		Code:         clientpb.ErrorCode_ERROR_CODE_OK,

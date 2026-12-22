@@ -134,6 +134,7 @@ func (slgWorldService *SlgWorldService) EnsurePlayerCity(
 	playerID int64, nickname string, allianceID int64, allianceTag string,
 	homeSectorID int32, castleLevel int32, power int64, existingCityObjID int64,
 ) (int64, int32, int32, bool) {
+	// 1. 同步调用 SlgMapActor 执行幂等建城或已有主城校验
 	ans, err := actor.CallProto[*rpcpb.SlgMapEnsureCityAnswer](slgWorldService.actorID(), &rpcpb.SlgMapEnsureCityAsk{
 		PlayerId:     playerID,
 		Nickname:     nickname,
@@ -144,6 +145,7 @@ func (slgWorldService *SlgWorldService) EnsurePlayerCity(
 		Power:        power,
 		ExistingObj:  existingCityObjID,
 	})
+	// 2. 校验结果并返回最终权威主城实体 ID 与坐标
 	if err != nil || ans == nil || !ans.GetOk() {
 		return 0, 0, 0, false
 	}
@@ -157,6 +159,7 @@ func (slgWorldService *SlgWorldService) SyncPlayerCityMeta(
 	playerID int64, nickname string, allianceID int64, allianceTag string,
 	castleLevel int32, power int64, shieldEndMs int64, wallHP int32, maxWallHP int32, burnEndMs int64,
 ) {
+	// 1. 组装主城外观、联盟标签、护盾与城墙状态同步消息并异步投递至 SlgMapActor
 	_ = actor.PostProto(slgWorldService.actorID(), &rpcpb.SlgMapSyncCityMetaAsk{
 		PlayerId:    playerID,
 		Nickname:    nickname,
@@ -227,6 +230,7 @@ func (slgWorldService *SlgWorldService) ForceRecallAllTroops(playerID int64) {
 func (slgWorldService *SlgWorldService) PlaceAllianceFlag(
 	playerID int64, nickname string, allianceID int64, allianceTag string, homeSectorID int32, objType clientpb.SlgMapObjType, x, y int32,
 ) (int64, clientpb.ErrorCode) {
+	// 1. 同步调用 SlgMapActor 在指定坐标校验占地并放置联盟旗帜或要塞
 	ans, err := actor.CallProto[*rpcpb.SlgMapPlaceFlagAnswer](
 		slgWorldService.actorID(),
 		&rpcpb.SlgMapPlaceFlagAsk{
@@ -240,6 +244,7 @@ func (slgWorldService *SlgWorldService) PlaceAllianceFlag(
 			HomeSectorId: homeSectorID,
 		},
 	)
+	// 2. 解析落位结果并返回新建实体 ID 或业务错误码
 	if err != nil || ans == nil {
 		return 0, clientpb.ErrorCode_ERROR_CODE_UNKNOWN
 	}
@@ -280,11 +285,13 @@ func (slgWorldService *SlgWorldService) PostBattleFinished(result battlemgr.Batt
 功能: PostLaunchRallyArmy 实现 RallyLaunchCallback，将集结大军异步落位至 SlgMapActor
 */
 func (slgWorldService *SlgWorldService) PostLaunchRallyArmy(payload rallymgr.RallyLaunchPayload) {
+	// 1. 分配全局唯一部队雪花 ID 并构造集结发车大军文档
 	troopID, err := slgWorldService.idService.NextTroopID()
 	if err != nil {
 		return
 	}
 	troopDoc := manager.BuildTroopForRallyLaunch(payload, troopID)
+	// 2. 序列化部队快照并异步投递至 SlgMapActor 落位出征
 	raw, _ := json.Marshal(troopDoc)
 	_ = actor.PostProto(
 		slgWorldService.actorID(),

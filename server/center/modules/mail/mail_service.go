@@ -83,6 +83,7 @@ func (mailService *MailService) HandleShutdownMail(mailActor *mailactor.MailActo
 功能: HandleSendMail 发送跨服战报/侦查/采集/系统奖励邮件
 */
 func (mailService *MailService) HandleSendMail(req *rpcpb.CenterSendMailAsk) (*rpcpb.CenterSendMailAnswer, error) {
+	// 1. 转换邮件附件列表为内部 Actor 协议结构
 	attachments := make([]*rpcpb.MailActorAttachment, 0, len(req.GetAttachments()))
 	for _, att := range req.GetAttachments() {
 		attachments = append(attachments, &rpcpb.MailActorAttachment{
@@ -90,6 +91,8 @@ func (mailService *MailService) HandleSendMail(req *rpcpb.CenterSendMailAsk) (*r
 			Count:  att.GetCount(),
 		})
 	}
+
+	// 2. 投递至收件人 MailActor 落盘发件并返回新邮件ID
 	ans, err := actor.CallProto[*rpcpb.MailActorSendAnswer](
 		mailactor.MailActorID{PlayerID: req.GetReceiverId()},
 		&rpcpb.MailActorSendAsk{
@@ -139,6 +142,7 @@ func (mailService *MailService) HandleReadMail(req *rpcpb.CenterReadMailAsk) (*r
 功能: HandleClaimMail 幂等核销邮件附件
 */
 func (mailService *MailService) HandleClaimMail(req *rpcpb.CenterClaimMailAsk) (*rpcpb.CenterClaimMailAnswer, error) {
+	// 1. 投递至玩家 MailActor 执行单封或一键附件幂等核销
 	ans, err := actor.CallProto[*rpcpb.MailActorClaimAnswer](
 		mailactor.MailActorID{PlayerID: req.GetPlayerId()},
 		&rpcpb.MailActorClaimAsk{MailId: req.GetMailId()},
@@ -146,6 +150,8 @@ func (mailService *MailService) HandleClaimMail(req *rpcpb.CenterClaimMailAsk) (
 	if err != nil || ans == nil {
 		return &rpcpb.CenterClaimMailAnswer{ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_UNKNOWN)}, nil
 	}
+
+	// 2. 转换核销成功的附件道具清单并返回
 	attachments := make([]*rpcpb.CenterMailAttachment, 0, len(ans.GetClaimedItems()))
 	for _, att := range ans.GetClaimedItems() {
 		attachments = append(attachments, &rpcpb.CenterMailAttachment{
