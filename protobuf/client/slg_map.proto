@@ -449,11 +449,12 @@ message SlgBookmark {
 
 // 联盟集结成员
 message SlgRallyMemberInfo {
-  int64  player_id    = 1;  // 成员玩家ID
-  string nickname     = 2;  // 成员昵称
-  int32  lead_hero_id = 3;  // 主将ID
-  int32  troops       = 4;  // 贡献兵力
-  bool   arrived      = 5;  // 是否已汇合抵达队长城池
+  int64  player_id      = 1;  // 成员玩家ID
+  string nickname       = 2;  // 成员昵称
+  int32  lead_hero_id   = 3;  // 主将ID
+  int32  troops         = 4;  // 贡献兵力
+  bool   arrived        = 5;  // 是否已汇合抵达队长城池
+  int64  arrive_time_ms = 6;  // 未抵达时的预计汇合时间戳（毫秒）
 }
 
 // 联盟集结详情
@@ -472,6 +473,8 @@ message SlgRallyInfo {
   int32                       total_troops     = 12;  // 当前汇聚总兵力
   int32                       max_troops       = 13;  // 集结容量上限
   repeated SlgRallyMemberInfo members          = 14;  // 参战成员列表
+  int32                       leader_city_x    = 15;  // 队长主城 X 坐标（集结集合点）
+  int32                       leader_city_y    = 16;  // 队长主城 Y 坐标（集结集合点）
 }
 
 // 关隘与圣坛战略据点摘要

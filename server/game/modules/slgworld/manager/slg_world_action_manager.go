@@ -3,17 +3,21 @@ package manager
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 
 	"google.golang.org/protobuf/proto"
 
 	"simplegoactor/server/common/actor"
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
+	"simplegoactor/server/common/db"
 	dbplayer "simplegoactor/server/common/db/player"
+	"simplegoactor/server/common/id"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/common/proto/rpcpb"
 	"simplegoactor/server/game/modules/player"
 	playeractor "simplegoactor/server/game/modules/player/actor"
+	playermodel "simplegoactor/server/game/modules/player/model"
 	"simplegoactor/server/game/modules/slgrally"
 	mapactor "simplegoactor/server/game/modules/slgworld/actor"
 	worldmodel "simplegoactor/server/game/modules/slgworld/model"
@@ -25,6 +29,7 @@ import (
 */
 type SlgWorldActionManager struct {
 	appConfig       *config.AppConfig         `inject:""` //读取当前游戏服 ID 与运行模式（normal/kvk）
+	idService       *id.IDService             `inject:""` //为联盟集结队长与驰援盟友分配全局唯一大地图部队雪花 ID
 	playerService   *player.PlayerService     `inject:""` //向客户端下发协议响应、主城快照并同步属性元数据
 	slgRallyService *slgrally.SlgRallyService `inject:""` //调度联盟集结房间查询、创建、加入与解散退兵
 }
@@ -329,7 +334,17 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleRallyCreate(playerActo
 		return
 	}
 
-	// 2. 校验并预扣发起者城内空闲兵力
+	// 2. 校验行军队列上限、英雄归属与空闲状态、主城兵力与带兵上限后预扣兵力并锁定统帅
+	marchLimit := int32(playerEntity.AttrTable.Sum(15))
+	if marchLimit < 2 {
+		marchLimit = 2
+	}
+	if playerActor.State.ActiveMarchCount >= marchLimit {
+		slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_CREATE_RESP, &clientpb.SlgRallyCreateResp{
+			Code: clientpb.ErrorCode_SLG_MARCH_LIMIT_REACHED,
+		})
+		return
+	}
 	units := make(map[int32]int32)
 	var totalUnits int32
 	for unitID, count := range slgRallyCreateReq.GetUnitId_2CountMap() {
@@ -350,12 +365,51 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleRallyCreate(playerActo
 		})
 		return
 	}
+	heroIDs := make([]int32, 0, len(slgRallyCreateReq.GetHeroIds()))
+	leadCap := int32(playerEntity.AttrTable.Sum(16)) + 3000
+	for _, heroID := range slgRallyCreateReq.GetHeroIds() {
+		heroDoc := playerEntity.Doc.SlgData.Heroes[heroID]
+		if heroDoc == nil {
+			slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_CREATE_RESP, &clientpb.SlgRallyCreateResp{
+				Code: clientpb.ErrorCode_SLG_HERO_NOT_OWNED,
+			})
+			return
+		}
+		if heroDoc.DeployedTroopID != 0 {
+			slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_CREATE_RESP, &clientpb.SlgRallyCreateResp{
+				Code: clientpb.ErrorCode_SLG_HERO_DEPLOYED,
+			})
+			return
+		}
+		heroIDs = append(heroIDs, heroID)
+		leadCap += playermodel.HeroLeadCapacity(heroDoc)
+	}
+	if totalUnits > leadCap && len(heroIDs) > 0 {
+		slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_CREATE_RESP, &clientpb.SlgRallyCreateResp{
+			Code: clientpb.ErrorCode_SLG_TROOP_NOT_ENOUGH,
+		})
+		return
+	}
+	leaderTroopID, err := slgWorldActionManager.idService.NextTroopID()
+	if err != nil {
+		slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_CREATE_RESP, &clientpb.SlgRallyCreateResp{
+			Code: clientpb.ErrorCode_ERROR_CODE_UNKNOWN,
+		})
+		return
+	}
 	for unitID, count := range units {
 		playerEntity.Doc.SlgData.IdleTroops[unitID] -= count
+		if playerEntity.Doc.SlgData.IdleTroops[unitID] <= 0 {
+			delete(playerEntity.Doc.SlgData.IdleTroops, unitID)
+		}
+	}
+	for _, heroID := range heroIDs {
+		playerEntity.Doc.SlgData.Heroes[heroID].DeployedTroopID = leaderTroopID
 	}
 
-	// 3. 在联盟集结 Actor 内建房，失败时原地退回预扣兵力
-	_, cityX, cityY := playerEntity.ActiveCityCoords(slgWorldActionManager.appConfig.Node.IsKvkMode())
+	// 3. 在联盟集结 Actor 内建房，失败时原地退回预扣兵力与统帅锁定，成功则同步主城快照
+	isKvk := slgWorldActionManager.appConfig.Node.IsKvkMode()
+	_, cityX, cityY := playerEntity.ActiveCityCoords(isKvk)
 	warHallLevel := playerEntity.Doc.SlgData.Buildings[14]
 	maxTroops := int32(20000 + warHallLevel*5000)
 
@@ -376,32 +430,53 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleRallyCreate(playerActo
 		TargetY:         targetY,
 		PrepareSec:      slgRallyCreateReq.GetPrepareSec(),
 		MaxTroops:       maxTroops,
-		HeroIds:         slgRallyCreateReq.GetHeroIds(),
+		HeroIds:         heroIDs,
 		Units:           units,
 		AttrSnapshotRaw: attrSnapshotBytes,
+		LeaderTroopId:   leaderTroopID,
 	})
 	if errorCode != clientpb.ErrorCode_ERROR_CODE_OK {
 		for unitID, count := range units {
 			playerEntity.Doc.SlgData.IdleTroops[unitID] += count
 		}
+		for _, heroID := range heroIDs {
+			playerEntity.Doc.SlgData.Heroes[heroID].DeployedTroopID = 0
+		}
 	} else {
+		playerActor.State.ActiveMarchCount++
 		playerActor.State.Dirty = true
+		slgWorldActionManager.playerService.SyncPowerAndCityMeta(playerActor)
 	}
 	slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_CREATE_RESP, &clientpb.SlgRallyCreateResp{
 		Code:  errorCode,
 		Rally: slgRallyInfo,
 	})
+	if errorCode == clientpb.ErrorCode_ERROR_CODE_OK {
+		slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_CITY_UPDATE_PUSH, &clientpb.SlgCityUpdatePush{
+			City: playerEntity.ToCitySnapshotProto(isKvk),
+		})
+	}
 }
 
 /*
-功能: HandleRallyJoin 扣除参与者兵力并派遣援军加入指定联盟集结
+功能: HandleRallyJoin 校验并预扣参与者兵力与统帅，登记集结房间后在大地图派出真实驰援行军部队奔赴队长主城汇合
 */
 func (slgWorldActionManager *SlgWorldActionManager) HandleRallyJoin(playerActor *playeractor.PlayerActor, slgRallyJoinReq *clientpb.SlgRallyJoinReq) {
-	// 1. 校验玩家已加入联盟并核验城内空闲兵力后预扣出征兵力
+	// 1. 校验玩家联盟归属、出征队列上限、城内空闲兵力与统帅可用状态
 	playerEntity := playerActor.State.Player
 	if playerEntity.Doc.AllianceID <= 0 {
 		slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_JOIN_RESP, &clientpb.SlgRallyJoinResp{
 			Code: clientpb.ErrorCode_ALLIANCE_NOT_IN,
+		})
+		return
+	}
+	marchLimit := int32(playerEntity.AttrTable.Sum(15))
+	if marchLimit < 2 {
+		marchLimit = 2
+	}
+	if playerActor.State.ActiveMarchCount >= marchLimit {
+		slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_JOIN_RESP, &clientpb.SlgRallyJoinResp{
+			Code: clientpb.ErrorCode_SLG_MARCH_LIMIT_REACHED,
 		})
 		return
 	}
@@ -425,32 +500,151 @@ func (slgWorldActionManager *SlgWorldActionManager) HandleRallyJoin(playerActor 
 		})
 		return
 	}
+	heroIDs := make([]int32, 0, len(slgRallyJoinReq.GetHeroIds()))
+	leadCap := int32(playerEntity.AttrTable.Sum(16)) + 3000
+	for _, heroID := range slgRallyJoinReq.GetHeroIds() {
+		heroDoc := playerEntity.Doc.SlgData.Heroes[heroID]
+		if heroDoc == nil {
+			slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_JOIN_RESP, &clientpb.SlgRallyJoinResp{
+				Code: clientpb.ErrorCode_SLG_HERO_NOT_OWNED,
+			})
+			return
+		}
+		if heroDoc.DeployedTroopID != 0 {
+			slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_JOIN_RESP, &clientpb.SlgRallyJoinResp{
+				Code: clientpb.ErrorCode_SLG_HERO_DEPLOYED,
+			})
+			return
+		}
+		heroIDs = append(heroIDs, heroID)
+		leadCap += playermodel.HeroLeadCapacity(heroDoc)
+	}
+	if totalUnits > leadCap && len(heroIDs) > 0 {
+		slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_JOIN_RESP, &clientpb.SlgRallyJoinResp{
+			Code: clientpb.ErrorCode_SLG_TROOP_NOT_ENOUGH,
+		})
+		return
+	}
+
+	// 2. 分配大地图驰援部队 ID、预扣兵力与锁定统帅，向 SlgRallyActor 报名并获取队长主城坐标
+	troopID, err := slgWorldActionManager.idService.NextTroopID()
+	if err != nil {
+		slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_JOIN_RESP, &clientpb.SlgRallyJoinResp{
+			Code: clientpb.ErrorCode_ERROR_CODE_UNKNOWN,
+		})
+		return
+	}
 	for unitID, count := range units {
 		playerEntity.Doc.SlgData.IdleTroops[unitID] -= count
+		if playerEntity.Doc.SlgData.IdleTroops[unitID] <= 0 {
+			delete(playerEntity.Doc.SlgData.IdleTroops, unitID)
+		}
 	}
-	// 2. 调用 SlgRallyActor 加入目标集结，失败时原地退还预扣兵力并回发结果
-	_, cityX, cityY := playerEntity.ActiveCityCoords(slgWorldActionManager.appConfig.Node.IsKvkMode())
-	attrSnapshotBytes, _ := json.Marshal(playerEntity.AttrTable.ToBattleSnapshot())
-	slgRallyInfo, errorCode := slgWorldActionManager.slgRallyService.CallSlgRallyActorJoin(slgRallyJoinReq.GetRallyId(), &rpcpb.SlgRallyJoinAsk{
+	for _, heroID := range heroIDs {
+		playerEntity.Doc.SlgData.Heroes[heroID].DeployedTroopID = troopID
+	}
+
+	isKvk := slgWorldActionManager.appConfig.Node.IsKvkMode()
+	_, cityX, cityY := playerEntity.ActiveCityCoords(isKvk)
+	attrSnapshot := playerEntity.AttrTable.ToBattleSnapshot()
+	attrSnapshotBytes, _ := json.Marshal(attrSnapshot)
+	rallyJoinResult, errorCode := slgWorldActionManager.slgRallyService.CallSlgRallyActorJoin(slgRallyJoinReq.GetRallyId(), &rpcpb.SlgRallyJoinAsk{
 		PlayerId:        playerEntity.Doc.PlayerID,
 		Nickname:        playerEntity.Doc.Nickname,
 		AllianceId:      playerEntity.Doc.AllianceID,
-		HeroIds:         slgRallyJoinReq.GetHeroIds(),
+		HeroIds:         heroIDs,
 		Units:           units,
 		HomeCityX:       cityX,
 		HomeCityY:       cityY,
 		AttrSnapshotRaw: attrSnapshotBytes,
+		TroopId:         troopID,
 	})
-	if errorCode != clientpb.ErrorCode_ERROR_CODE_OK {
+	if errorCode != clientpb.ErrorCode_ERROR_CODE_OK || rallyJoinResult == nil {
 		for unitID, count := range units {
 			playerEntity.Doc.SlgData.IdleTroops[unitID] += count
 		}
-	} else {
-		playerActor.State.Dirty = true
+		for _, heroID := range heroIDs {
+			playerEntity.Doc.SlgData.Heroes[heroID].DeployedTroopID = 0
+		}
+		slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_JOIN_RESP, &clientpb.SlgRallyJoinResp{
+			Code: errorCode,
+		})
+		return
 	}
+
+	// 3. 在 SlgMapActor 真实落位驰援部队（SLG_MARCH_RALLY_JOIN 金色光轨奔赴队长主城），落队失败则同步撤销集结报名与兵力预扣
+	terrainMap := worldmodel.SharedTerrainMap()
+	waypoints := worldmodel.FindPath(terrainMap, cityX, cityY, rallyJoinResult.LeaderCityX, rallyJoinResult.LeaderCityY, false)
+	primaryClass, rangeX100, baseSpeed, baseLoad := maputil.LookupUnitStats(units)
+	speed := baseSpeed * (1.0 + float64(attrSnapshot.MarchSpeedBps)/10000.0)
+	loadCap := int64(math.Round(float64(baseLoad) * (1.0 + float64(attrSnapshot.LoadCapBps)/10000.0)))
+	pathDist := worldmodel.PathLengthTiles(waypoints)
+	nowMillis := clock.NowMillis()
+	troopDoc := &db.DbSlgTroop{
+		TroopID:              troopID,
+		OwnerPlayerID:        playerEntity.Doc.PlayerID,
+		OwnerName:            fmt.Sprintf("%s(驰援集结)", playerEntity.Doc.Nickname),
+		AllianceID:           playerEntity.Doc.AllianceID,
+		AllianceTag:          playerEntity.Doc.AllianceTag,
+		HomeSectorID:         playerEntity.Doc.HomeSectorID,
+		HomeCityX:            cityX,
+		HomeCityY:            cityY,
+		MarchType:            int32(clientpb.SlgMarchType_SLG_MARCH_RALLY_JOIN),
+		State:                int32(clientpb.SlgTroopState_SLG_TROOP_MARCHING),
+		PrimaryUnitClass:     primaryClass,
+		HeroIDs:              heroIDs,
+		Units:                units,
+		InitialUnits:         maputil.CloneInt32Map(units),
+		CurX100:              cityX * 100,
+		CurY100:              cityY * 100,
+		TargetX:              rallyJoinResult.LeaderCityX,
+		TargetY:              rallyJoinResult.LeaderCityY,
+		RallyID:              slgRallyJoinReq.GetRallyId(),
+		AttackRangeX100:      rangeX100,
+		MoveSpeedTilesPerSec: speed,
+		Waypoints:            waypoints,
+		DepartTimeMs:         nowMillis,
+		ArriveTimeMs:         nowMillis + int64(math.Max(600, pathDist/speed*1000)),
+		LastTickMs:           nowMillis,
+		LoadCap:              loadCap,
+		AttrSnapshot:         attrSnapshot,
+	}
+	troopBytes, _ := json.Marshal(troopDoc)
+	slgMapSpawnTroopAnswer, spawnErr := actor.CallProto[*rpcpb.SlgMapSpawnTroopAnswer](
+		slgWorldActionManager.mapActorID(),
+		&rpcpb.SlgMapSpawnTroopAsk{
+			PlayerId:  playerEntity.Doc.PlayerID,
+			TroopJson: troopBytes,
+		},
+	)
+	if spawnErr != nil || slgMapSpawnTroopAnswer == nil || !slgMapSpawnTroopAnswer.GetOk() {
+		slgWorldActionManager.slgRallyService.PostSlgRallyActorLeave(slgRallyJoinReq.GetRallyId(), playerEntity.Doc.PlayerID, troopID)
+		for unitID, count := range units {
+			playerEntity.Doc.SlgData.IdleTroops[unitID] += count
+		}
+		for _, heroID := range heroIDs {
+			playerEntity.Doc.SlgData.Heroes[heroID].DeployedTroopID = 0
+		}
+		spawnCode := clientpb.ErrorCode_ERROR_CODE_UNKNOWN
+		if slgMapSpawnTroopAnswer != nil && slgMapSpawnTroopAnswer.GetErrorCode() > 0 {
+			spawnCode = clientpb.ErrorCode(slgMapSpawnTroopAnswer.GetErrorCode())
+		}
+		slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_JOIN_RESP, &clientpb.SlgRallyJoinResp{
+			Code: spawnCode,
+		})
+		return
+	}
+
+	// 4. 累加出征队列计数、回发加入集结响应并即时推送内城兵力与统帅快照
+	playerActor.State.ActiveMarchCount++
+	playerActor.State.Dirty = true
+	slgWorldActionManager.playerService.SyncPowerAndCityMeta(playerActor)
 	slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_RALLY_JOIN_RESP, &clientpb.SlgRallyJoinResp{
-		Code:  errorCode,
-		Rally: slgRallyInfo,
+		Code:  clientpb.ErrorCode_ERROR_CODE_OK,
+		Rally: rallyJoinResult.RallyInfo,
+	})
+	slgWorldActionManager.playerService.SendToActor(playerActor, clientpb.MsgId_SLG_CITY_UPDATE_PUSH, &clientpb.SlgCityUpdatePush{
+		City: playerEntity.ToCitySnapshotProto(isKvk),
 	})
 }
 

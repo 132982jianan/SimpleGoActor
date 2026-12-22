@@ -39,6 +39,9 @@ func (slgRallyActorHandler *SlgRallyActorHandler) RegisterActorHandlers() {
 	//功能：（Game.SlgMapActor -> Game.SlgRallyActor）标记集结成员部队抵达队长主城（仅允许投递至存活房间）。
 	actor.ProtoRequest[*rpcpb.SlgRallyArriveAsk, *rpcpb.SlgRallyArriveAnswer](rallyBuilder, slgRallyActorHandler.slgRallyService.HandleMarkRallyMemberArrived)
 
+	//功能：（Game.SlgMapActor / Game.PlayerActor -> Game.SlgRallyActor）驰援成员中途撤军或落队失败时移出未抵达记录（仅允许投递至存活房间）。
+	actor.ProtoRequest[*rpcpb.SlgRallyLeaveAsk, *rpcpb.SlgRallyLeaveAnswer](rallyBuilder, slgRallyActorHandler.slgRallyService.HandleLeaveRallyRoom)
+
 	//功能：（Game.SlgRallyService 1秒定时器 -> Game.SlgRallyActor）驱动集结倒计时并在到期时合成大军发车。
 	actor.ProtoRequest[*rpcpb.SlgRallyTickAsk, *rpcpb.SlgRallyTickAnswer](rallyBuilder, slgRallyActorHandler.slgRallyService.HandleTickRallyCountdown)
 

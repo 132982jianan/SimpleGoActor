@@ -22,6 +22,7 @@ import (
 	battleactor "simplegoactor/server/game/modules/slgbattle/actor"
 	battlemgr "simplegoactor/server/game/modules/slgbattle/manager"
 	battlemodel "simplegoactor/server/game/modules/slgbattle/model"
+	rallyactor "simplegoactor/server/game/modules/slgrally/actor"
 	rallymgr "simplegoactor/server/game/modules/slgrally/manager"
 	mapactor "simplegoactor/server/game/modules/slgworld/actor"
 	"simplegoactor/server/game/modules/slgworld/model"
@@ -115,11 +116,15 @@ func (slgMapMarchManager *SlgMapMarchManager) HandleRedirectMapTroop(
 	slgMapActor *mapactor.SlgMapActor,
 	slgMapRedirectTroopAsk *rpcpb.SlgMapRedirectTroopAsk,
 ) (*rpcpb.SlgMapRedirectTroopAnswer, error) {
-	// 1. 校验部队存在且归属请求玩家
+	// 1. 校验部队存在且归属请求玩家，集结驰援与集结大军锁定目标禁止自由改道
 	mapState := slgMapMarchManager.slgMapManager.ensureMapInitialized(slgMapActor)
 	troop := mapState.TroopMap[slgMapRedirectTroopAsk.GetTroopId()]
 	if troop == nil || troop.OwnerPlayerID != slgMapRedirectTroopAsk.GetPlayerId() {
 		return &rpcpb.SlgMapRedirectTroopAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_SLG_TROOP_NOT_FOUND)}, nil
+	}
+	if troop.MarchType == int32(clientpb.SlgMarchType_SLG_MARCH_RALLY_JOIN) ||
+		troop.MarchType == int32(clientpb.SlgMarchType_SLG_MARCH_RALLY_START) {
+		return &rpcpb.SlgMapRedirectTroopAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_ERROR_CODE_INVALID_PARAM)}, nil
 	}
 
 	// 2. 若部队正在实时战斗中，直接将走位或切换锁定目标指令异步转发给 SlgBattleActor
@@ -220,17 +225,35 @@ func (slgMapMarchManager *SlgMapMarchManager) HandleSpeedupMapTroop(
 }
 
 /*
-功能: HandleRecallMapTroop 召回单支行军、采集、扎营或参战中的部队返回主城
+功能: HandleRecallMapTroop 召回单支行军、采集、扎营或参战中的部队返回主城（兼容驰援集结主动撤军与集结发车/解散召回）
 */
 func (slgMapMarchManager *SlgMapMarchManager) HandleRecallMapTroop(
 	slgMapActor *mapactor.SlgMapActor,
 	slgMapRecallTroopAsk *rpcpb.SlgMapRecallTroopAsk,
 ) (*rpcpb.SlgMapRecallTroopAnswer, error) {
-	// 1. 校验部队归属，若正处于实时战局则先异步通知 SlgBattleActor 脱战撤军
+	// 1. 校验部队归属；若已在返城中则幂等直接返回；若为驰援交接态且非集结侧召回则拒绝防并发竞态
 	mapState := slgMapMarchManager.slgMapManager.ensureMapInitialized(slgMapActor)
 	troop := mapState.TroopMap[slgMapRecallTroopAsk.GetTroopId()]
 	if troop == nil || troop.OwnerPlayerID != slgMapRecallTroopAsk.GetPlayerId() {
 		return &rpcpb.SlgMapRecallTroopAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_SLG_TROOP_NOT_FOUND)}, nil
+	}
+	if troop.State == int32(clientpb.SlgTroopState_SLG_TROOP_RETURNING) {
+		troopBriefBytes, _ := proto.Marshal(slgMapMarchManager.slgMapProtoManager.ToTroopBriefProto(mapState, troop))
+		return &rpcpb.SlgMapRecallTroopAnswer{Ok: true, PayloadRaw: troopBriefBytes}, nil
+	}
+	if troop.MarchType == int32(clientpb.SlgMarchType_SLG_MARCH_RALLY_JOIN) {
+		if troop.State == int32(clientpb.SlgTroopState_SLG_TROOP_GARRISONED) && !slgMapRecallTroopAsk.GetFromRally() {
+			return &rpcpb.SlgMapRecallTroopAnswer{Ok: false, ErrorCode: int32(clientpb.ErrorCode_SLG_TROOP_NOT_FOUND)}, nil
+		}
+		if !slgMapRecallTroopAsk.GetFromRally() && troop.RallyID > 0 {
+			_ = actor.PostProto(
+				rallyactor.SlgRallyActorID{RallyID: troop.RallyID},
+				&rpcpb.SlgRallyLeaveAsk{
+					PlayerId: troop.OwnerPlayerID,
+					TroopId:  troop.TroopID,
+				},
+			)
+		}
 	}
 	if battleID := mapState.TroopBattleID[troop.TroopID]; battleID > 0 {
 		_ = actor.PostProto(
@@ -246,6 +269,23 @@ func (slgMapMarchManager *SlgMapMarchManager) HandleRecallMapTroop(
 	}
 	troopBriefBytes, _ := proto.Marshal(slgMapMarchManager.slgMapProtoManager.ToTroopBriefProto(mapState, troop))
 	return &rpcpb.SlgMapRecallTroopAnswer{Ok: true, PayloadRaw: troopBriefBytes}, nil
+}
+
+/*
+功能: HandleConsumeMapRallyTroop 集结房间确认驰援部队抵达队长主城后，原子摘除大地图上的驰援行军实体与光轨
+*/
+func (slgMapMarchManager *SlgMapMarchManager) HandleConsumeMapRallyTroop(
+	slgMapActor *mapactor.SlgMapActor,
+	slgMapConsumeRallyTroopAsk *rpcpb.SlgMapConsumeRallyTroopAsk,
+) (*rpcpb.SlgMapConsumeRallyTroopAnswer, error) {
+	mapState := slgMapMarchManager.slgMapManager.ensureMapInitialized(slgMapActor)
+	troop := mapState.TroopMap[slgMapConsumeRallyTroopAsk.GetTroopId()]
+	if troop == nil {
+		return &rpcpb.SlgMapConsumeRallyTroopAnswer{Ok: true}, nil
+	}
+	slgMapMarchManager.slgMapManager.SyncMarchLine(mapState, troop, true)
+	slgMapMarchManager.slgMapManager.RemoveTroopFromState(mapState, troop.TroopID, true)
+	return &rpcpb.SlgMapConsumeRallyTroopAnswer{Ok: true}, nil
 }
 
 /*
@@ -274,6 +314,9 @@ func (slgMapMarchManager *SlgMapMarchManager) HandleRecallAllMapPlayerTroops(
 				battleactor.SlgBattleActorID{BattleID: battleID},
 				&rpcpb.SlgBattleRetreatAsk{UnitEntityId: troopID},
 			)
+		}
+		if len(troop.RallyContributors) > 1 {
+			slgMapMarchManager.splitRallyTroopReturnHome(mapState, troop)
 		}
 		slgMapMarchManager.slgMapManager.RemoveTroopFromState(mapState, troopID, true)
 		slgMapMarchManager.slgMapManager.SyncMarchLine(mapState, troop, true)
@@ -625,6 +668,21 @@ func (slgMapMarchManager *SlgMapMarchManager) onTroopArrived(mapState *mapactor.
 		}
 		slgMapMarchManager.launchTroopVsTroopBattle(mapState, troop, targetTroop, "pvp_field", 0)
 
+	case clientpb.SlgMarchType_SLG_MARCH_RALLY_JOIN:
+		// 驰援部队抵达队长主城：先置为入城交接态并异步通知 SlgRallyActor 确认抵达；若房间已关闭则立即原路返城（零吞兵、零翻倍）
+		troop.State = int32(clientpb.SlgTroopState_SLG_TROOP_GARRISONED)
+		mapState.DirtyTroopIDs[troop.TroopID] = true
+		arriveErr := actor.PostProto(
+			rallyactor.SlgRallyActorID{RallyID: troop.RallyID},
+			&rpcpb.SlgRallyArriveAsk{
+				PlayerId: troop.OwnerPlayerID,
+				TroopId:  troop.TroopID,
+			},
+		)
+		if arriveErr != nil {
+			slgMapMarchManager.startReturnHome(mapState, troop)
+		}
+
 	case clientpb.SlgMarchType_SLG_MARCH_REINFORCE_GARRISON:
 		troop.State = int32(clientpb.SlgTroopState_SLG_TROOP_GARRISONED)
 		cellX, cellY := slgMapMarchManager.slgMapManager.aoiCellOf(troop.CurX100/100, troop.CurY100/100)
@@ -718,10 +776,14 @@ func (slgMapMarchManager *SlgMapMarchManager) finishGatherAndReturn(mapState *ma
 }
 
 /*
-功能: startReturnHome 将部队切换为返城行军状态并自动对齐玩家最新主城坐标（支持主城迁城/打飞后自动改道回新家）
+功能: startReturnHome 将部队切换为返城行军状态并自动对齐玩家最新主城坐标（支持主城迁城/打飞后自动改道回新家，集结大军自动分兵各回各家）
 */
 func (slgMapMarchManager *SlgMapMarchManager) startReturnHome(mapState *mapactor.SlgMapActorState, troop *db.DbSlgTroop) {
-	// 1. 消除原目标主城的敌袭告警，并同步对齐玩家最新主城坐标（兼容迁城/打飞）
+	// 1. 若为多成员联盟集结大军返城，先在战场按出兵占比分兵：各参战盟友生成独立返城部队奔回各自城池，队长保留自身份额
+	if len(troop.RallyContributors) > 1 && troop.State != int32(clientpb.SlgTroopState_SLG_TROOP_RETURNING) {
+		slgMapMarchManager.splitRallyTroopReturnHome(mapState, troop)
+	}
+	// 2. 消除原目标主城的敌袭告警，并同步对齐玩家最新主城坐标（兼容迁城/打飞）
 	slgMapMarchManager.slgMapManager.ClearTroopAttackWarning(mapState, troop)
 
 	if cityObj := mapState.ObjMap[mapState.Player2CityObjID[troop.OwnerPlayerID]]; cityObj != nil {
@@ -1093,17 +1155,159 @@ func (slgMapMarchManager *SlgMapMarchManager) postPlayerActorMarchReturn(troop *
 }
 
 /*
+功能: splitUnitsByContributors 按各参战成员各兵种原始出兵占比无损拆分存活兵或重伤兵（余数归属首位出该兵种成员，确保零舍入吞兵）
+*/
+func splitUnitsByContributors(totalUnits map[int32]int32, contributors []world.SlgRallyContributor) []map[int32]int32 {
+	result := make([]map[int32]int32, len(contributors))
+	for idx := range result {
+		result[idx] = make(map[int32]int32)
+	}
+	for unitID, totalCount := range totalUnits {
+		if totalCount <= 0 {
+			continue
+		}
+		var initialSum int64
+		firstHolderIdx := -1
+		for idx, contributor := range contributors {
+			contribCount := int64(contributor.InitialUnits[unitID])
+			if contribCount > 0 {
+				if firstHolderIdx < 0 {
+					firstHolderIdx = idx
+				}
+				initialSum += contribCount
+			}
+		}
+		if initialSum <= 0 || firstHolderIdx < 0 {
+			result[0][unitID] += totalCount
+			continue
+		}
+		var assigned int32
+		for idx, contributor := range contributors {
+			contribCount := int64(contributor.InitialUnits[unitID])
+			if contribCount <= 0 {
+				continue
+			}
+			share := int32(int64(totalCount) * contribCount / initialSum)
+			if share > 0 {
+				result[idx][unitID] = share
+				assigned += share
+			}
+		}
+		if remainder := totalCount - assigned; remainder > 0 {
+			result[firstHolderIdx][unitID] += remainder
+		}
+	}
+	return result
+}
+
+/*
+功能: splitRallyTroopReturnHome 集结大军战毕或撤军时按占比拆分兵力/重伤/战功/战利品，为所有参战盟友生成独立返城行军部队
+*/
+func (slgMapMarchManager *SlgMapMarchManager) splitRallyTroopReturnHome(mapState *mapactor.SlgMapActorState, rallyTroop *db.DbSlgTroop) {
+	// 1. 按各兵种原始投入比例拆分存活兵与重伤兵，按总兵力占比拆分击杀战功
+	contributors := rallyTroop.RallyContributors
+	rallyTroop.RallyContributors = nil
+	if len(contributors) <= 1 {
+		return
+	}
+	survivedShares := splitUnitsByContributors(rallyTroop.Units, contributors)
+	woundedShares := splitUnitsByContributors(rallyTroop.WoundedUnits, contributors)
+
+	var totalInitialTroops int64
+	contributorTotals := make([]int64, len(contributors))
+	for idx, contributor := range contributors {
+		sum := int64(maputil.SumUnits(contributor.InitialUnits))
+		contributorTotals[idx] = sum
+		totalInitialTroops += sum
+	}
+	totalKills := rallyTroop.KillsGain
+	totalRewards := rallyTroop.RewardItems
+	heroExpGain := rallyTroop.HeroExpGain
+
+	// 2. 更新队长份额，并为每位参战盟友在战场原地派生独立返城部队奔回各自城池
+	var assignedKills int64
+	for idx, contributor := range contributors {
+		var shareKills int64
+		if totalKills > 0 && totalInitialTroops > 0 {
+			shareKills = totalKills * contributorTotals[idx] / totalInitialTroops
+			assignedKills += shareKills
+		}
+		if contributor.PlayerID == rallyTroop.OwnerPlayerID {
+			rallyTroop.OwnerName = contributor.Nickname
+			rallyTroop.Units = survivedShares[idx]
+			rallyTroop.WoundedUnits = woundedShares[idx]
+			rallyTroop.InitialUnits = maputil.CloneInt32Map(contributor.InitialUnits)
+			rallyTroop.KillsGain = shareKills
+			continue
+		}
+		allyTroopID := contributor.TroopID
+		if allyTroopID <= 0 || mapState.TroopMap[allyTroopID] != nil {
+			allyTroopID, _ = slgMapMarchManager.idService.NextTroopID()
+		}
+		if allyTroopID <= 0 {
+			continue
+		}
+		allyRewards := make(map[int32]int64, len(totalRewards))
+		for itemID, amount := range totalRewards {
+			if amount > 0 {
+				allyRewards[itemID] = amount
+			}
+		}
+		primaryClass, rangeX100, baseSpeed, baseLoad := maputil.LookupUnitStats(contributor.InitialUnits)
+		moveSpeed := rallyTroop.MoveSpeedTilesPerSec
+		if moveSpeed < baseSpeed {
+			moveSpeed = baseSpeed
+		}
+		allyTroop := &db.DbSlgTroop{
+			TroopID:              allyTroopID,
+			OwnerPlayerID:        contributor.PlayerID,
+			OwnerName:            contributor.Nickname,
+			AllianceID:           rallyTroop.AllianceID,
+			AllianceTag:          rallyTroop.AllianceTag,
+			HomeSectorID:         rallyTroop.HomeSectorID,
+			HomeCityX:            contributor.HomeCityX,
+			HomeCityY:            contributor.HomeCityY,
+			MarchType:            int32(clientpb.SlgMarchType_SLG_MARCH_RALLY_JOIN),
+			State:                int32(clientpb.SlgTroopState_SLG_TROOP_MARCHING),
+			PrimaryUnitClass:     primaryClass,
+			HeroIDs:              append([]int32(nil), contributor.HeroIDs...),
+			Units:                survivedShares[idx],
+			InitialUnits:         maputil.CloneInt32Map(contributor.InitialUnits),
+			WoundedUnits:         woundedShares[idx],
+			CurX100:              rallyTroop.CurX100,
+			CurY100:              rallyTroop.CurY100,
+			RallyID:              rallyTroop.RallyID,
+			AttackRangeX100:      rangeX100,
+			MoveSpeedTilesPerSec: moveSpeed,
+			LoadCap:              baseLoad,
+			RewardItems:          allyRewards,
+			HeroExpGain:          heroExpGain,
+			KillsGain:            shareKills,
+		}
+		slgMapMarchManager.slgMapManager.AddTroopToState(mapState, allyTroop, true)
+		slgMapMarchManager.startReturnHome(mapState, allyTroop)
+	}
+	if remainderKills := totalKills - assignedKills; remainderKills > 0 {
+		rallyTroop.KillsGain += remainderKills
+	}
+}
+
+/*
 功能: BuildTroopForRallyLaunch 从联盟集结发车载荷构建大军部队文档
 */
 func BuildTroopForRallyLaunch(rallyLaunchPayload rallymgr.RallyLaunchPayload, troopID int64) *db.DbSlgTroop {
-	// 1. 规划队长主城至集结目标的 A* 路径并计算行军时长与起始区块
+	// 1. 规划队长主城至集结目标的 A* 路径并结合兵种表计算行军速度、射程与起始区块
 	terrainMap := model.SharedTerrainMap()
 	waypoints := model.FindPath(terrainMap, rallyLaunchPayload.StartX, rallyLaunchPayload.StartY, rallyLaunchPayload.TargetX, rallyLaunchPayload.TargetY, false)
 	nowMillis := clock.NowMillis()
-	speed := 2.4
+	primaryClass, rangeX100, baseSpeed, baseLoad := maputil.LookupUnitStats(rallyLaunchPayload.MergedUnits)
+	speed := baseSpeed * (1.0 + float64(rallyLaunchPayload.AttrSnapshot.MarchSpeedBps)/10000.0)
+	if speed < 2.2 {
+		speed = 2.4
+	}
 	pathDist := model.PathLengthTiles(waypoints)
 	regionX, regionY := terrainMap.RegionOf(rallyLaunchPayload.StartX, rallyLaunchPayload.StartY)
-	// 2. 封装集结大军兵力、英雄、负重与属性快照返回大地图部队文档
+	// 2. 封装集结大军兵力、参战成员出兵清单、英雄、负重与属性快照返回大地图部队文档
 	return &db.DbSlgTroop{
 		TroopID:              troopID,
 		OwnerPlayerID:        rallyLaunchPayload.LeaderPlayerID,
@@ -1117,7 +1321,7 @@ func BuildTroopForRallyLaunch(rallyLaunchPayload rallymgr.RallyLaunchPayload, tr
 		RegionY:              regionY,
 		MarchType:            int32(clientpb.SlgMarchType_SLG_MARCH_RALLY_START),
 		State:                int32(clientpb.SlgTroopState_SLG_TROOP_MARCHING),
-		PrimaryUnitClass:     1,
+		PrimaryUnitClass:     primaryClass,
 		HeroIDs:              rallyLaunchPayload.HeroIDs,
 		Units:                maputil.CloneInt32Map(rallyLaunchPayload.MergedUnits),
 		InitialUnits:         maputil.CloneInt32Map(rallyLaunchPayload.MergedUnits),
@@ -1128,13 +1332,14 @@ func BuildTroopForRallyLaunch(rallyLaunchPayload rallymgr.RallyLaunchPayload, tr
 		TargetObjID:          rallyLaunchPayload.TargetObjID,
 		TargetTroopID:        rallyLaunchPayload.TargetTroopID,
 		RallyID:              rallyLaunchPayload.RallyID,
-		AttackRangeX100:      150,
+		AttackRangeX100:      rangeX100,
 		MoveSpeedTilesPerSec: speed,
 		Waypoints:            waypoints,
 		DepartTimeMs:         nowMillis,
 		ArriveTimeMs:         nowMillis + int64(math.Max(1000, pathDist/speed*1000)),
 		LastTickMs:           nowMillis,
-		LoadCap:              int64(maputil.SumUnits(rallyLaunchPayload.MergedUnits)) * 20,
+		LoadCap:              baseLoad,
 		AttrSnapshot:         rallyLaunchPayload.AttrSnapshot,
+		RallyContributors:    rallyLaunchPayload.Contributors,
 	}
 }

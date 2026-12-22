@@ -46,5 +46,6 @@ type DbSlgTroop struct {
 	HeroExpGain           int32                       //战毕胜方统帅可获得的英雄经验
 	KillsGain             int64                       //单场战斗获得的击杀战功增量
 	AttrSnapshot          world.SlgBattleAttrSnapshot //出征时刻固化的部队战斗属性快照
+	RallyContributors     []world.SlgRallyContributor //联盟集结发车时的各参战成员出兵清单（战毕按占比分兵各回各家）
 	UpdatedAt             int64                       //记录最近更新时间戳（毫秒）
 }

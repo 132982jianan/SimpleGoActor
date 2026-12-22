@@ -141,6 +141,7 @@ const isAllyTroop = computed<boolean>(() => {
 
 let rafId = 0;
 let clockTimer = 0;
+let rallyPollTimer = 0;
 let lastSubTime = 0;
 let lastSubKey = '';
 let lastSubLod = -1;
@@ -342,12 +343,22 @@ onMounted(() => {
     clockText.value = d.toTimeString().slice(0, 8);
   }, 500);
 
+  if (game.myAllianceId) {
+    void slg.fetchRallies();
+  }
+  rallyPollTimer = window.setInterval(() => {
+    if (game.myAllianceId && game.socket.isConnected()) {
+      void slg.fetchRallies();
+    }
+  }, 8000);
+
   rafId = window.requestAnimationFrame(renderLoop);
 });
 
 onUnmounted(() => {
   window.cancelAnimationFrame(rafId);
   window.clearInterval(clockTimer);
+  window.clearInterval(rallyPollTimer);
 });
 
 // ==================== 画布交互（拖拽 / 滚轮无极缩放 / 点击选点） ====================
@@ -539,6 +550,19 @@ function openRallyJoin(rallyId: string, targetName: string, x: number, y: number
   };
 }
 
+function onMarchSubmitted() {
+  if (marchModal.value.mode === 'rallyJoin' && slg.city) {
+    focusOn(slg.city.cityX, slg.city.cityY, 0.95);
+  }
+}
+
+function isRallyMarchType(marchType: number): boolean {
+  return (
+    marchType === SlgMarchType.SLG_MARCH_RALLY_JOIN ||
+    marchType === SlgMarchType.SLG_MARCH_RALLY_START
+  );
+}
+
 function isResourceNode(objType: number): boolean {
   return objType >= SlgMapObjType.SLG_MAP_OBJ_FARM_NODE && objType <= SlgMapObjType.SLG_MAP_OBJ_GOLD_NODE;
 }
@@ -659,11 +683,19 @@ function isStrategicBuilding(objType: number): boolean {
         <div class="panel-t">⚔️ 我的在外部队 ({{ slg.myTroops.length }})</div>
         <div v-for="tr in slg.myTroops" :key="tr.troopId" class="troop-item">
           <div class="tr-head" @click="focusOn(tr.curX / 100, tr.curY / 100, 1.25); selectedTroopId = tr.troopId">
-            <strong>部队 #{{ tr.troopId.slice(-4) }}</strong>
+            <strong>
+              {{
+                tr.marchType === SlgMarchType.SLG_MARCH_RALLY_START
+                  ? '🚩 集结大军'
+                  : tr.marchType === SlgMarchType.SLG_MARCH_RALLY_JOIN
+                    ? '🚩 驰援集结'
+                    : `部队 #${tr.troopId.slice(-4)}`
+              }}
+            </strong>
             <span>兵力 {{ tr.currentTroops }}/{{ tr.maxTroops }}</span>
           </div>
           <div class="tr-ops">
-            <button class="slg-btn-secondary mini" @click="redirectModeTroopId = tr.troopId">改道</button>
+            <button v-if="!isRallyMarchType(tr.marchType)" class="slg-btn-secondary mini" @click="redirectModeTroopId = tr.troopId">改道</button>
             <button class="slg-btn-secondary mini" @click="slg.speedupMarch(tr.troopId)">加速</button>
             <button class="slg-btn-danger mini" @click="slg.recallMarch(tr.troopId)">撤军</button>
           </div>
@@ -766,7 +798,13 @@ function isStrategicBuilding(objType: number): boolean {
       </div>
       <div class="ic-actions">
         <template v-if="selectedTroop.ownerPlayerId === game.myPlayerId">
-          <button class="slg-btn" @click="redirectModeTroopId = selectedTroop.troopId; selectedTroopId = null">🎯 自由改道</button>
+          <button
+            v-if="!isRallyMarchType(selectedTroop.marchType)"
+            class="slg-btn"
+            @click="redirectModeTroopId = selectedTroop.troopId; selectedTroopId = null"
+          >
+            🎯 自由改道
+          </button>
           <button class="slg-btn-secondary" @click="slg.speedupMarch(selectedTroop.troopId)">⚡ 加速</button>
           <button class="slg-btn-danger" @click="slg.recallMarch(selectedTroop.troopId)">🏠 撤军回城</button>
         </template>
@@ -809,7 +847,10 @@ function isStrategicBuilding(objType: number): boolean {
     <!-- 底部功能导航栏 -->
     <div class="bottom-dock">
       <button class="dock-btn primary" @click="showInnerCity = true">🏰 内城</button>
-      <button class="dock-btn" @click="showWarModal = true">⚔️ 战争/集结</button>
+      <button class="dock-btn" @click="showWarModal = true">
+        ⚔️ 战争/集结
+        <span v-if="slg.rallies.length > 0" class="red-dot">{{ slg.rallies.length }}</span>
+      </button>
       <button class="dock-btn" @click="showAllianceModal = true">🚩 联盟</button>
       <button class="dock-btn" @click="showBagModal = true">🎒 背包</button>
       <button class="dock-btn" @click="showMailModal = true">
@@ -843,6 +884,7 @@ function isStrategicBuilding(objType: number): boolean {
       :target-name="marchModal.targetName"
       :target-x="marchModal.targetX"
       :target-y="marchModal.targetY"
+      @submitted="onMarchSubmitted"
       @close="marchModal.visible = false"
     />
     <SlgAllianceWarModal

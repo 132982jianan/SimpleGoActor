@@ -280,10 +280,14 @@ func (slgWorldService *SlgWorldService) PostSlgMapActorBattleFinished(battleFini
 功能: PostSlgMapActorLaunchRallyArmy 实现 RallyLaunchCallback，将集结大军异步投递至 SlgMapActor 落位出征
 */
 func (slgWorldService *SlgWorldService) PostSlgMapActorLaunchRallyArmy(rallyLaunchPayload rallymgr.RallyLaunchPayload) {
-	// 1. 分配全局唯一部队雪花 ID 并构造集结发车大军文档
-	troopID, err := slgWorldService.idService.NextTroopID()
-	if err != nil {
-		return
+	// 1. 优先复用队长预分配部队 ID（便于战毕归城准确释放队长统帅槽位），缺失时兜底分配新雪花 ID
+	troopID := rallyLaunchPayload.LeaderTroopID
+	if troopID <= 0 {
+		var err error
+		troopID, err = slgWorldService.idService.NextTroopID()
+		if err != nil {
+			return
+		}
 	}
 	troopDoc := manager.BuildTroopForRallyLaunch(rallyLaunchPayload, troopID)
 	// 2. 序列化部队快照并异步投递至 SlgMapActor 落位出征
@@ -294,6 +298,36 @@ func (slgWorldService *SlgWorldService) PostSlgMapActorLaunchRallyArmy(rallyLaun
 			PlayerId:  rallyLaunchPayload.LeaderPlayerID,
 			TroopJson: troopBytes,
 		},
+	)
+}
+
+/*
+功能: PostSlgMapActorRecallTroop 实现 RallyLaunchCallback，集结解散/踢人/发车迟到时异步通知 SlgMapActor 召回驰援部队返城
+*/
+func (slgWorldService *SlgWorldService) PostSlgMapActorRecallTroop(playerID int64, troopID int64) {
+	if playerID <= 0 || troopID <= 0 {
+		return
+	}
+	_ = actor.PostProto(
+		slgWorldService.actorID(),
+		&rpcpb.SlgMapRecallTroopAsk{
+			PlayerId:  playerID,
+			TroopId:   troopID,
+			FromRally: true,
+		},
+	)
+}
+
+/*
+功能: PostSlgMapActorConsumeRallyTroop 实现 RallyLaunchCallback，驰援部队抵达确认后异步通知 SlgMapActor 摘除已入城合流的部队实体
+*/
+func (slgWorldService *SlgWorldService) PostSlgMapActorConsumeRallyTroop(troopID int64) {
+	if troopID <= 0 {
+		return
+	}
+	_ = actor.PostProto(
+		slgWorldService.actorID(),
+		&rpcpb.SlgMapConsumeRallyTroopAsk{TroopId: troopID},
 	)
 }
 
@@ -509,6 +543,13 @@ func (slgWorldService *SlgWorldService) HandleSpeedupMapTroop(slgMapActor *mapac
 */
 func (slgWorldService *SlgWorldService) HandleRecallMapTroop(slgMapActor *mapactor.SlgMapActor, slgMapRecallTroopAsk *rpcpb.SlgMapRecallTroopAsk) (*rpcpb.SlgMapRecallTroopAnswer, error) {
 	return slgWorldService.slgMapMarchManager.HandleRecallMapTroop(slgMapActor, slgMapRecallTroopAsk)
+}
+
+/*
+功能: HandleConsumeMapRallyTroop Actor 邮箱回调：摘除已确认汇合入城的集结驰援部队实体
+*/
+func (slgWorldService *SlgWorldService) HandleConsumeMapRallyTroop(slgMapActor *mapactor.SlgMapActor, slgMapConsumeRallyTroopAsk *rpcpb.SlgMapConsumeRallyTroopAsk) (*rpcpb.SlgMapConsumeRallyTroopAnswer, error) {
+	return slgWorldService.slgMapMarchManager.HandleConsumeMapRallyTroop(slgMapActor, slgMapConsumeRallyTroopAsk)
 }
 
 /*

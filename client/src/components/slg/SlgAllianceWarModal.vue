@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { ref, watch, onUnmounted } from 'vue';
 import { useGameStore } from '../../stores/gameStore';
 import { useSlgStore } from '../../stores/slgStore';
+import type { SlgRallyView } from '../../stores/slgTypes';
 
 const props = defineProps<{ visible: boolean }>();
 const emit = defineEmits<{
@@ -14,18 +15,66 @@ const game = useGameStore();
 const slg = useSlgStore();
 const tab = ref<'rallies' | 'wonder' | 'siege'>('rallies');
 const siegeWave = ref(1);
+const nowMs = ref(game.logicalNowMs());
+
+let tickTimer: number | null = null;
+let lastAutoRefreshMs = 0;
+
+function stopCountdownTimer() {
+  if (tickTimer !== null) {
+    window.clearInterval(tickTimer);
+    tickTimer = null;
+  }
+}
+
+function startCountdownTimer() {
+  stopCountdownTimer();
+  nowMs.value = game.logicalNowMs();
+  tickTimer = window.setInterval(() => {
+    const cur = game.logicalNowMs();
+    nowMs.value = cur;
+    // 打开战争大厅期间每 2.5 秒自动静默同步一次集结列表（实时刷新盟友驰援抵达与发车状态）
+    if (tab.value === 'rallies' && Date.now() - lastAutoRefreshMs >= 2500) {
+      lastAutoRefreshMs = Date.now();
+      void slg.fetchRallies();
+    }
+  }, 500);
+}
 
 watch(
   () => props.visible,
   (open) => {
-    if (!open) return;
+    if (!open) {
+      stopCountdownTimer();
+      return;
+    }
+    lastAutoRefreshMs = Date.now();
+    startCountdownTimer();
     void slg.fetchRallies();
     void slg.fetchWonderInfo();
   },
+  { immediate: true },
 );
 
+onUnmounted(() => {
+  stopCountdownTimer();
+});
+
 function remainSec(tsMs: number): number {
-  return Math.max(0, Math.ceil((tsMs - game.logicalNowMs()) / 1000));
+  return Math.max(0, Math.ceil((tsMs - nowMs.value) / 1000));
+}
+
+function myMemberOf(rally: SlgRallyView) {
+  return rally.members.find((m) => m.playerId === game.myPlayerId) ?? null;
+}
+
+function arrivedTroopsOf(rally: SlgRallyView): number {
+  return rally.members.reduce((sum, m) => sum + (m.arrived ? m.troops : 0), 0);
+}
+
+function fillPercent(current: number, max: number): number {
+  if (max <= 0) return 0;
+  return Math.min(100, Math.round((current / max) * 100));
 }
 </script>
 
@@ -58,27 +107,95 @@ function remainSec(tsMs: number): number {
           <div v-for="r in slg.rallies" :key="r.rallyId" class="card">
             <div class="card-top">
               <div>
-                <strong>{{ r.leaderName }}</strong> 发起对 <strong class="gold">{{ r.targetName }}</strong>
+                <strong>👑 {{ r.leaderName }}</strong>
+                <span v-if="r.leaderCityX > 0 || r.leaderCityY > 0" class="dim"> ({{ r.leaderCityX }}, {{ r.leaderCityY }})</span>
+                发起对 <strong class="gold">{{ r.targetName }}</strong>
                 <span class="dim"> ({{ r.targetX }}, {{ r.targetY }})</span>
               </div>
-              <span class="badge">{{ r.state === 1 ? `准备中 ${remainSec(r.launchTimeMs)}s` : r.state === 2 ? '行军中' : '交战中' }}</span>
-            </div>
-            <div class="card-meta">
-              总兵力：{{ r.totalTroops }} / {{ r.maxTroops }} · 参与成员 {{ r.members.length }} 人
-            </div>
-            <div class="members-row">
-              <span v-for="m in r.members" :key="m.playerId" class="m-chip">
-                {{ m.nickname }} ({{ m.troops }}) {{ m.arrived ? '✓' : '行军中' }}
+              <span class="badge">
+                {{
+                  r.state === 1
+                    ? remainSec(r.launchTimeMs) > 0
+                      ? `集结中 ${remainSec(r.launchTimeMs)}s`
+                      : '大军发车中...'
+                    : r.state === 2
+                      ? '集结大军行军中'
+                      : '交战中'
+                }}
               </span>
             </div>
-            <div class="card-actions">
-              <button class="slg-btn-secondary" @click="emit('jumpTo', r.targetX, r.targetY); emit('close')">定位目标</button>
-              <button
-                v-if="r.state === 1"
-                class="slg-btn"
-                @click="emit('joinRally', r.rallyId, r.targetName, r.targetX, r.targetY); emit('close')"
+
+            <div class="card-meta">
+              已集结：<strong>{{ arrivedTroopsOf(r).toLocaleString() }}</strong>
+              <span v-if="r.totalTroops > arrivedTroopsOf(r)" class="marching-txt">
+                （+{{ (r.totalTroops - arrivedTroopsOf(r)).toLocaleString() }} 驰援途中）
+              </span>
+              / 上限 {{ r.maxTroops.toLocaleString() }} · 参与成员 {{ r.members.length }} 人
+            </div>
+            <div class="progress-track">
+              <div class="progress-total" :style="{ width: `${fillPercent(r.totalTroops, r.maxTroops)}%` }" />
+              <div class="progress-arrived" :style="{ width: `${fillPercent(arrivedTroopsOf(r), r.maxTroops)}%` }" />
+            </div>
+
+            <div class="members-row">
+              <span
+                v-for="m in r.members"
+                :key="m.playerId"
+                class="m-chip"
+                :class="{ arrived: m.arrived, marching: !m.arrived }"
               >
-                加入集结
+                <span v-if="m.playerId === r.leaderPlayerId">👑 </span>
+                {{ m.nickname }} ({{ m.troops.toLocaleString() }})
+                <span v-if="m.arrived" class="status-ok">已集结 ✓</span>
+                <span v-else class="status-march">
+                  🏃 驰援中{{ m.arriveTimeMs > 0 && remainSec(m.arriveTimeMs) > 0 ? ` ${remainSec(m.arriveTimeMs)}s` : '' }}
+                </span>
+                <button
+                  v-if="r.leaderPlayerId === game.myPlayerId && m.playerId !== r.leaderPlayerId && r.state === 1"
+                  class="kick-btn"
+                  title="移出该集结成员"
+                  @click="slg.kickOrCancelRally(r.rallyId, false, m.playerId)"
+                >
+                  ×
+                </button>
+              </span>
+            </div>
+
+            <div class="card-actions">
+              <button
+                v-if="r.leaderCityX > 0 || r.leaderCityY > 0"
+                class="slg-btn-secondary"
+                @click="emit('jumpTo', r.leaderCityX, r.leaderCityY); emit('close')"
+              >
+                定位队长城
+              </button>
+              <button class="slg-btn-secondary" @click="emit('jumpTo', r.targetX, r.targetY); emit('close')">
+                定位目标
+              </button>
+              <span v-if="r.state === 1 && myMemberOf(r)" class="joined-tag">
+                {{
+                  r.leaderPlayerId === game.myPlayerId
+                    ? '👑 我发起的集结'
+                    : myMemberOf(r)?.arrived
+                      ? '✓ 已集结待命'
+                      : '🏃 驰援行军中'
+                }}
+              </span>
+              <button
+                v-else-if="r.state === 1"
+                class="slg-btn"
+                @click="
+                  emit(
+                    'joinRally',
+                    r.rallyId,
+                    `驰援 ${r.leaderName} 攻打 ${r.targetName}`,
+                    r.leaderCityX > 0 ? r.leaderCityX : r.targetX,
+                    r.leaderCityY > 0 ? r.leaderCityY : r.targetY,
+                  );
+                  emit('close');
+                "
+              >
+                🚩 派兵加入集结
               </button>
               <button
                 v-if="r.leaderPlayerId === game.myPlayerId && r.state === 1"
@@ -161,10 +278,33 @@ function remainSec(tsMs: number): number {
   justify-content: space-between;
   align-items: center;
   font-size: 13px;
+  gap: 8px;
 }
 .card-meta {
   font-size: 12px;
   color: var(--text-dim);
+}
+.marching-txt {
+  color: #fbbf24;
+}
+.progress-track {
+  position: relative;
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(15, 23, 42, 0.75);
+  overflow: hidden;
+}
+.progress-total {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgba(251, 191, 36, 0.45);
+  transition: width 0.3s ease;
+}
+.progress-arrived {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #22c55e, #4ade80);
+  transition: width 0.3s ease;
 }
 .gold {
   color: var(--gold-bright);
@@ -177,6 +317,7 @@ function remainSec(tsMs: number): number {
   padding: 2px 8px;
   border-radius: 99px;
   font-size: 11px;
+  white-space: nowrap;
   background: rgba(245, 158, 11, 0.2);
   color: #fbbf24;
 }
@@ -186,15 +327,55 @@ function remainSec(tsMs: number): number {
   flex-wrap: wrap;
 }
 .m-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 11px;
-  padding: 2px 8px;
+  padding: 3px 8px;
   border-radius: 6px;
   background: rgba(15, 23, 42, 0.7);
+  border: 1px solid transparent;
+}
+.m-chip.arrived {
+  border-color: rgba(74, 222, 128, 0.35);
+}
+.m-chip.marching {
+  border-color: rgba(251, 191, 36, 0.45);
+}
+.status-ok {
+  color: #4ade80;
+}
+.status-march {
+  color: #fbbf24;
+}
+.kick-btn {
+  margin-left: 2px;
+  border: none;
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+  border-radius: 4px;
+  padding: 0 5px;
+  line-height: 16px;
+  cursor: pointer;
+}
+.kick-btn:hover {
+  background: rgba(239, 68, 68, 0.45);
+}
+.joined-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
 }
 .card-actions {
   display: flex;
   gap: 8px;
   justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
 }
 .wonder-banner {
   background: linear-gradient(135deg, rgba(229, 185, 99, 0.2), rgba(30, 41, 59, 0.8));

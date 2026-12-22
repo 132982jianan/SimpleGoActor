@@ -12,6 +12,7 @@ type RallyLaunchPayload struct {
 	HomeSectorID   int32                       //玩家归属常驻区服 ID（跨服进入 KvK 后保持原服号不变）
 	LeaderPlayerID int64                       //集结发起队长玩家 ID
 	LeaderName     string                      //集结队长角色昵称
+	LeaderTroopID  int64                       //队长预分配的集结大军部队 ID（用于释放队长统帅槽位）
 	StartX         int32                       //集结出发点 X 坐标
 	StartY         int32                       //集结出发点 Y 坐标
 	TargetObjID    int64                       //目标静态地图实体 ID
@@ -20,5 +21,6 @@ type RallyLaunchPayload struct {
 	TargetY        int32                       //目标大地图 Y 瓦片坐标
 	HeroIDs        []int32                     //集结携带的统帅 ID 列表（首位为主将）
 	MergedUnits    map[int32]int32             //集结到期发车合并后的大军各兵种总数映射
+	Contributors   []world.SlgRallyContributor //已抵达参战成员出兵清单（战毕按占比分兵各回各家）
 	AttrSnapshot   world.SlgBattleAttrSnapshot //出征时刻固化的部队战斗属性快照
 }

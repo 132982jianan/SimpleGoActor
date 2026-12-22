@@ -37,11 +37,12 @@ func (slgRallyProtoManager *SlgRallyProtoManager) ToRallyInfoProto(state *rallya
 			leadHero = member.HeroIDs[0]
 		}
 		members = append(members, &clientpb.SlgRallyMemberInfo{
-			PlayerId:   member.PlayerID,
-			Nickname:   member.Nickname,
-			LeadHeroId: leadHero,
-			Troops:     member.TroopCount,
-			Arrived:    member.Arrived,
+			PlayerId:     member.PlayerID,
+			Nickname:     member.Nickname,
+			LeadHeroId:   leadHero,
+			Troops:       member.TroopCount,
+			Arrived:      member.Arrived,
+			ArriveTimeMs: member.ArriveTimeMs,
 		})
 	}
 	// 2. 汇总集结基础元信息、总兵力与成员明细并返回 Protobuf 视图
@@ -60,5 +61,7 @@ func (slgRallyProtoManager *SlgRallyProtoManager) ToRallyInfoProto(state *rallya
 		TotalTroops:    slgRallyProtoManager.TotalRallyTroops(state),
 		MaxTroops:      state.MaxTroops,
 		Members:        members,
+		LeaderCityX:    state.LeaderCityX,
+		LeaderCityY:    state.LeaderCityY,
 	}
 }

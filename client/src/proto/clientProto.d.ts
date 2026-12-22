@@ -11774,6 +11774,9 @@ export namespace simplegoactor {
 
             /** SlgRallyMemberInfo arrived */
             arrived?: (boolean|null);
+
+            /** SlgRallyMemberInfo arrive_time_ms */
+            arrive_time_ms?: (number|Long|null);
         }
 
         /** Represents a SlgRallyMemberInfo. */
@@ -11799,6 +11802,9 @@ export namespace simplegoactor {
 
             /** SlgRallyMemberInfo arrived. */
             public arrived: boolean;
+
+            /** SlgRallyMemberInfo arrive_time_ms. */
+            public arrive_time_ms: (number|Long);
 
             /**
              * Creates a new SlgRallyMemberInfo instance using the specified properties.
@@ -11922,6 +11928,12 @@ export namespace simplegoactor {
 
             /** SlgRallyInfo members */
             members?: (simplegoactor.client.ISlgRallyMemberInfo[]|null);
+
+            /** SlgRallyInfo leader_city_x */
+            leader_city_x?: (number|null);
+
+            /** SlgRallyInfo leader_city_y */
+            leader_city_y?: (number|null);
         }
 
         /** Represents a SlgRallyInfo. */
@@ -11974,6 +11986,12 @@ export namespace simplegoactor {
 
             /** SlgRallyInfo members. */
             public members: simplegoactor.client.ISlgRallyMemberInfo[];
+
+            /** SlgRallyInfo leader_city_x. */
+            public leader_city_x: number;
+
+            /** SlgRallyInfo leader_city_y. */
+            public leader_city_y: number;
 
             /**
              * Creates a new SlgRallyInfo instance using the specified properties.

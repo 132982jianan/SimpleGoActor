@@ -47109,6 +47109,7 @@ export const simplegoactor = $root.simplegoactor = (() => {
              * @property {number|null} [lead_hero_id] SlgRallyMemberInfo lead_hero_id
              * @property {number|null} [troops] SlgRallyMemberInfo troops
              * @property {boolean|null} [arrived] SlgRallyMemberInfo arrived
+             * @property {number|Long|null} [arrive_time_ms] SlgRallyMemberInfo arrive_time_ms
              */
 
             /**
@@ -47167,6 +47168,14 @@ export const simplegoactor = $root.simplegoactor = (() => {
             SlgRallyMemberInfo.prototype.arrived = false;
 
             /**
+             * SlgRallyMemberInfo arrive_time_ms.
+             * @member {number|Long} arrive_time_ms
+             * @memberof simplegoactor.client.SlgRallyMemberInfo
+             * @instance
+             */
+            SlgRallyMemberInfo.prototype.arrive_time_ms = $util.Long ? $util.Long.fromBits(0,0,false) : 0;
+
+            /**
              * Creates a new SlgRallyMemberInfo instance using the specified properties.
              * @function create
              * @memberof simplegoactor.client.SlgRallyMemberInfo
@@ -47204,6 +47213,8 @@ export const simplegoactor = $root.simplegoactor = (() => {
                     writer.uint32(/* id 4, wireType 0 =*/32).int32(message.troops);
                 if (message.arrived != null && Object.hasOwnProperty.call(message, "arrived"))
                     writer.uint32(/* id 5, wireType 0 =*/40).bool(message.arrived);
+                if (message.arrive_time_ms != null && Object.hasOwnProperty.call(message, "arrive_time_ms"))
+                    writer.uint32(/* id 6, wireType 0 =*/48).int64(message.arrive_time_ms);
                 return writer;
             };
 
@@ -47274,6 +47285,10 @@ export const simplegoactor = $root.simplegoactor = (() => {
                             message.arrived = reader.bool();
                             break;
                         }
+                    case 6: {
+                            message.arrive_time_ms = reader.int64();
+                            break;
+                        }
                     default:
                         reader.skipType(tag & 7, long);
                         break;
@@ -47333,6 +47348,9 @@ export const simplegoactor = $root.simplegoactor = (() => {
                 if (message.arrived != null && Object.hasOwnProperty.call(message, "arrived"))
                     if (typeof message.arrived !== "boolean")
                         return "arrived: boolean expected";
+                if (message.arrive_time_ms != null && Object.hasOwnProperty.call(message, "arrive_time_ms"))
+                    if (!$util.isInteger(message.arrive_time_ms) && !(message.arrive_time_ms && $util.isInteger(message.arrive_time_ms.low) && $util.isInteger(message.arrive_time_ms.high)))
+                        return "arrive_time_ms: integer|Long expected";
                 return null;
             };
 
@@ -47371,6 +47389,15 @@ export const simplegoactor = $root.simplegoactor = (() => {
                     message.troops = object.troops | 0;
                 if (object.arrived != null)
                     message.arrived = Boolean(object.arrived);
+                if (object.arrive_time_ms != null)
+                    if ($util.Long)
+                        message.arrive_time_ms = $util.Long.fromValue(object.arrive_time_ms, false);
+                    else if (typeof object.arrive_time_ms === "string")
+                        message.arrive_time_ms = parseInt(object.arrive_time_ms, 10);
+                    else if (typeof object.arrive_time_ms === "number")
+                        message.arrive_time_ms = object.arrive_time_ms;
+                    else if (typeof object.arrive_time_ms === "object")
+                        message.arrive_time_ms = new $util.LongBits(object.arrive_time_ms.low >>> 0, object.arrive_time_ms.high >>> 0).toNumber();
                 return message;
             };
 
@@ -47401,6 +47428,11 @@ export const simplegoactor = $root.simplegoactor = (() => {
                     object.lead_hero_id = 0;
                     object.troops = 0;
                     object.arrived = false;
+                    if ($util.Long) {
+                        let long = new $util.Long(0, 0, false);
+                        object.arrive_time_ms = options.longs === String ? long.toString() : options.longs === Number ? long.toNumber() : typeof BigInt !== "undefined" && options.longs === BigInt ? long.toBigInt() : long;
+                    } else
+                        object.arrive_time_ms = options.longs === String ? "0" : typeof BigInt !== "undefined" && options.longs === BigInt ? BigInt("0") : 0;
                 }
                 if (message.player_id != null && Object.hasOwnProperty.call(message, "player_id"))
                     if (typeof BigInt !== "undefined" && options.longs === BigInt)
@@ -47417,6 +47449,13 @@ export const simplegoactor = $root.simplegoactor = (() => {
                     object.troops = message.troops;
                 if (message.arrived != null && Object.hasOwnProperty.call(message, "arrived"))
                     object.arrived = message.arrived;
+                if (message.arrive_time_ms != null && Object.hasOwnProperty.call(message, "arrive_time_ms"))
+                    if (typeof BigInt !== "undefined" && options.longs === BigInt)
+                        object.arrive_time_ms = typeof message.arrive_time_ms === "number" ? BigInt(message.arrive_time_ms) : $util.Long.fromBits(message.arrive_time_ms.low >>> 0, message.arrive_time_ms.high >>> 0, false).toBigInt();
+                    else if (typeof message.arrive_time_ms === "number")
+                        object.arrive_time_ms = options.longs === String ? String(message.arrive_time_ms) : message.arrive_time_ms;
+                    else
+                        object.arrive_time_ms = options.longs === String ? $util.Long.prototype.toString.call(message.arrive_time_ms) : options.longs === Number ? new $util.LongBits(message.arrive_time_ms.low >>> 0, message.arrive_time_ms.high >>> 0).toNumber() : message.arrive_time_ms;
                 return object;
             };
 
@@ -47469,6 +47508,8 @@ export const simplegoactor = $root.simplegoactor = (() => {
              * @property {number|null} [total_troops] SlgRallyInfo total_troops
              * @property {number|null} [max_troops] SlgRallyInfo max_troops
              * @property {Array.<simplegoactor.client.ISlgRallyMemberInfo>|null} [members] SlgRallyInfo members
+             * @property {number|null} [leader_city_x] SlgRallyInfo leader_city_x
+             * @property {number|null} [leader_city_y] SlgRallyInfo leader_city_y
              */
 
             /**
@@ -47600,6 +47641,22 @@ export const simplegoactor = $root.simplegoactor = (() => {
             SlgRallyInfo.prototype.members = $util.emptyArray;
 
             /**
+             * SlgRallyInfo leader_city_x.
+             * @member {number} leader_city_x
+             * @memberof simplegoactor.client.SlgRallyInfo
+             * @instance
+             */
+            SlgRallyInfo.prototype.leader_city_x = 0;
+
+            /**
+             * SlgRallyInfo leader_city_y.
+             * @member {number} leader_city_y
+             * @memberof simplegoactor.client.SlgRallyInfo
+             * @instance
+             */
+            SlgRallyInfo.prototype.leader_city_y = 0;
+
+            /**
              * Creates a new SlgRallyInfo instance using the specified properties.
              * @function create
              * @memberof simplegoactor.client.SlgRallyInfo
@@ -47656,6 +47713,10 @@ export const simplegoactor = $root.simplegoactor = (() => {
                 if (message.members != null && message.members.length)
                     for (let i = 0; i < message.members.length; ++i)
                         $root.simplegoactor.client.SlgRallyMemberInfo.encode(message.members[i], writer.uint32(/* id 14, wireType 2 =*/114).fork(), q + 1).ldelim();
+                if (message.leader_city_x != null && Object.hasOwnProperty.call(message, "leader_city_x"))
+                    writer.uint32(/* id 15, wireType 0 =*/120).int32(message.leader_city_x);
+                if (message.leader_city_y != null && Object.hasOwnProperty.call(message, "leader_city_y"))
+                    writer.uint32(/* id 16, wireType 0 =*/128).int32(message.leader_city_y);
                 return writer;
             };
 
@@ -47764,6 +47825,14 @@ export const simplegoactor = $root.simplegoactor = (() => {
                             message.members.push($root.simplegoactor.client.SlgRallyMemberInfo.decode(reader, reader.uint32(), undefined, long + 1));
                             break;
                         }
+                    case 15: {
+                            message.leader_city_x = reader.int32();
+                            break;
+                        }
+                    case 16: {
+                            message.leader_city_y = reader.int32();
+                            break;
+                        }
                     default:
                         reader.skipType(tag & 7, long);
                         break;
@@ -47856,6 +47925,12 @@ export const simplegoactor = $root.simplegoactor = (() => {
                             return "members." + error;
                     }
                 }
+                if (message.leader_city_x != null && Object.hasOwnProperty.call(message, "leader_city_x"))
+                    if (!$util.isInteger(message.leader_city_x))
+                        return "leader_city_x: integer expected";
+                if (message.leader_city_y != null && Object.hasOwnProperty.call(message, "leader_city_y"))
+                    if (!$util.isInteger(message.leader_city_y))
+                        return "leader_city_y: integer expected";
                 return null;
             };
 
@@ -47948,6 +48023,10 @@ export const simplegoactor = $root.simplegoactor = (() => {
                         message.members[i] = $root.simplegoactor.client.SlgRallyMemberInfo.fromObject(object.members[i], long + 1);
                     }
                 }
+                if (object.leader_city_x != null)
+                    message.leader_city_x = object.leader_city_x | 0;
+                if (object.leader_city_y != null)
+                    message.leader_city_y = object.leader_city_y | 0;
                 return message;
             };
 
@@ -48004,6 +48083,8 @@ export const simplegoactor = $root.simplegoactor = (() => {
                         object.launch_time_ms = options.longs === String ? "0" : typeof BigInt !== "undefined" && options.longs === BigInt ? BigInt("0") : 0;
                     object.total_troops = 0;
                     object.max_troops = 0;
+                    object.leader_city_x = 0;
+                    object.leader_city_y = 0;
                 }
                 if (message.rally_id != null && Object.hasOwnProperty.call(message, "rally_id"))
                     if (typeof BigInt !== "undefined" && options.longs === BigInt)
@@ -48061,6 +48142,10 @@ export const simplegoactor = $root.simplegoactor = (() => {
                     for (let j = 0; j < message.members.length; ++j)
                         object.members[j] = $root.simplegoactor.client.SlgRallyMemberInfo.toObject(message.members[j], options, q + 1);
                 }
+                if (message.leader_city_x != null && Object.hasOwnProperty.call(message, "leader_city_x"))
+                    object.leader_city_x = message.leader_city_x;
+                if (message.leader_city_y != null && Object.hasOwnProperty.call(message, "leader_city_y"))
+                    object.leader_city_y = message.leader_city_y;
                 return object;
             };
 

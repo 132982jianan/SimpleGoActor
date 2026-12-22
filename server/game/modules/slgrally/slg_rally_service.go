@@ -11,6 +11,7 @@ import (
 	"simplegoactor/server/common/proto/rpcpb"
 	rallyactor "simplegoactor/server/game/modules/slgrally/actor"
 	"simplegoactor/server/game/modules/slgrally/manager"
+	rallymodel "simplegoactor/server/game/modules/slgrally/model"
 	"simplegoactor/server/game/modules/slgrallymgr"
 )
 
@@ -106,9 +107,9 @@ func (slgRallyService *SlgRallyService) CallSlgRallyActorCreate(allianceID int64
 }
 
 /*
-功能: CallSlgRallyActorJoin 同步调用指定 SlgRallyActor 执行盟友加入集结仲裁
+功能: CallSlgRallyActorJoin 同步调用指定 SlgRallyActor 执行盟友加入集结仲裁并返回队长集合点坐标
 */
-func (slgRallyService *SlgRallyService) CallSlgRallyActorJoin(rallyID int64, slgRallyJoinAsk *rpcpb.SlgRallyJoinAsk) (*clientpb.SlgRallyInfo, clientpb.ErrorCode) {
+func (slgRallyService *SlgRallyService) CallSlgRallyActorJoin(rallyID int64, slgRallyJoinAsk *rpcpb.SlgRallyJoinAsk) (*rallymodel.RallyJoinResult, clientpb.ErrorCode) {
 	// 1. 同步调用目标 SlgRallyActor 执行入队仲裁并校验返回状态
 	slgRallyJoinAnswer, err := actor.CallProto[*rpcpb.SlgRallyJoinAnswer](
 		rallyactor.SlgRallyActorID{RallyID: rallyID},
@@ -120,10 +121,31 @@ func (slgRallyService *SlgRallyService) CallSlgRallyActorJoin(rallyID int64, slg
 	if !slgRallyJoinAnswer.GetOk() {
 		return nil, clientpb.ErrorCode(slgRallyJoinAnswer.GetErrorCode())
 	}
-	// 2. 反序列化最新集结房间详情并返回
+	// 2. 反序列化最新集结房间详情并封装队长集合点主城坐标返回
 	var slgRallyInfo clientpb.SlgRallyInfo
 	_ = proto.Unmarshal(slgRallyJoinAnswer.GetPayloadRaw(), &slgRallyInfo)
-	return &slgRallyInfo, clientpb.ErrorCode_ERROR_CODE_OK
+	return &rallymodel.RallyJoinResult{
+		RallyInfo:      &slgRallyInfo,
+		LeaderCityX:    slgRallyJoinAnswer.GetLeaderCityX(),
+		LeaderCityY:    slgRallyJoinAnswer.GetLeaderCityY(),
+		LeaderPlayerID: slgRallyJoinAnswer.GetLeaderPlayerId(),
+	}, clientpb.ErrorCode_ERROR_CODE_OK
+}
+
+/*
+功能: PostSlgRallyActorLeave 异步通知指定 SlgRallyActor 移出中途撤军或落队失败的未抵达驰援成员
+*/
+func (slgRallyService *SlgRallyService) PostSlgRallyActorLeave(rallyID int64, playerID int64, troopID int64) {
+	if rallyID <= 0 || playerID <= 0 || !actor.HasDefaultActorManager() {
+		return
+	}
+	_ = actor.PostProto(
+		rallyactor.SlgRallyActorID{RallyID: rallyID},
+		&rpcpb.SlgRallyLeaveAsk{
+			PlayerId: playerID,
+			TroopId:  troopID,
+		},
+	)
 }
 
 /*
@@ -202,6 +224,13 @@ func (slgRallyService *SlgRallyService) HandleJoinRallyRoom(slgRallyActor *rally
 */
 func (slgRallyService *SlgRallyService) HandleMarkRallyMemberArrived(slgRallyActor *rallyactor.SlgRallyActor, slgRallyArriveAsk *rpcpb.SlgRallyArriveAsk) (*rpcpb.SlgRallyArriveAnswer, error) {
 	return slgRallyService.slgRallyManager.HandleMarkRallyMemberArrived(slgRallyActor, slgRallyArriveAsk)
+}
+
+/*
+功能: HandleLeaveRallyRoom Actor 邮箱回调：驰援成员中途撤军或落队失败移出未抵达记录
+*/
+func (slgRallyService *SlgRallyService) HandleLeaveRallyRoom(slgRallyActor *rallyactor.SlgRallyActor, slgRallyLeaveAsk *rpcpb.SlgRallyLeaveAsk) (*rpcpb.SlgRallyLeaveAnswer, error) {
+	return slgRallyService.slgRallyManager.HandleLeaveRallyRoom(slgRallyActor, slgRallyLeaveAsk)
 }
 
 /*

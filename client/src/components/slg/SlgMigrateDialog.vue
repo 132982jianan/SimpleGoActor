@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch, computed } from 'vue';
+import { ref, watch, computed, onUnmounted } from 'vue';
 import { useGameStore } from '../../stores/gameStore';
 import { useSlgStore } from '../../stores/slgStore';
 
@@ -8,17 +8,37 @@ const emit = defineEmits<{ (e: 'close'): void }>();
 
 const game = useGameStore();
 const slg = useSlgStore();
+const nowMs = ref(game.logicalNowMs());
+let tickTimer: number | null = null;
+
+function stopTimer() {
+  if (tickTimer !== null) {
+    window.clearInterval(tickTimer);
+    tickTimer = null;
+  }
+}
 
 watch(
   () => props.visible,
   (open) => {
-    if (open) void slg.fetchMigratePreview();
+    stopTimer();
+    if (!open) return;
+    nowMs.value = game.logicalNowMs();
+    tickTimer = window.setInterval(() => {
+      nowMs.value = game.logicalNowMs();
+    }, 1000);
+    void slg.fetchMigratePreview();
   },
+  { immediate: true },
 );
+
+onUnmounted(() => {
+  stopTimer();
+});
 
 const cooldownRemainSec = computed(() => {
   const end = slg.migratePreview?.cooldownEndMs || 0;
-  return Math.max(0, Math.ceil((end - game.logicalNowMs()) / 1000));
+  return Math.max(0, Math.ceil((end - nowMs.value) / 1000));
 });
 
 async function doMigrate(targetSectorId: number) {

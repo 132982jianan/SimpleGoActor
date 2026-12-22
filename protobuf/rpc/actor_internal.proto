@@ -397,13 +397,22 @@ message SlgMapSpeedupTroopAnswer {
 
 // 召回在外部队立即返城或触发战中强行脱战撤军
 message SlgMapRecallTroopAsk {
-  int64 player_id = 1;  // 玩家ID
-  int64 troop_id  = 2;  // 部队ID
+  int64 player_id  = 1;  // 玩家ID
+  int64 troop_id   = 2;  // 部队ID
+  bool  from_rally = 3;  // true 表示集结解散/踢人/发车迟到触发的召回（允许召回交接态部队）
 }
 message SlgMapRecallTroopAnswer {
   bool  ok          = 1;  // 是否成功
   int32 error_code  = 2;  // 错误码
   bytes payload_raw = 3;  // 序列化 clientpb.SlgTroopBrief
+}
+
+// 集结房间确认驰援成员抵达汇合后，从大地图摘除已入城合流的集结援军部队
+message SlgMapConsumeRallyTroopAsk {
+  int64 troop_id = 1;  // 驰援部队ID
+}
+message SlgMapConsumeRallyTroopAnswer {
+  bool ok = 1;  // 是否摘除成功
 }
 
 // 统计指定玩家当前在大地图上的在外部队总数（校验出征队列与迁城/迁服前置）
@@ -512,6 +521,7 @@ message SlgRallyCreateAsk {
   repeated int32    hero_ids          = 17; // 队长出征英雄列表
   map<int32, int32> units             = 18; // 队长出征兵种数量映射
   bytes             attr_snapshot_raw = 19; // 战斗属性快照 JSON
+  int64             leader_troop_id   = 20; // 队长集结出征预分配的部队ID（用于发车大军与统帅解锁）
 }
 message SlgRallyCreateAnswer {
   bool  ok          = 1;  // 是否创建成功
@@ -529,19 +539,33 @@ message SlgRallyJoinAsk {
   int32             home_city_x       = 6;  // 成员主城X
   int32             home_city_y       = 7;  // 成员主城Y
   bytes             attr_snapshot_raw = 8;  // 战斗属性快照 JSON
+  int64             troop_id          = 9;  // 驰援盟友在大地图行军的部队ID
 }
 message SlgRallyJoinAnswer {
-  bool  ok          = 1;  // 是否加入成功
-  int32 error_code  = 2;  // 错误码
-  bytes payload_raw = 3;  // 序列化 clientpb.SlgRallyInfo
+  bool  ok               = 1;  // 是否加入成功
+  int32 error_code       = 2;  // 错误码
+  bytes payload_raw      = 3;  // 序列化 clientpb.SlgRallyInfo
+  int32 leader_city_x    = 4;  // 队长主城 X 坐标（驰援部队行军终点）
+  int32 leader_city_y    = 5;  // 队长主城 Y 坐标（驰援部队行军终点）
+  int64 leader_player_id = 6;  // 队长玩家ID
 }
 
 // 集结参战成员部队抵达队长主城报到
 message SlgRallyArriveAsk {
   int64 player_id = 1;  // 抵达成员玩家ID
+  int64 troop_id  = 2;  // 抵达队长主城的驰援部队ID
 }
 message SlgRallyArriveAnswer {
   bool ok = 1;  // 是否登记抵达成功
+}
+
+// 驰援盟友在抵达前主动撤军或地图落队失败时从集结房间移出未抵达成员
+message SlgRallyLeaveAsk {
+  int64 player_id = 1;  // 撤军成员玩家ID
+  int64 troop_id  = 2;  // 对应驰援部队ID
+}
+message SlgRallyLeaveAnswer {
+  bool ok = 1;  // 是否移出成功
 }
 
 // 集结队长踢出指定成员或解散整场集结并全额退兵

@@ -146,6 +146,9 @@ async function submit() {
 
       <div class="modal-body">
         <div v-if="mode === 'rallyCreate'" class="section">
+          <div class="rally-tip">
+            发起后进入集结倒计时，盟友可从「战争/集结」派兵奔赴你的主城汇合；倒计时归零自动合成集结大军发车，战毕各回各家！
+          </div>
           <div class="sec-title">集结准备倒计时</div>
           <div class="preset-row">
             <button
@@ -157,6 +160,12 @@ async function submit() {
             >
               {{ sec < 60 ? `${sec}秒` : `${sec / 60}分钟` }}
             </button>
+          </div>
+        </div>
+
+        <div v-if="mode === 'rallyJoin'" class="section">
+          <div class="rally-tip">
+            部队将从你的主城出发，沿琥珀金色集结光轨行军至队长主城 ({{ targetX }}, {{ targetY }}) 汇合；倒计时结束前抵达即可随集结大军统一出征！
           </div>
         </div>
 
@@ -238,6 +247,16 @@ async function submit() {
 }
 .section {
   margin-bottom: 16px;
+}
+.rally-tip {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
 }
 .sec-title {
   font-size: 13px;

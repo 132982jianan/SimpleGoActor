@@ -43,8 +43,11 @@ func (slgMapActorHandler *SlgMapActorHandler) RegisterActorHandlers() {
 	//功能：（Game.PlayerActor -> Game.SlgMapActor）缩短行军部队剩余行程耗时。
 	actor.ProtoRequestSpawn[*rpcpb.SlgMapSpeedupTroopAsk, *rpcpb.SlgMapSpeedupTroopAnswer](mapBuilder, slgMapActorHandler.slgWorldService.HandleSpeedupMapTroop)
 
-	//功能：（Game.PlayerActor -> Game.SlgMapActor）召回单支行军、采集、扎营或参战部队返城。
+	//功能：（Game.PlayerActor / Game.SlgRallyActor -> Game.SlgMapActor）召回单支行军、采集、扎营或参战部队返城。
 	actor.ProtoRequestSpawn[*rpcpb.SlgMapRecallTroopAsk, *rpcpb.SlgMapRecallTroopAnswer](mapBuilder, slgMapActorHandler.slgWorldService.HandleRecallMapTroop)
+
+	//功能：（Game.SlgRallyActor -> Game.SlgMapActor）集结房间确认驰援成员抵达汇合后，从大地图摘除已入城的集结援军部队。
+	actor.ProtoRequest[*rpcpb.SlgMapConsumeRallyTroopAsk, *rpcpb.SlgMapConsumeRallyTroopAnswer](mapBuilder, slgMapActorHandler.slgWorldService.HandleConsumeMapRallyTroop)
 
 	//功能：（Game.PlayerActor -> Game.SlgMapActor）汇总全服王座、关隘与圣坛占领归属信息。
 	actor.ProtoRequestSpawn[*rpcpb.SlgMapWonderInfoAsk, *rpcpb.SlgMapWonderInfoAnswer](mapBuilder, slgMapActorHandler.slgWorldService.HandleQueryMapWonderInfo)

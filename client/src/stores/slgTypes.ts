@@ -246,6 +246,8 @@ export interface SlgRallyView {
   allianceId: string;
   leaderPlayerId: string;
   leaderName: string;
+  leaderCityX: number;
+  leaderCityY: number;
   targetObjId: string;
   targetName: string;
   targetX: number;
@@ -260,6 +262,7 @@ export interface SlgRallyView {
     leadHeroId: number;
     troops: number;
     arrived: boolean;
+    arriveTimeMs: number;
   }>;
 }
 
@@ -567,6 +570,8 @@ export function mapRallyInfo(raw: simplegoactor.client.ISlgRallyInfo): SlgRallyV
     allianceId: String(raw.alliance_id ?? '0'),
     leaderPlayerId: String(raw.leader_player_id ?? '0'),
     leaderName: raw.leader_name || '',
+    leaderCityX: Number(raw.leader_city_x ?? 0),
+    leaderCityY: Number(raw.leader_city_y ?? 0),
     targetObjId: String(raw.target_obj_id ?? '0'),
     targetName: raw.target_name || '',
     targetX: Number(raw.target_x ?? 0),
@@ -581,6 +586,7 @@ export function mapRallyInfo(raw: simplegoactor.client.ISlgRallyInfo): SlgRallyV
       leadHeroId: Number(m.lead_hero_id ?? 0),
       troops: Number(m.troops ?? 0),
       arrived: Boolean(m.arrived),
+      arriveTimeMs: Number(m.arrive_time_ms ?? 0),
     })),
   };
 }
