@@ -85,6 +85,23 @@ export const useSlgStore = defineStore('slg', () => {
     const pid = useGameStore().myPlayerId;
     return troopsList.value.filter((t) => t.ownerPlayerId === pid);
   });
+  const myParticipatingRallies = computed(() => {
+    const pid = useGameStore().myPlayerId;
+    if (!pid) return [];
+    return rallies.value.filter(
+      (r) => r.state === 1 && r.members.some((m) => m.playerId === pid),
+    );
+  });
+  const myAllyRallyArmies = computed(() => {
+    const game = useGameStore();
+    if (!game.myAllianceId) return [];
+    return troopsList.value.filter(
+      (t) =>
+        t.marchType === 7 &&
+        t.guildId === game.myAllianceId &&
+        t.ownerPlayerId !== game.myPlayerId,
+    );
+  });
 
   function resetWorldState(): void {
     city.value = null;
@@ -889,6 +906,8 @@ export const useSlgStore = defineStore('slg', () => {
     linesList,
     battlesList,
     myTroops,
+    myParticipatingRallies,
+    myAllyRallyArmies,
     resetWorldState,
     requestFocus,
     handleSlgPush,

@@ -5,6 +5,7 @@ import {
   type SlgMacroMapView,
   type SlgMapObjView,
   type SlgMarchLineView,
+  type SlgRallyView,
   type SlgTilePosView,
   type SlgTroopView,
 } from '../stores/slgTypes'
@@ -89,6 +90,7 @@ export interface SlgRenderInput {
   troops: SlgTroopView[]
   troopSyncAtMs?: Record<string, number>
   lines: SlgMarchLineView[]
+  rallies?: SlgRallyView[]
   battles: SlgBattleRenderFrame[]
   macro: SlgMacroMapView | null
   sprites: SlgSpriteAtlas
@@ -206,6 +208,7 @@ export function renderSlgWorldFrame(input: SlgRenderInput) {
       renderGridCoordsBaseLayer(input)
     }
     renderWorldSceneryAndObjectsLayer(input)
+    renderPreparingRalliesLayer(input)
     renderMarchLinesLayer(input, smoothPoses)
     renderTroopsLayer(input, smoothPoses)
     renderBattleVfxLayer(input)
@@ -1295,6 +1298,84 @@ function resolveSmoothTroopPoses(input: SlgRenderInput): Map<string, SmoothTroop
     }
   }
   return result
+}
+
+/**
+ * Layer 3.5: 集结准备期地图标示（队长主城金色脉冲集结光环 + 悬浮倒计时集结旗标 + 指向目标的金色虚线预览轨迹）
+ */
+function renderPreparingRalliesLayer(input: SlgRenderInput) {
+  const { ctx, width, height, camera, rallies, nowMs } = input
+  if (!rallies || rallies.length === 0) return
+  const z = camera.zoom
+  const estServerNow = Date.now() + (input.serverTimeOffsetMs ?? 0)
+
+  for (const r of rallies) {
+    if (r.state !== 1) continue
+    if (r.leaderCityX <= 0 && r.leaderCityY <= 0) continue
+
+    const startPt = worldToScreen(r.leaderCityX, r.leaderCityY, camera, width, height)
+    const endPt = worldToScreen(r.targetX, r.targetY, camera, width, height)
+
+    // 1) 从队长主城指向集结目标的流动琥珀金虚线预览线 + 目标锁定脉冲环
+    ctx.save()
+    ctx.beginPath()
+    ctx.moveTo(startPt.sx, startPt.sy)
+    ctx.lineTo(endPt.sx, endPt.sy)
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.28)'
+    ctx.lineWidth = Math.max(3, 5.5 * z)
+    ctx.setLineDash([12 * Math.max(0.6, z), 10 * Math.max(0.6, z)])
+    ctx.lineDashOffset = -(nowMs * 0.04) % (22 * Math.max(0.6, z))
+    ctx.stroke()
+
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)'
+    ctx.lineWidth = Math.max(1.5, 2.4 * z)
+    ctx.stroke()
+    ctx.setLineDash([])
+
+    const targetPulse = 1 + Math.sin(nowMs * 0.007) * 0.14
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.9)'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.ellipse(endPt.sx, endPt.sy, 22 * Math.min(z, 1.2) * targetPulse, 12 * Math.min(z, 1.2) * targetPulse, 0, 0, Math.PI * 2)
+    ctx.stroke()
+
+    // 2) 队长主城脚底金色集结脉冲光环
+    const haloPulse = 1 + Math.sin(nowMs * 0.006) * 0.1
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.88)'
+    ctx.lineWidth = Math.max(2, 2.8 * z)
+    ctx.beginPath()
+    ctx.ellipse(startPt.sx, startPt.sy + 4 * z, 42 * z * haloPulse, 22 * z * haloPulse, 0, 0, Math.PI * 2)
+    ctx.stroke()
+
+    // 3) 队长主城上方悬浮实时倒计时集结旗标
+    if (startPt.sx >= -160 && startPt.sx <= width + 160 && startPt.sy >= -120 && startPt.sy <= height + 120) {
+      const remainSec = Math.max(0, Math.ceil((r.launchTimeMs - estServerNow) / 1000))
+      const label = remainSec > 0
+        ? `🚩 集结 ${remainSec}s · ${r.totalTroops}/${r.maxTroops}`
+        : `🚩 集结大军发车中...`
+      const fontSize = Math.max(10, Math.round(12 * Math.min(z, 1.15)))
+      ctx.font = `700 ${fontSize}px "Microsoft YaHei", system-ui, sans-serif`
+      const textW = ctx.measureText(label).width
+      const pillW = textW + 18
+      const pillH = fontSize + 10
+      const bx = startPt.sx - pillW * 0.5
+      const by = startPt.sy - 68 * Math.max(0.65, z) - pillH
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)'
+      ctx.strokeStyle = '#fbbf24'
+      ctx.lineWidth = 1.6
+      ctx.beginPath()
+      ctx.roundRect(bx, by, pillW, pillH, 999)
+      ctx.fill()
+      ctx.stroke()
+
+      ctx.fillStyle = '#fde68a'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(label, startPt.sx, by + pillH * 0.5 + 0.5)
+    }
+    ctx.restore()
+  }
 }
 
 /**

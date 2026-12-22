@@ -6,6 +6,7 @@ import {
   SlgMarchType,
   SlgMapObjType,
   type SlgMapObjView,
+  type SlgRallyView,
   type SlgTroopView,
 } from '../../stores/slgTypes';
 import {
@@ -109,6 +110,8 @@ const marchModal = ref({
 const jumpX = ref(300);
 const jumpY = ref(300);
 const clockText = ref('');
+const logicalNowMs = ref(game.logicalNowMs());
+let lastRallyExpireRefreshMs = 0;
 
 // 精灵图集
 const sprites: SlgSpriteAtlas = {};
@@ -286,6 +289,7 @@ function renderLoop(nowMs: number) {
         troops: slg.troopsList,
         troopSyncAtMs: slg.troopSyncAtMs,
         lines: slg.linesList,
+        rallies: slg.rallies,
         battles: slg.battlesList,
         macro: slg.macroMap,
         sprites,
@@ -339,8 +343,18 @@ onMounted(() => {
   }
 
   clockTimer = window.setInterval(() => {
-    const d = new Date(game.logicalNowMs());
+    const cur = game.logicalNowMs();
+    logicalNowMs.value = cur;
+    const d = new Date(cur);
     clockText.value = d.toTimeString().slice(0, 8);
+    if (
+      game.myAllianceId &&
+      slg.rallies.some((r) => r.state === 1 && cur >= r.launchTimeMs) &&
+      Date.now() - lastRallyExpireRefreshMs >= 2000
+    ) {
+      lastRallyExpireRefreshMs = Date.now();
+      void slg.fetchRallies();
+    }
   }, 500);
 
   if (game.myAllianceId) {
@@ -550,6 +564,14 @@ function openRallyJoin(rallyId: string, targetName: string, x: number, y: number
   };
 }
 
+function rallyRemainSec(launchTimeMs: number): number {
+  return Math.max(0, Math.ceil((launchTimeMs - logicalNowMs.value) / 1000));
+}
+
+function myRallyMember(rally: SlgRallyView) {
+  return rally.members.find((m) => m.playerId === game.myPlayerId) ?? null;
+}
+
 function onMarchSubmitted() {
   if (marchModal.value.mode === 'rallyJoin' && slg.city) {
     focusOn(slg.city.cityX, slg.city.cityY, 0.95);
@@ -678,9 +700,57 @@ function isStrategicBuilding(objType: number): boolean {
         </div>
       </div>
 
-      <!-- 己方活跃部队列表 -->
-      <div v-if="slg.myTroops.length > 0" class="mini-panel">
-        <div class="panel-t">⚔️ 我的在外部队 ({{ slg.myTroops.length }})</div>
+      <!-- 己方活跃部队与参与中的集结队列 -->
+      <div
+        v-if="slg.myParticipatingRallies.length > 0 || slg.myTroops.length > 0 || slg.myAllyRallyArmies.length > 0"
+        class="mini-panel"
+      >
+        <div class="panel-t">
+          ⚔️ 我的在外部队 ({{ slg.myParticipatingRallies.length + slg.myTroops.length + slg.myAllyRallyArmies.length }})
+        </div>
+
+        <!-- 集结准备队列（队长待命 / 盟友驰援或已入城待命） -->
+        <div v-for="r in slg.myParticipatingRallies" :key="`rally-${r.rallyId}`" class="troop-item rally-queue-item">
+          <div
+            class="tr-head"
+            @click="focusOn(r.leaderCityX > 0 ? r.leaderCityX : r.targetX, r.leaderCityY > 0 ? r.leaderCityY : r.targetY, 1.15)"
+          >
+            <strong>🚩 集结 · {{ r.targetName }}</strong>
+            <span class="rally-cd-pill">
+              {{ rallyRemainSec(r.launchTimeMs) > 0 ? `${rallyRemainSec(r.launchTimeMs)}s 发车` : '发车中...' }}
+            </span>
+          </div>
+          <div class="tr-sub">
+            {{
+              r.leaderPlayerId === game.myPlayerId
+                ? '👑 队长待命'
+                : myRallyMember(r)?.arrived
+                  ? '✓ 已入队长城待命'
+                  : '🏃 驰援队长城中'
+            }}
+            · 我方 {{ (myRallyMember(r)?.troops ?? 0).toLocaleString() }} / 总 {{ r.totalTroops.toLocaleString() }}
+          </div>
+          <div class="tr-ops">
+            <button
+              v-if="r.leaderCityX > 0 || r.leaderCityY > 0"
+              class="slg-btn-secondary mini"
+              @click="focusOn(r.leaderCityX, r.leaderCityY, 1.15)"
+            >
+              队长城
+            </button>
+            <button class="slg-btn-secondary mini" @click="focusOn(r.targetX, r.targetY, 1.15)">目标</button>
+            <button class="slg-btn-secondary mini" @click="showWarModal = true">详情</button>
+            <button
+              v-if="r.leaderPlayerId === game.myPlayerId"
+              class="slg-btn-danger mini"
+              @click="slg.kickOrCancelRally(r.rallyId, true)"
+            >
+              解散
+            </button>
+          </div>
+        </div>
+
+        <!-- 大地图上的己方行军/采集/战斗部队 -->
         <div v-for="tr in slg.myTroops" :key="tr.troopId" class="troop-item">
           <div class="tr-head" @click="focusOn(tr.curX / 100, tr.curY / 100, 1.25); selectedTroopId = tr.troopId">
             <strong>
@@ -698,6 +768,17 @@ function isStrategicBuilding(objType: number): boolean {
             <button v-if="!isRallyMarchType(tr.marchType)" class="slg-btn-secondary mini" @click="redirectModeTroopId = tr.troopId">改道</button>
             <button class="slg-btn-secondary mini" @click="slg.speedupMarch(tr.troopId)">加速</button>
             <button class="slg-btn-danger mini" @click="slg.recallMarch(tr.troopId)">撤军</button>
+          </div>
+        </div>
+
+        <!-- 同盟已发车集结大军（供参战盟友实时追踪集结大军位置与兵力） -->
+        <div v-for="tr in slg.myAllyRallyArmies" :key="`ally-rally-${tr.troopId}`" class="troop-item rally-queue-item">
+          <div class="tr-head" @click="focusOn(tr.curX / 100, tr.curY / 100, 1.25); selectedTroopId = tr.troopId">
+            <strong>🚩 {{ tr.ownerName }}</strong>
+            <span>兵力 {{ tr.currentTroops }}/{{ tr.maxTroops }}</span>
+          </div>
+          <div class="tr-ops">
+            <button class="slg-btn-secondary mini" @click="focusOn(tr.curX / 100, tr.curY / 100, 1.25)">追踪大军</button>
           </div>
         </div>
       </div>
@@ -1080,15 +1161,34 @@ function isStrategicBuilding(objType: number): boolean {
   flex-direction: column;
   gap: 5px;
 }
+.rally-queue-item {
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  background: rgba(45, 34, 15, 0.62);
+}
+.rally-cd-pill {
+  font-size: 11px;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.25);
+  padding: 1px 6px;
+  border-radius: 99px;
+  white-space: nowrap;
+}
+.tr-sub {
+  font-size: 11px;
+  color: var(--text-dim);
+}
 .tr-head {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  gap: 6px;
   cursor: pointer;
   color: var(--gold-bright);
 }
 .tr-ops {
   display: flex;
   gap: 4px;
+  flex-wrap: wrap;
 }
 .mini {
   padding: 4px 8px;
