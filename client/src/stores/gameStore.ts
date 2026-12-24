@@ -248,7 +248,17 @@ export const useGameStore = defineStore('game', () => {
   const myRankEntry = ref<RankEntryView | null>(null);
   const currentRankType = ref(1);
   const chatMessages = ref<Record<number, ChatMessageView[]>>({ 1: [], 2: [], 3: [] });
+  const marqueeText = ref('');
+  let marqueeTimer = 0;
   const clusterStatus = ref<ClusterStatusResponse | null>(null);
+
+  function showMarquee(text: string, durationMs = 12000) {
+    marqueeText.value = text;
+    if (marqueeTimer) window.clearTimeout(marqueeTimer);
+    marqueeTimer = window.setTimeout(() => {
+      marqueeText.value = '';
+    }, durationMs);
+  }
 
   const myPlayerId = computed(() => brief.value?.playerId || '');
   const myAllianceId = computed(() => {
@@ -375,6 +385,9 @@ export const useGameStore = defineStore('game', () => {
                 ...chatMessages.value,
                 [m.channel]: [...arr.slice(-79), m],
               };
+              if (m.msgId.startsWith('bulletin-') || m.senderName === '【系统公告】') {
+                showMarquee(`📢 ${m.content}`);
+              }
             }
           }
           break;
@@ -927,6 +940,7 @@ export const useGameStore = defineStore('game', () => {
     myRankEntry,
     currentRankType,
     chatMessages,
+    marqueeText,
     clusterStatus,
     myPlayerId,
     myAllianceId,

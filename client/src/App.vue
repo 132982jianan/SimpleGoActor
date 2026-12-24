@@ -9,6 +9,12 @@ const store = useGameStore();
 <template>
   <div class="app-shell">
     <transition name="toast">
+      <div v-if="store.marqueeText" class="global-marquee">
+        <div class="marquee-track">{{ store.marqueeText }}</div>
+      </div>
+    </transition>
+
+    <transition name="toast">
       <div v-if="store.toastMessage" class="global-toast">
         {{ store.toastMessage }}
       </div>
@@ -34,6 +40,41 @@ const store = useGameStore();
   height: 100vh;
   overflow: hidden;
   position: relative;
+}
+
+.global-marquee {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1250;
+  width: min(680px, 86vw);
+  overflow: hidden;
+  background: linear-gradient(90deg, rgba(15, 23, 42, 0.92), rgba(120, 53, 15, 0.94), rgba(15, 23, 42, 0.92));
+  border: 1px solid rgba(251, 191, 36, 0.7);
+  border-radius: 999px;
+  padding: 6px 18px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.marquee-track {
+  display: inline-block;
+  white-space: nowrap;
+  color: #fde68a;
+  font-size: 13px;
+  font-weight: 700;
+  padding-left: 100%;
+  animation: marquee-scroll 11s linear infinite;
+}
+
+@keyframes marquee-scroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-100%);
+  }
 }
 
 .global-toast {

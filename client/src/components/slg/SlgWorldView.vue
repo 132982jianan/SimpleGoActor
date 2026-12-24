@@ -26,6 +26,7 @@ import SlgKvkDialog from './SlgKvkDialog.vue';
 import AllianceModal from '../panels/AllianceModal.vue';
 import BagModal from '../panels/BagModal.vue';
 import MailModal from '../panels/MailModal.vue';
+import BulletinModal from '../panels/BulletinModal.vue';
 import RankModal from '../panels/RankModal.vue';
 import ChatDrawer from '../panels/ChatDrawer.vue';
 import GmDebugDrawer from '../panels/GmDebugDrawer.vue';
@@ -79,6 +80,7 @@ const showWarModal = ref(false);
 const showAllianceModal = ref(false);
 const showBagModal = ref(false);
 const showMailModal = ref(false);
+const showBulletinModal = ref(false);
 const showRankModal = ref(false);
 const showMigrateModal = ref(false);
 const showKvkModal = ref(false);
@@ -938,6 +940,7 @@ function isStrategicBuilding(objType: number): boolean {
         ✉️ 邮件
         <span v-if="game.unreadMailCount > 0" class="red-dot">{{ game.unreadMailCount }}</span>
       </button>
+      <button class="dock-btn" @click="showBulletinModal = true">📢 公告</button>
       <button class="dock-btn" @click="showRankModal = true">🏆 排行</button>
       <button class="dock-btn" @click="showMigrateModal = true">🌍 迁服</button>
       <button class="dock-btn kvk-btn" @click="showKvkModal = true">🔥 KvK</button>
@@ -979,6 +982,11 @@ function isStrategicBuilding(objType: number): boolean {
     <AllianceModal :visible="showAllianceModal" @close="showAllianceModal = false" />
     <BagModal :visible="showBagModal" @close="showBagModal = false" />
     <MailModal :visible="showMailModal" @close="showMailModal = false" />
+    <BulletinModal
+      :visible="showBulletinModal"
+      :sector-id="game.currentServerId"
+      @close="showBulletinModal = false"
+    />
     <RankModal :visible="showRankModal" @close="showRankModal = false" />
     <ChatDrawer :visible="showChatDrawer" @close="showChatDrawer = false" />
     <GmDebugDrawer :visible="showGmModal" @close="showGmModal = false" />

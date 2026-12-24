@@ -1,11 +1,24 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useGameStore } from '../stores/gameStore';
+import { fetchBulletins } from '../net/portalApi';
+import BulletinModal from './panels/BulletinModal.vue';
 
 const store = useGameStore();
 const quickAccounts = ['alice', 'bob', 'charlie', 'david'];
 const selectedSectorId = ref<number>(0);
 const showAllSectors = ref(false);
+const showBulletinModal = ref(false);
+const activeBulletinCount = ref(0);
+
+onMounted(async () => {
+  try {
+    const resp = await fetchBulletins(0);
+    activeBulletinCount.value = resp.items?.length ?? 0;
+  } catch {
+    // 忽略登录页预拉取失败，点开公告弹窗仍可手动刷新
+  }
+});
 
 // 每次拉取到新的服务器列表后，优先自动选中该账号已有角色的区服（其次默认 1 服）
 watch(
@@ -47,6 +60,11 @@ function chooseSector(sectorId: number) {
 <template>
   <div class="login-page">
     <div class="login-card" :class="{ compact: store.loginStage === 'account' }">
+      <button type="button" class="bulletin-corner-btn" @click="showBulletinModal = true">
+        📢 公告
+        <span v-if="activeBulletinCount > 0" class="bulletin-badge">{{ activeBulletinCount }}</span>
+      </button>
+
       <div class="brand-header">
         <div class="brand-badge">SimpleGoActor · 一服一进程 SLG</div>
         <h1>万国争霸 · 分布式 SLG 战区</h1>
@@ -210,6 +228,12 @@ function chooseSector(sectorId: number) {
         </div>
       </div>
     </div>
+
+    <BulletinModal
+      :visible="showBulletinModal"
+      :sector-id="selectedSector?.sectorId"
+      @close="showBulletinModal = false"
+    />
   </div>
 </template>
 
@@ -228,6 +252,7 @@ function chooseSector(sectorId: number) {
 }
 
 .login-card {
+  position: relative;
   width: min(860px, 96vw);
   background: rgba(18, 24, 36, 0.94);
   border: 1px solid var(--border-gold);
@@ -235,6 +260,44 @@ function chooseSector(sectorId: number) {
   padding: 28px 32px;
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
   transition: width 0.2s ease;
+}
+
+.bulletin-corner-btn {
+  position: absolute;
+  top: 16px;
+  right: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(229, 185, 99, 0.14);
+  border: 1px solid var(--border-gold);
+  color: var(--gold-bright);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.bulletin-corner-btn:hover {
+  background: rgba(229, 185, 99, 0.26);
+  transform: translateY(-1px);
+}
+
+.bulletin-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .login-card.compact {

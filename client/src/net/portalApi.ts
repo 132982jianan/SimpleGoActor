@@ -144,6 +144,42 @@ export async function gmPlayerGrant(params: {
   return data as { ok: boolean; serverId: number; message: string };
 }
 
+export interface PublicBulletinItem {
+  bulletinId: number;
+  type: number;
+  title: string;
+  content: string;
+  weight: number;
+  beginTime: number;
+  endTime: number;
+  duration: number;
+  position: number[];
+}
+
+export interface PublicBulletinsResponse {
+  serverTimeMs: number;
+  items: PublicBulletinItem[];
+}
+
+/**
+ * 公开公告协议：GET /api/bulletins 拉取当前生效中的登录公告或滚屏公告
+ */
+export async function fetchBulletins(type?: number, sectorId?: number): Promise<PublicBulletinsResponse> {
+  const params = new URLSearchParams();
+  if (type && type > 0) params.set('type', String(type));
+  if (sectorId && sectorId > 0) params.set('sectorId', String(sectorId));
+  const query = params.toString();
+  const resp = await fetch(`/api/bulletins${query ? `?${query}` : ''}`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data.message || `获取公告失败（HTTP ${resp.status}）`);
+  }
+  return data as PublicBulletinsResponse;
+}
+
 /**
  * GM：查询 8 容器集群健康与实时大地图负载
  */
