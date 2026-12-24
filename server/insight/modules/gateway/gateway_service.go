@@ -13,6 +13,7 @@ import (
 	authcontroller "simplegoactor/server/insight/modules/auth/controller"
 	blockcontroller "simplegoactor/server/insight/modules/block/controller"
 	bulletincontroller "simplegoactor/server/insight/modules/bulletin/controller"
+	cfgcontroller "simplegoactor/server/insight/modules/cfgcenter/controller"
 	etcdcontroller "simplegoactor/server/insight/modules/etcdadmin/controller"
 	"simplegoactor/server/insight/modules/gateway/httputil"
 	mailcontroller "simplegoactor/server/insight/modules/mail/controller"
@@ -29,6 +30,7 @@ Insight 运维后台 HTTP 网关服务（统一注册 /api/admin/* 全部控制�
 type GatewayService struct {
 	appConfig             *config.AppConfig                       `inject:""` //读取 HTTP 监听端口与静态产物目录配置
 	authController        *authcontroller.AuthController          `inject:""` //注册认证、GM 用户管理与审计日志路由
+	cfgCenterController   *cfgcontroller.CfgCenterController      `inject:""` //注册配置中心命名空间、发布、历史、监听与导入导出路由
 	etcdAdminController   *etcdcontroller.EtcdAdminController     `inject:""` //注册 etcd 可视化浏览与读写路由
 	nodeStatusController  *nodecontroller.NodeStatusController    `inject:""` //注册全集群节点健康与 Actor 监控路由
 	opsController         *opscontroller.OpsController            `inject:""` //注册逻辑时钟、KvK 赛程与联盟热备路由接口
@@ -64,6 +66,7 @@ func (gatewayService *GatewayService) Init() error {
 	serveMux.HandleFunc("/health", gatewayService.handleHealth)
 
 	gatewayService.authController.RegisterRoutes(serveMux)
+	gatewayService.cfgCenterController.RegisterRoutes(serveMux)
 	gatewayService.etcdAdminController.RegisterRoutes(serveMux)
 	gatewayService.nodeStatusController.RegisterRoutes(serveMux)
 	gatewayService.opsController.RegisterRoutes(serveMux)

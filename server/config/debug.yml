@@ -1,0 +1,5 @@
+gm_api_enable: true
+gm_cmd_enable: true
+protocol_detail_log_enable: false
+protocol_detail_log_size: 1024
+battle_debug_log_enable: false

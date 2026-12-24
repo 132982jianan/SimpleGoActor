@@ -3,8 +3,9 @@
     <div class="page-toolbar">
       <el-input v-model="filter.operator" placeholder="操作人" style="width: 140px" clearable />
       <el-select v-model="filter.module" placeholder="全部模块" style="width: 150px" clearable>
+        <el-option value="config" label="config (配置中心)" />
         <el-option value="auth" label="auth (认证)" />
-        <el-option value="etcd" label="etcd (配置)" />
+        <el-option value="etcd" label="etcd (键值浏览)" />
         <el-option value="clock" label="clock (时钟)" />
         <el-option value="kvk" label="kvk (赛程)" />
         <el-option value="alliance_routing" label="alliance_routing" />

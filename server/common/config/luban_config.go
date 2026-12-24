@@ -45,9 +45,10 @@ func Tables() *xls.Tables {
 全局 Luban 策划配置表加载与热重载服务
 */
 type ConfigService struct {
-	mu      sync.Mutex  //保护内部并发结构读写的互斥锁或读写锁
-	jsonDir string      //Luban 导出的 JSON 数值表磁盘目录路径
-	tables  *xls.Tables //Luban 全量策划数值表聚合访问入口
+	appConfig *AppConfig  `inject:"optional"` //读取 deploy.yml 托管的策划表外挂目录 luban_json_dir
+	mu        sync.Mutex                      //保护内部并发结构读写的互斥锁或读写锁
+	jsonDir   string                          //Luban 导出的 JSON 数值表磁盘目录路径
+	tables    *xls.Tables                     //Luban 全量策划数值表聚合访问入口
 }
 
 /*
@@ -166,9 +167,12 @@ func (configService *ConfigService) loadTableJSON(tableName string) ([]map[strin
 功能: readTableBytes 读取 Luban 配置表原始字节流用于解析加载
 */
 func (configService *ConfigService) readTableBytes(fileName string) ([]byte, string, error) {
-	candidates := make([]string, 0, 3)
+	candidates := make([]string, 0, 4)
 	if configService.jsonDir != "" {
 		candidates = append(candidates, filepath.Join(configService.jsonDir, fileName))
+	}
+	if configService.appConfig != nil && configService.appConfig.Deploy.LubanJSONDir != "" {
+		candidates = append(candidates, filepath.Join(configService.appConfig.Deploy.LubanJSONDir, fileName))
 	}
 	candidates = append(candidates,
 		filepath.Join("config", "json", fileName),

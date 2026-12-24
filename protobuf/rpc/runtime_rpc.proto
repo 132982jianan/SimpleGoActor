@@ -8,6 +8,8 @@ option go_package = "simplegoactor/server/common/proto/rpcpb;rpcpb";
 service NodeRuntimeRpcService {
   // 查询当前节点的运行时指标（内存、Goroutine 与各 ActorGroup 统计）
   rpc GetRuntimeStats(NodeGetRuntimeStatsAsk) returns (NodeGetRuntimeStatsAnswer);
+  // 查询当前节点所有已加载/监听的配置中心快照（对标 Nacos 监听查询）
+  rpc GetConfigSnapshots(NodeGetConfigSnapshotsAsk) returns (NodeGetConfigSnapshotsAnswer);
 }
 
 message NodeGetRuntimeStatsAsk {
@@ -35,4 +37,33 @@ message NodeGetRuntimeStatsAnswer {
   int32                          total_actors        = 10;  // 存活 Actor 总数
   int64                          total_mailbox_depth = 11;  // 邮箱积压消息总数
   repeated ActorGroupRuntimeStat actor_groups        = 12;  // 各 Actor 分组明细
+}
+
+message NodeGetConfigSnapshotsAsk {
+  string namespace = 1; // 可选过滤命名空间（空返回全部）
+  string group     = 2; // 可选过滤分组
+  string data_id   = 3; // 可选过滤指定 dataId
+}
+
+message NodeConfigSnapshotItem {
+  string namespace      = 1;  // 命名空间
+  string group          = 2;  // 实际生效分组（DEFAULT_GROUP 或 overrideGroup）
+  string data_id        = 3;  // 配置文件名（如 debug.yml）
+  string source         = 4;  // 当前生效来源：etcd | local | embed
+  string active_md5     = 5;  // 当前生效内容 MD5
+  int64  mod_revision   = 6;  // etcd ModRevision（本地兜底时为 0）
+  bool   hot_reloadable = 7;  // 是否已订阅 Watch 热更新
+  int64  last_reload_ms = 8;  // 最后一次加载/热更时间戳（毫秒）
+  string last_error     = 9;  // 最近一次热更解析/校验失败原因（正常为空）
+}
+
+message NodeGetConfigSnapshotsAnswer {
+  string                          node_kind      = 1; // 节点类型
+  int32                           node_id        = 2; // 节点槽位 ID
+  int32                           server_id      = 3; // 业务服号
+  string                          process_name   = 4; // 可读进程名
+  string                          namespace      = 5; // 节点所属命名空间
+  string                          default_group  = 6; // 节点默认分组
+  string                          override_group = 7; // 节点专属覆写分组
+  repeated NodeConfigSnapshotItem items          = 8; // 本节点已加载/监听的配置快照列表
 }

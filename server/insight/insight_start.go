@@ -11,6 +11,9 @@ import (
 	"simplegoactor/server/insight/modules/bulletin"
 	bulletincontroller "simplegoactor/server/insight/modules/bulletin/controller"
 	bulletinmanager "simplegoactor/server/insight/modules/bulletin/manager"
+	"simplegoactor/server/insight/modules/cfgcenter"
+	cfgcontroller "simplegoactor/server/insight/modules/cfgcenter/controller"
+	cfgmanager "simplegoactor/server/insight/modules/cfgcenter/manager"
 	"simplegoactor/server/insight/modules/etcdadmin"
 	etcdcontroller "simplegoactor/server/insight/modules/etcdadmin/controller"
 	etcdmanager "simplegoactor/server/insight/modules/etcdadmin/manager"
@@ -45,6 +48,15 @@ func Init(container *di.Container) {
 		&authmanager.GmAuthManager{},     //默认超管引导、BCrypt+HS256 JWT+Session 双重鉴权与账号管理
 		&auth.AuthService{},              //Insight 认证与审计领域对外唯一服务入口
 		&authcontroller.AuthController{}, //提供 /api/admin/auth/*、/users/*、/audit/logs 路由
+
+		////////// 配置中心管控领域（7）//////////
+		&cfgmanager.CfgNamespaceManager{},    //管理多命名空间引导、CRUD 与实时配置数统计
+		&cfgmanager.CfgItemManager{},         //执行读时融合查询、Schema 强校验、CAS 发布、模板启用与删除
+		&cfgmanager.CfgHistoryManager{},      //管理永久历史版本快照查询与一键回滚/误删恢复
+		&cfgmanager.CfgListenerManager{},     //按需并发 gRPC 采集全集群在线节点配置监听与一致率
+		&cfgmanager.CfgTransferManager{},     //提供 ZIP 导出、ZIP/YAML 批量导入与跨命名空间克隆
+		&cfgcenter.CfgCenterService{},        //配置中心领域对外唯一服务入口与内置 public 命名空间引导
+		&cfgcontroller.CfgCenterController{}, //提供 /api/admin/config/* 全套配置中心 HTTP 路由
 
 		////////// etcd 可视化管理领域（3）//////////
 		&etcdmanager.EtcdAdminManager{},      //复用内置 EtcdService 与按需外部拨号，组装目录树并带审计读写

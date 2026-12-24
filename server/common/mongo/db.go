@@ -39,6 +39,9 @@ const (
 	CollectionGmSession      = "db_gm_session"       //GM 后台在线会话吊销表集合
 	CollectionGmOperationLog = "db_gm_operation_log" //GM 后台关键操作审计日志集合
 	CollectionGmMailTask     = "db_gm_mail_task"     //GM 定时/定向/全服系统邮件调度任务集合
+	CollectionCfgNamespace   = "db_cfg_namespace"    //配置中心命名空间主档集合
+	CollectionCfgItem        = "db_cfg_item"         //配置中心配置项元数据集合
+	CollectionCfgHistory     = "db_cfg_history"      //配置中心完整发布历史快照集合
 )
 
 /*
@@ -74,6 +77,9 @@ type DbRegistry struct {
 	DbGmSession      *DbCollection[string, db.DbGmSession]    //GM 后台在线会话集合句柄
 	DbGmOperationLog *DbCollection[int64, db.DbGmOperationLog] //GM 后台操作审计日志集合句柄
 	DbGmMailTask     *DbCollection[int64, db.DbGmMailTask]     //GM 系统邮件调度任务集合句柄
+	DbCfgNamespace   *DbCollection[string, db.DbCfgNamespace] //配置中心命名空间集合句柄
+	DbCfgItem        *DbCollection[string, db.DbCfgItem]      //配置中心配置项元数据集合句柄
+	DbCfgHistory     *DbCollection[int64, db.DbCfgHistory]    //配置中心发布历史快照集合句柄
 }
 
 // Db 全局 MongoDB 集合单例，在 MongoService.Init 阶段按节点角色完成分库挂载
@@ -268,10 +274,15 @@ func initScopedCollections(
 		Db.DbGmSession = NewDbCollection[string, db.DbGmSession](insightDB, CollectionGmSession)
 		Db.DbGmOperationLog = NewDbCollection[int64, db.DbGmOperationLog](insightDB, CollectionGmOperationLog)
 		Db.DbGmMailTask = NewDbCollection[int64, db.DbGmMailTask](insightDB, CollectionGmMailTask)
+		Db.DbCfgNamespace = NewDbCollection[string, db.DbCfgNamespace](insightDB, CollectionCfgNamespace)
+		Db.DbCfgItem = NewDbCollection[string, db.DbCfgItem](insightDB, CollectionCfgItem)
+		Db.DbCfgHistory = NewDbCollection[int64, db.DbCfgHistory](insightDB, CollectionCfgHistory)
 
 		dbGmSession := Schema[db.DbGmSession]()
 		dbGmOperationLog := Schema[db.DbGmOperationLog]()
 		dbGmMailTask := Schema[db.DbGmMailTask]()
+		dbCfgItem := Schema[db.DbCfgItem]()
+		dbCfgHistory := Schema[db.DbCfgHistory]()
 		if err := Db.DbGmSession.CreateIndex("idx_gm_session_user", SortBy(
 			Asc(dbGmSession, &dbGmSession.Username),
 		)); err != nil {
@@ -296,6 +307,26 @@ func initScopedCollections(
 		if err := Db.DbGmMailTask.CreateIndex("idx_mail_task_status_planned", SortBy(
 			Asc(dbGmMailTask, &dbGmMailTask.Status),
 			Asc(dbGmMailTask, &dbGmMailTask.PlannedAt),
+		)); err != nil {
+			return err
+		}
+		if err := Db.DbCfgItem.CreateIndex("idx_ns_group_dataid", SortBy(
+			Asc(dbCfgItem, &dbCfgItem.Namespace),
+			Asc(dbCfgItem, &dbCfgItem.Group),
+			Asc(dbCfgItem, &dbCfgItem.DataID),
+		)); err != nil {
+			return err
+		}
+		if err := Db.DbCfgHistory.CreateIndex("idx_cfg_hist_lookup", SortBy(
+			Asc(dbCfgHistory, &dbCfgHistory.Namespace),
+			Asc(dbCfgHistory, &dbCfgHistory.Group),
+			Asc(dbCfgHistory, &dbCfgHistory.DataID),
+			Desc(dbCfgHistory, &dbCfgHistory.Version),
+		)); err != nil {
+			return err
+		}
+		if err := Db.DbCfgHistory.CreateIndex("idx_cfg_hist_created", SortBy(
+			Desc(dbCfgHistory, &dbCfgHistory.CreatedAt),
 		)); err != nil {
 			return err
 		}

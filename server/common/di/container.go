@@ -15,22 +15,26 @@ import (
 )
 
 // 统一生命周期启动分层常量（数值越小越先 Init/Start，停服时严格逆序越晚 Stop）
-// Game 停服严格遵循：WSServer -> SlgBattle -> SlgWorld(SlgMapActor) -> Session -> Account -> Player -> ServerRank -> Cluster -> NodeSubscriber -> Etcd -> GRPC -> Mongo -> Config
+// 启动顺序：EtcdClient(-600) -> ConfigCenter(-580) -> RuntimeConfig(-560) -> Config(-500) -> Database(-400) -> GRPC(-300) -> Subscriber(-200) -> Cluster(-150) -> 业务(-50~50) -> EtcdRegister(80) -> Gateway(100)
 const (
-	OrderConfig     = -500 //配置与策划表加载层优先级（最先启动、最后停止）
-	OrderDatabase   = -400 //MongoDB 三层逻辑分库连接层优先级
-	OrderGRPC       = -300 //跨进程 gRPC 服务监听层优先级
-	OrderEtcd       = -250 //etcd 服务注册与心跳续约层优先级
-	OrderSubscriber = -200 //集群节点发现与 gRPC 连接池层优先级
-	OrderCluster    = -150 //跨进程同步/异步 RPC 门面层优先级
-	OrderRank       = -50  //排行榜预热层优先级
-	OrderDefault    = 0    //通用业务服务默认启动优先级
-	OrderPlayer     = 0    //玩家主档 PlayerActor 服务优先级
-	OrderAccount    = 10   //账号登录认证 AccountActor 服务优先级
-	OrderSession    = 20   //客户端会话 SessionActor 服务优先级
-	OrderSlgWorld   = 30   //单一权威大地图 SlgMapActor 服务优先级
-	OrderSlgBattle  = 50   //实时团战引擎 SlgBattleActor 服务优先级
-	OrderGateway    = 100  //对外 HTTP/WS 网关接入层优先级（最后启动、最先停止）
+	OrderEtcdClient    = -600 //etcd v3 底层客户端连接与探活层优先级（最先启动、最后关闭）
+	OrderConfigCenter  = -580 //基于 etcd 的配置中心冷配置加载与 Watch 管理层优先级
+	OrderRuntimeConfig = -560 //动态热更新配置托管层（log/debug/deploy）优先级
+	OrderConfig        = -500 //Luban 策划配置表加载层优先级
+	OrderDatabase      = -400 //MongoDB 四层逻辑分库连接层优先级
+	OrderGRPC          = -300 //跨进程 gRPC 服务监听层优先级
+	OrderEtcd          = -600 //兼容别名：等同于 OrderEtcdClient
+	OrderSubscriber    = -200 //集群节点发现与 gRPC 连接池层优先级
+	OrderCluster       = -150 //跨进程同步/异步 RPC 门面层优先级
+	OrderRank          = -50  //排行榜预热层优先级
+	OrderDefault       = 0    //通用业务服务默认启动优先级
+	OrderPlayer        = 0    //玩家主档 PlayerActor 服务优先级
+	OrderAccount       = 10   //账号登录认证 AccountActor 服务优先级
+	OrderSession       = 20   //客户端会话 SessionActor 服务优先级
+	OrderSlgWorld      = 30   //单一权威大地图 SlgMapActor 服务优先级
+	OrderSlgBattle     = 50   //实时团战引擎 SlgBattleActor 服务优先级
+	OrderEtcdRegister  = 80   //etcd 节点健康租约注册与优雅摘流层优先级（业务就绪后注册、停服时先摘流）
+	OrderGateway       = 100  //对外 HTTP/WS 网关接入层优先级（最后启动、最先停止）
 )
 
 /*

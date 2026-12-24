@@ -248,6 +248,24 @@ func CallRuntimeStats(nodeKind etcd.NodeKind, routingID int32) (*rpcpb.NodeGetRu
 }
 
 /*
+功能: CallConfigSnapshots 向集群任意指定节点查询已加载与监听的配置中心快照（对标 Nacos 监听查询）
+*/
+func CallConfigSnapshots(
+	nodeKind etcd.NodeKind,
+	routingID int32,
+	ask *rpcpb.NodeGetConfigSnapshotsAsk,
+) (*rpcpb.NodeGetConfigSnapshotsAnswer, error) {
+	if ask == nil {
+		ask = &rpcpb.NodeGetConfigSnapshotsAsk{}
+	}
+	return CallNode(defaultCluster(), nodeKind, routingID, rpcpb.NewNodeRuntimeRpcServiceClient,
+		func(callContext context.Context, runtimeClient rpcpb.NodeRuntimeRpcServiceClient) (*rpcpb.NodeGetConfigSnapshotsAnswer, error) {
+			return runtimeClient.GetConfigSnapshots(callContext, ask)
+		},
+	)
+}
+
+/*
 功能: PostAsync 向全局 Cluster 投递异步保序任务
 */
 func PostAsync(label string, task func()) {

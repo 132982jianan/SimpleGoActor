@@ -12,6 +12,7 @@ import (
 
 	"simplegoactor/server/common/actor"
 	"simplegoactor/server/common/config"
+	"simplegoactor/server/common/configcenter"
 	"simplegoactor/server/common/di"
 	"simplegoactor/server/common/proto/rpcpb"
 )
@@ -20,8 +21,9 @@ import (
 节点内部 gRPC 服务端（含标准健康检查与通用运行态监控），实现统一 Lifecycle 接口
 */
 type GRPCServerService struct {
-	appConfig    *config.AppConfig   `inject:""` //读取当前节点配置、业务服号、监听端口与运行模式
-	actorManager *actor.ActorManager `inject:""` //提供当前节点各 ActorGroup 运行时统计快照给监控 RPC
+	appConfig           *config.AppConfig                 `inject:""`         //读取当前节点配置、业务服号、监听端口与运行模式
+	actorManager        *actor.ActorManager               `inject:""`         //提供当前节点各 ActorGroup 运行时统计快照给监控 RPC
+	configCenterService *configcenter.ConfigCenterService `inject:"optional"` //提供当前节点已加载与监听的配置中心快照给监控 RPC
 
 	grpcServer   *grpc.Server   //当前节点承载对外内部接口的 gRPC Server 实例
 	healthServer *health.Server //gRPC 标准健康检查服务实例
@@ -58,7 +60,7 @@ func (grpcServerService *GRPCServerService) Init() error {
 	healthServer := health.NewServer()
 	grpc_health_v1.RegisterHealthServer(grpcServer, healthServer)
 	healthServer.SetServingStatus("", grpc_health_v1.HealthCheckResponse_SERVING)
-	rpcpb.RegisterNodeRuntimeRpcServiceServer(grpcServer, NewNodeRuntimeRpcImpl(grpcServerService.appConfig, grpcServerService.actorManager))
+	rpcpb.RegisterNodeRuntimeRpcServiceServer(grpcServer, NewNodeRuntimeRpcImpl(grpcServerService.appConfig, grpcServerService.actorManager, grpcServerService.configCenterService))
 
 	grpcServerService.grpcServer = grpcServer
 	grpcServerService.healthServer = healthServer

@@ -236,6 +236,33 @@ func HandleSuperAdminJSON[Req any, Resp any](
 }
 
 /*
+功能: HandleSuperAdminOptionalJSON 封装仅超级管理员可调用且允许空 Body 的 JSON 接口（如 DELETE 兼容 Query 与 Body）
+*/
+func HandleSuperAdminOptionalJSON[Req any, Resp any](
+	authenticator Authenticator,
+	handler func(adminContext *AdminContext, requestBody *Req) (Resp, error),
+) http.HandlerFunc {
+	return func(responseWriter http.ResponseWriter, httpRequest *http.Request) {
+		adminContext, err := buildAuthContext(authenticator, httpRequest, true, true)
+		if err != nil {
+			WriteError(responseWriter, err)
+			return
+		}
+		requestBody, err := DecodeOptionalJSON[Req](httpRequest)
+		if err != nil {
+			WriteError(responseWriter, err)
+			return
+		}
+		responseData, err := handler(adminContext, requestBody)
+		if err != nil {
+			WriteError(responseWriter, err)
+			return
+		}
+		WriteSuccess(responseWriter, responseData)
+	}
+}
+
+/*
 功能: buildAuthContext 统一执行 JWT + 会话双重鉴权与角色权限校验并构造 AdminContext
 */
 func buildAuthContext(

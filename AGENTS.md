@@ -19,7 +19,7 @@
 | 入口服 Portal | Go 标准库 `net/http`（`/health`、`/api/sectors?account=xxx` 直连路由与 `/api/gm/*` 调试接口，JSON + CORS） |
 | 服务注册与发现 | **etcd v3.5.17** + `go.etcd.io/etcd/client/v3`（基于 Lease/KeepAlive 临时注册与 Prefix Watch 订阅，`game` 节点按 `ServerID` 路由） |
 | 数据库（零 Redis） | **MongoDB 5.0.14** + `go.mongodb.org/mongo-driver/v2/mongo`，严格四层逻辑分库：`simplegoactor_global`、`simplegoactor_alliance`、`simplegoactor_s<serverId>`、`simplegoactor_insight`（按节点权限强制隔离集合句柄） |
-| 策划数值与逻辑时钟 | 部署配置使用 YAML（`server/config/default.yaml`）+ 环境变量覆盖；游戏内 11 张 SLG 数值表由 **Luban 4.11.0** 统一导出 Go 代码（`server/common/xls`）、JSON 与前端 TS（`client/src/config/gen`）；全局分布式逻辑时钟 `common/clock` 支持 GM 集群级快进 |
+| 策划数值与配置中心 | 本地极简引导 `server/config/bootstrap.yaml` + 基于 etcd 的 Nacos 风格配置中心（三元组 `{keyPrefix}/config/{namespace}/{group}/{dataId}`，独立 `mongo/net/insight/log/debug/deploy.yml`，三层回退与 `*_default.yml` 自动上报，`log/debug/deploy` 支持 Watch 无锁热更新与 `slog.LevelVar` 秒级切日志）；游戏内 11 张 SLG 数值表由 **Luban 4.11.0** 统一导出 Go 代码（`server/common/xls`）、JSON 与前端 TS（`client/src/config/gen`）；全局分布式逻辑时钟 `common/clock` 支持 GM 集群级快进 |
 | 前端客户端 | **Vue 3 + Vite + TypeScript + Pinia + protobufjs + node-forge**，2.5D 等距 7 层 Canvas 无极缩放渲染器（`slgWorldRenderer.ts`）+ 38 张美术精灵，独立运行于 `http://127.0.0.1:5190` |
 | 编译、测试与部署 | **纯 Docker 编译与运行**（宿主机无需安装 Go）：华为云 SWR 镜像 + `GOTOOLCHAIN=auto` 自动启用 **Go 1.27.5** 容器执行 `go vet` / `go test` / 交叉编译，产物挂载至 `alpine:3.20` 容器，`deploy/start.bat` / `stop.bat` 一键管理 **15 容器集群**（含 `insight` 运维后台与内置 Etcd 可视化管理） |
 
@@ -32,7 +32,7 @@
 | 容器服务 | 启动参数 | 宿主机对外端口 | 宿主机 RPC 端口 | 独占/授权 MongoDB 分库 | 核心职责与承载 Actor |
 | --- | --- | :---: | :---: | --- | --- |
 | `portal` | `--kind=portal --id=1` | HTTP `30000` | `31000` | `global`（`db_sector/db_account`） | 选服直连路由 `/api/sectors`（1~5服）、本地调试 `/api/gm/*` |
-| `insight` | `--kind=insight --id=1` | HTTP `30500` | `31500` | `insight`（独占）+ `global`（元数据） | 运维后台 `/api/admin/*`（JWT+Session 双重鉴权与审计）、Etcd 可视化管理、全集群节点/Actor 监控、时钟/KvK/联盟路由/玩家/区服管理，并直挂 `insight_admin` 静态 SPA 产物 |
+| `insight` | `--kind=insight --id=1` | HTTP `30500` | `31500` | `insight`（独占）+ `global`（元数据） | 运维后台 `/api/admin/*`（JWT+Session 双重鉴权与审计）、Nacos 风格「配置中心」（多命名空间/Schema 强校验/CAS 发布/历史 Diff 回滚/gRPC 监听查询/ZIP 导入导出与克隆）、「Etcd 键值浏览」、全集群节点/Actor 监控、时钟/KvK/联盟路由/玩家/区服管理，并直挂 `insight_admin` 静态 SPA 产物 |
 | `game1` ~ `game5` | `--kind=game --id=1..5 --server-id=1..5 --server-mode=normal` | WS `30100`~`30104` | `31200`~`31204` | `s1`~`s5` + `global(sector/account)` | 1~5 常规服内城+大地图合一（100% 同构）：`Session/Account/Player/SlgMap/SlgRally/SlgBattle/ServerRank/ServerChat` |
 | `game1001` | `--kind=game --id=6 --server-id=1001 --server-mode=kvk` | WS `30105` | `31205` | `s1001` + `global(sector/account)` | KvK 跨服战场（与常规服完全同构，进程内零 RPC 运行内城+战场大地图） |
 | `alliance1` ~ `alliance4` | `--kind=alliance --id=1..4` | — | `31400`~`31403` | `simplegoactor_alliance` | 4 节点独立联盟服集群：对齐 LF `AllianceRemoteService` 固定 $2^n$ 槽位路由（`node.alliance_shard_count=4`，`(sectorId-1) & (shardCount-1)`，不随宕机缩容漂移），支持经 etcd `routing/alliance_replace`（`/api/gm/alliance/replace`）将故障槽位定向切至热备节点（编号 `>= 99`）；拆分为 `alliancemgr`（`AllianceMgrActor`）与 `alliance`（`AllianceActor`）两个独立 Actor 包，支持向玩家当前所在服（含 1001）主动回推帮助与科技升级 |

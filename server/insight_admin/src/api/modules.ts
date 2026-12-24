@@ -1,4 +1,4 @@
-import { requestApi } from './http'
+import { downloadBlob, requestApi, uploadFormData } from './http'
 
 export interface GmUserView {
   username: string
@@ -502,4 +502,214 @@ export const whitelistApi = {
     requestApi<WhitelistItem>(`/api/admin/whitelist/${whitelistId}`, { method: 'PUT', body: payload }),
   remove: (whitelistId: number) =>
     requestApi<null>(`/api/admin/whitelist/${whitelistId}`, { method: 'DELETE' })
+}
+
+export interface CfgNamespaceItem {
+  id: string
+  name: string
+  description: string
+  builtIn: boolean
+  configCount: number
+  templateCount: number
+  createdBy: string
+  createdAt: number
+  updatedAt: number
+}
+
+export interface CfgItemSummary {
+  namespace: string
+  group: string
+  dataId: string
+  format: string
+  description: string
+  tags: string[]
+  contentMd5: string
+  version: number
+  etcdModRevision: number
+  hotReloadable: boolean
+  requireSuperAdmin: boolean
+  isDefaultTemplate: boolean
+  hasActiveConfig: boolean
+  syncSource: 'managed' | 'template' | 'external'
+  updatedBy: string
+  updatedAt: number
+}
+
+export interface CfgItemDetail {
+  namespace: string
+  group: string
+  dataId: string
+  format: string
+  content: string
+  description: string
+  tags: string[]
+  contentMd5: string
+  version: number
+  etcdModRevision: number
+  hotReloadable: boolean
+  requireSuperAdmin: boolean
+  isDefaultTemplate: boolean
+  syncSource: 'managed' | 'template' | 'external'
+  schemaKnown: boolean
+  schemaDescription: string
+  updatedBy: string
+  updatedAt: number
+}
+
+export interface ValidateCfgResponse {
+  valid: boolean
+  schemaKnown: boolean
+  hotReloadable: boolean
+  requireSuperAdmin: boolean
+  schemaDescription: string
+  errorMessage: string
+}
+
+export interface PublishCfgPayload {
+  namespace: string
+  group: string
+  dataId: string
+  format?: string
+  content: string
+  description?: string
+  tags?: string[]
+  remark?: string
+  expectedVersion?: number
+  expectedMd5?: string
+  validateSchema?: boolean
+}
+
+export interface PromoteDefaultPayload {
+  namespace: string
+  group: string
+  templateDataId: string
+  targetGroup?: string
+  content?: string
+  description?: string
+  tags?: string[]
+  remark?: string
+}
+
+export interface CfgHistoryItem {
+  id: number
+  namespace: string
+  group: string
+  dataId: string
+  version: number
+  opType: string
+  content: string
+  prevContent: string
+  contentMd5: string
+  etcdModRevision: number
+  remark: string
+  operator: string
+  remoteIp: string
+  createdAt: number
+}
+
+export interface CfgHistoryPage {
+  total: number
+  page: number
+  pageSize: number
+  items: CfgHistoryItem[]
+}
+
+export interface CfgListenerNodeItem {
+  nodeKind: string
+  nodeId: number
+  serverId: number
+  processName: string
+  namespace: string
+  activeGroup: string
+  overrideGroup: string
+  source: string
+  activeMd5: string
+  modRevision: number
+  hotReloadable: boolean
+  lastReloadMs: number
+  lastError: string
+  syncStatus: 'SYNCED' | 'OVERRIDDEN' | 'OUT_OF_SYNC' | 'LOCAL_FALLBACK' | 'ERROR' | 'UNREACHABLE'
+}
+
+export interface CfgListenerResponse {
+  namespace: string
+  group: string
+  dataId: string
+  etcdExists: boolean
+  etcdMd5: string
+  etcdModRevision: number
+  hotReloadable: boolean
+  totalNodes: number
+  syncedNodes: number
+  nodes: CfgListenerNodeItem[]
+}
+
+export interface ImportCfgDetailItem {
+  group: string
+  dataId: string
+  status: 'imported' | 'skipped' | 'failed'
+  message: string
+}
+
+export interface ImportCfgResult {
+  policy: string
+  total: number
+  imported: number
+  skipped: number
+  failed: number
+  details: ImportCfgDetailItem[]
+}
+
+export const configCenterApi = {
+  listNamespaces: () => requestApi<CfgNamespaceItem[]>('/api/admin/config/namespaces'),
+  createNamespace: (payload: { id: string; name: string; description: string }) =>
+    requestApi<CfgNamespaceItem>('/api/admin/config/namespaces', { method: 'POST', body: payload }),
+  updateNamespace: (id: string, payload: { name: string; description: string }) =>
+    requestApi<CfgNamespaceItem>(`/api/admin/config/namespaces/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: payload
+    }),
+  deleteNamespace: (id: string) =>
+    requestApi<null>(`/api/admin/config/namespaces/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  listItems: (query: {
+    namespace: string
+    group?: string
+    keyword?: string
+    tag?: string
+    includeDefault?: boolean
+  }) => requestApi<CfgItemSummary[]>('/api/admin/config/items', { query }),
+  getItem: (namespace: string, group: string, dataId: string) =>
+    requestApi<CfgItemDetail>('/api/admin/config/item', { query: { namespace, group, dataId } }),
+  validate: (payload: { dataId: string; content: string; validateSchema: boolean }) =>
+    requestApi<ValidateCfgResponse>('/api/admin/config/validate', { method: 'POST', body: payload }),
+  publish: (payload: PublishCfgPayload) =>
+    requestApi<CfgItemDetail>('/api/admin/config/publish', { method: 'POST', body: payload }),
+  promoteDefault: (payload: PromoteDefaultPayload) =>
+    requestApi<CfgItemDetail>('/api/admin/config/promote-default', { method: 'POST', body: payload }),
+  deleteItem: (payload: { namespace: string; group: string; dataId: string; remark?: string }) =>
+    requestApi<null>('/api/admin/config/item', { method: 'DELETE', body: payload }),
+  listHistory: (query: {
+    namespace: string
+    group?: string
+    dataId?: string
+    page?: number
+    pageSize?: number
+  }) => requestApi<CfgHistoryPage>('/api/admin/config/history', { query }),
+  getHistoryDetail: (historyId: number) =>
+    requestApi<CfgHistoryItem>(`/api/admin/config/history/${historyId}`),
+  rollback: (payload: { historyId: number; remark?: string }) =>
+    requestApi<CfgItemDetail>('/api/admin/config/rollback', { method: 'POST', body: payload }),
+  getListeners: (namespace: string, group: string, dataId: string) =>
+    requestApi<CfgListenerResponse>('/api/admin/config/listeners', {
+      query: { namespace, group, dataId }
+    }),
+  exportZip: (query: { namespace: string; group?: string; dataIds?: string }) =>
+    downloadBlob('/api/admin/config/export', query, `config-${query.namespace}.zip`),
+  importFile: (formData: FormData) => uploadFormData<ImportCfgResult>('/api/admin/config/import', formData),
+  clone: (payload: {
+    sourceNamespace: string
+    targetNamespace: string
+    policy: 'abort' | 'skip' | 'overwrite'
+    items: Array<{ group: string; dataId: string; targetGroup?: string }>
+  }) => requestApi<ImportCfgResult>('/api/admin/config/clone', { method: 'POST', body: payload })
 }

@@ -27,25 +27,32 @@ import (
 func main() {
 	startupStart := time.Now()
 
-	// 1. 解析命令行启动参数（节点角色、节点编号、业务服号、运行模式与配置文件路径）
+	// 1. 解析命令行启动参数（节点角色、节点编号、业务服号、运行模式与引导配置文件路径）
 	var (
 		nodeKindFlag   string
 		nodeIDFlag     int
 		serverIDFlag   int
 		serverModeFlag string
-		configPath     string
+		bootstrapPath  string
+		legacyCfgPath  string
 	)
 	flag.StringVar(&nodeKindFlag, "kind", "", "node kind: portal | game | alliance | center | insight")
 	flag.IntVar(&nodeIDFlag, "id", 0, "positive integer node id (port increment index)")
 	flag.IntVar(&serverIDFlag, "server-id", 0, "business game server id (e.g. 1, 2, 1001)")
 	flag.StringVar(&serverModeFlag, "server-mode", "", "game server mode: normal | kvk")
-	flag.StringVar(&configPath, "config", "config/default.yaml", "path to YAML config file")
+	flag.StringVar(&bootstrapPath, "bootstrap", "config/bootstrap.yaml", "path to local bootstrap YAML file")
+	flag.StringVar(&legacyCfgPath, "config", "", "deprecated alias of --bootstrap")
 	flag.Parse()
 
-	// 2. 加载 YAML 配置并应用环境变量与命令行参数覆盖
-	appConfig, err := config.Load(configPath, nodeKindFlag, int32(nodeIDFlag), int32(serverIDFlag), serverModeFlag)
+	effectiveBootstrapPath := bootstrapPath
+	if legacyCfgPath != "" {
+		effectiveBootstrapPath = legacyCfgPath
+	}
+
+	// 2. 纯本地加载 bootstrap.yaml 并应用本机身份/引导环境变量与命令行参数覆盖
+	appConfig, err := config.LoadBootstrap(effectiveBootstrapPath, nodeKindFlag, int32(nodeIDFlag), int32(serverIDFlag), serverModeFlag)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "load config failed: %v\n", err)
+		fmt.Fprintf(os.Stderr, "load bootstrap config failed: %v\n", err)
 		os.Exit(1)
 	}
 

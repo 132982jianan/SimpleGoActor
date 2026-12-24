@@ -1,0 +1,5 @@
+sector_name_template: "经典%d服"
+platform_id: 0
+luban_json_dir: config/json
+maintenance_notice: "服务器正在例行维护中，请稍候重试"
+min_client_version: "1.0.0"

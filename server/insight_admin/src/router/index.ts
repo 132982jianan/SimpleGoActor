@@ -11,13 +11,19 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/',
     component: () => import('@/layout/MainLayout.vue'),
-    redirect: '/etcd',
+    redirect: '/config',
     children: [
+      {
+        path: 'config',
+        name: 'ConfigCenter',
+        component: () => import('@/views/config/index.vue'),
+        meta: { title: '配置中心', icon: 'Files' }
+      },
       {
         path: 'etcd',
         name: 'EtcdAdmin',
         component: () => import('@/views/etcd/index.vue'),
-        meta: { title: 'Etcd 配置管理', icon: 'Connection' }
+        meta: { title: 'Etcd 键值浏览', icon: 'Connection' }
       },
       {
         path: 'nodes',
@@ -95,7 +101,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/:pathMatch(.*)*',
-    redirect: '/etcd'
+    redirect: '/config'
   }
 ]
 
@@ -108,7 +114,7 @@ router.beforeEach(async (to) => {
   const authStore = useAuthStore()
   if (to.meta.public) {
     if (authStore.isLoggedIn) {
-      return '/etcd'
+      return '/config'
     }
     return true
   }
@@ -122,7 +128,7 @@ router.beforeEach(async (to) => {
     }
   }
   if (to.meta.requiresSuperAdmin && !authStore.isSuperAdmin) {
-    return '/etcd'
+    return '/config'
   }
   return true
 })

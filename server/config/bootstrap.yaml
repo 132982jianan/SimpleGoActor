@@ -1,0 +1,23 @@
+node:
+  kind: game
+  id: 1
+  server_id: 1
+  server_mode: normal
+  private_ip: 127.0.0.1
+  public_ip: 127.0.0.1
+
+etcd:
+  endpoints:
+    - 127.0.0.1:42379
+  key_prefix: /simplegoactor
+  dial_timeout_sec: 5
+  lease_ttl_sec: 10
+  username: ""
+  password: ""
+
+config_center:
+  namespace: public
+  group: DEFAULT_GROUP
+  override_group: ""
+  config_dir: config
+  request_timeout_sec: 5

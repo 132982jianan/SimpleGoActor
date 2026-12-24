@@ -56,7 +56,13 @@ if errorlevel 1 (
     goto :finish
 )
 
-copy /Y "%ROOT_DIR%\server\config\default.yaml" "%DEPLOY_DIR%\data\gameserver\config\default.yaml" >nul
+copy /Y "%ROOT_DIR%\server\config\bootstrap.yaml" "%DEPLOY_DIR%\data\gameserver\config\bootstrap.yaml" >nul
+copy /Y "%ROOT_DIR%\server\config\*.yml" "%DEPLOY_DIR%\data\gameserver\config\" >nul
+(
+    echo uri: mongodb://mongodb:37017
+    echo database_prefix: simplegoactor
+    echo connect_timeout_sec: 10
+) > "%DEPLOY_DIR%\data\gameserver\config\mongo.yml"
 del /Q "%DEPLOY_DIR%\data\gameserver\config\json\*.json" 2>nul
 copy /Y "%ROOT_DIR%\server\config\json\*.json" "%DEPLOY_DIR%\data\gameserver\config\json\" >nul
 

@@ -1,0 +1,3 @@
+uri: mongodb://127.0.0.1:47017
+database_prefix: simplegoactor
+connect_timeout_sec: 10

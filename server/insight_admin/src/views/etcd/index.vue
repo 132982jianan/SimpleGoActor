@@ -42,6 +42,7 @@
           />
           <el-button-group>
             <el-button size="small" @click="applyPrefix('/')">全部 /</el-button>
+            <el-button size="small" @click="applyPrefix('/simplegoactor/config/')">配置中心</el-button>
             <el-button size="small" @click="applyPrefix('/simplegoactor/nodes/')">节点</el-button>
             <el-button size="small" @click="applyPrefix('/simplegoactor/routing/')">路由</el-button>
           </el-button-group>
@@ -156,6 +157,7 @@
           <div class="editor-tools">
             <el-radio-group v-model="editorMode" size="small">
               <el-radio-button value="json">JSON</el-radio-button>
+              <el-radio-button value="yaml">YAML</el-radio-button>
               <el-radio-button value="text">文本</el-radio-button>
             </el-radio-group>
             <el-button size="small" :disabled="!selectedKey" @click="formatJsonValue">格式化 JSON</el-button>
@@ -264,7 +266,7 @@ const selectedDirPath = ref('')
 const keyDetail = ref<EtcdKeyDetail | null>(null)
 const detailLoading = ref(false)
 const editorValue = ref('')
-const editorMode = ref<'json' | 'text'>('json')
+const editorMode = ref<'json' | 'yaml' | 'text'>('json')
 const saving = ref(false)
 const liveTtl = ref(0)
 
@@ -366,7 +368,7 @@ async function loadKeyDetail(key: string) {
       editorMode.value = 'json'
     } catch {
       editorValue.value = detail.value
-      editorMode.value = 'text'
+      editorMode.value = detail.key.endsWith('.yml') || detail.key.endsWith('.yaml') ? 'yaml' : 'text'
     }
     startTtlCountdown(detail.ttl)
   } catch (err) {

@@ -17,10 +17,10 @@ import (
 )
 
 /*
-封装 etcd v3 节点级临时租约注册（Lease + KeepAlive）与 Prefix Watch 服务发现
+封装 etcd v3 客户端底层连接、键值读写与 Prefix Watch（Order=-600 最先连接、最后关闭；节点健康租约注册由 EtcdRegisterService 在 Order=80 执行）
 */
 type EtcdService struct {
-	appConfig *config.AppConfig `inject:""` //读取当前节点配置、业务服号、监听端口与运行模式
+	appConfig *config.AppConfig `inject:""` //读取当前节点身份、etcd 接入地址与加载后的网络端口配置
 
 	etcdConfig config.EtcdConfig //etcd 连接配置副本
 	selfInfo   NodeInfo          //当前进程注册至 etcd 的自身节点元数据
@@ -36,14 +36,14 @@ type EtcdService struct {
 功能: Name 返回服务名称
 */
 func (etcdService *EtcdService) Name() string {
-	return "EtcdService"
+	return "EtcdClientService"
 }
 
 /*
-功能: Order 返回服务发现启动优先级
+功能: Order 返回 etcd 客户端连接启动优先级（-600：先于配置中心、MongoDB 与 gRPC 建立连接）
 */
 func (etcdService *EtcdService) Order() int {
-	return di.OrderEtcd
+	return di.OrderEtcdClient
 }
 
 /*
@@ -54,7 +54,7 @@ func (etcdService *EtcdService) SelfInfo() NodeInfo {
 }
 
 /*
-功能: Client 返回当前进程已连接的底层 etcd v3 客户端实例（供 Insight 复用长连接）
+功能: Client 返回当前进程已连接的底层 etcd v3 客户端实例（供配置中心与 Insight 复用长连接）
 */
 func (etcdService *EtcdService) Client() *clientv3.Client {
 	return etcdService.etcdClient
@@ -67,6 +67,13 @@ func (etcdService *EtcdService) Endpoints() []string {
 	copiedEndpoints := make([]string, len(etcdService.etcdConfig.Endpoints))
 	copy(copiedEndpoints, etcdService.etcdConfig.Endpoints)
 	return copiedEndpoints
+}
+
+/*
+功能: KeyPrefix 返回归一化后的 etcd 统一键路径前缀（默认 /simplegoactor）
+*/
+func (etcdService *EtcdService) KeyPrefix() string {
+	return etcdService.keyPrefix()
 }
 
 /*
@@ -95,30 +102,16 @@ func (etcdService *EtcdService) selfKey() string {
 }
 
 /*
-功能: Init 初始化本节点注册元数据并连接 etcd v3 客户端
+功能: Init 连接 etcd v3 客户端并探活（此时尚未注册本节点服务租约，供配置中心优先读取远程 YAML）
 */
 func (etcdService *EtcdService) Init() error {
-	// 1. 解析节点类型并组装本进程服务注册元数据
-	appConfig := etcdService.appConfig
-	nodeKind, err := ParseNodeKind(appConfig.Node.Kind)
-	if err != nil {
+	// 1. 校验节点类型并刷新初始节点元数据与 etcd 连接参数
+	if err := etcdService.RefreshSelfInfo(); err != nil {
 		return err
 	}
-	etcdService.etcdConfig = appConfig.Etcd
-	serverID := appConfig.Node.EffectiveServerID()
-	etcdService.selfInfo = NodeInfo{
-		Kind:           nodeKind,
-		NodeID:         appConfig.Node.ID,
-		ServerID:       serverID,
-		ServerMode:     appConfig.Node.ServerMode,
-		PrivateIP:      appConfig.Node.PrivateIP,
-		PrivateRPCPort: appConfig.Node.ListenRPCPort(),
-		PublicIP:       appConfig.Node.PublicIP,
-		PublicWSPort:   appConfig.Node.PublicWSPort(),
-		PublicHTTPPort: appConfig.Node.PublicHTTPPort(),
-		PortOffset:     appConfig.Node.PortOffset,
-		StartInstant:   time.Now().UnixMilli(),
-		ProcessName:    fmt.Sprintf("%s-%d", nodeKind, serverID),
+	etcdService.etcdConfig = etcdService.appConfig.Etcd
+	if len(etcdService.etcdConfig.Endpoints) == 0 {
+		return fmt.Errorf("etcd endpoints cannot be empty")
 	}
 
 	// 2. 创建 etcd v3 客户端连接实例
@@ -155,10 +148,75 @@ func (etcdService *EtcdService) Init() error {
 }
 
 /*
-功能: Start 通过 Lease + KeepAlive 向 etcd 注册本节点，并启动断线自动续租协程
+功能: RefreshSelfInfo 基于最新 AppConfig（已合并 net.yml 端口基准与偏移）刷新本进程服务注册元数据
+*/
+func (etcdService *EtcdService) RefreshSelfInfo() error {
+	appConfig := etcdService.appConfig
+	nodeKind, err := ParseNodeKind(appConfig.Node.Kind)
+	if err != nil {
+		return err
+	}
+	serverID := appConfig.Node.EffectiveServerID()
+	startInstant := etcdService.selfInfo.StartInstant
+	if startInstant <= 0 {
+		startInstant = time.Now().UnixMilli()
+	}
+	etcdService.selfInfo = NodeInfo{
+		Kind:           nodeKind,
+		NodeID:         appConfig.Node.ID,
+		ServerID:       serverID,
+		ServerMode:     appConfig.Node.ServerMode,
+		PrivateIP:      appConfig.Node.PrivateIP,
+		PrivateRPCPort: appConfig.Node.ListenRPCPort(),
+		PublicIP:       appConfig.Node.PublicIP,
+		PublicWSPort:   appConfig.Node.PublicWSPort(),
+		PublicHTTPPort: appConfig.Node.PublicHTTPPort(),
+		PortOffset:     appConfig.Node.PortOffset,
+		StartInstant:   startInstant,
+		ProcessName:    fmt.Sprintf("%s-%d", nodeKind, serverID),
+	}
+	return nil
+}
+
+/*
+功能: Start etcd 客户端已在 Init 阶段就绪（节点健康租约注册延迟至 EtcdRegisterService Order=80 执行）
 */
 func (etcdService *EtcdService) Start() error {
+	return nil
+}
+
+/*
+功能: RegisterSelf 刷新节点端口元数据并通过 Lease + KeepAlive 将本节点注册至 etcd 服务发现
+*/
+func (etcdService *EtcdService) RegisterSelf() error {
+	if err := etcdService.RefreshSelfInfo(); err != nil {
+		return err
+	}
 	return etcdService.registerWithLease()
+}
+
+/*
+功能: UnregisterSelf 立即停止租约续约并撤销本节点 etcd 租约实现停服前快速摘流
+*/
+func (etcdService *EtcdService) UnregisterSelf() error {
+	etcdService.mu.Lock()
+	cancelKeep := etcdService.cancelKeep
+	etcdService.cancelKeep = nil
+	leaseID := etcdService.leaseID
+	etcdService.leaseID = 0
+	etcdService.mu.Unlock()
+
+	if cancelKeep != nil {
+		cancelKeep()
+	}
+	if etcdService.etcdClient != nil && leaseID != 0 {
+		revokeCtx, cancelRevoke := context.WithTimeout(context.Background(), 5*time.Second)
+		if _, err := etcdService.etcdClient.Revoke(revokeCtx, leaseID); err != nil {
+			slog.Warn("revoke etcd lease failed", "leaseId", leaseID, "error", err)
+		}
+		cancelRevoke()
+	}
+	return nil
 }
 
 /*
@@ -253,37 +311,23 @@ func (etcdService *EtcdService) maintainLeaseLoop(keepCtx context.Context, keepA
 }
 
 /*
-功能: Stop 撤销租约立即下线本节点，停止全部 Watch 并关闭 etcd 客户端
+功能: Stop 停止全部 Watch、兜底撤销租约并关闭 etcd 客户端连接
 */
 func (etcdService *EtcdService) Stop() error {
-	// 1. 加锁摘取并清空续约句柄、租约ID与全部 Watch 取消函数
+	// 1. 摘取全部 Watch 取消函数并逐一取消
 	etcdService.mu.Lock()
-	cancelKeep := etcdService.cancelKeep
-	etcdService.cancelKeep = nil
-	leaseID := etcdService.leaseID
-	etcdService.leaseID = 0
 	watchCancels := etcdService.watchCancels
 	etcdService.watchCancels = nil
 	etcdService.mu.Unlock()
 
-	// 2. 依次取消所有 Watch 与续约协程
 	for _, cancelWatch := range watchCancels {
 		cancelWatch()
 	}
-	if cancelKeep != nil {
-		cancelKeep()
-	}
 
-	// 3. 主动撤销当前租约使节点立即下线并关闭 etcd 客户端
+	// 2. 兜底撤销尚未注销的节点租约并关闭 etcd 客户端
+	_ = etcdService.UnregisterSelf()
 	if etcdService.etcdClient == nil {
 		return nil
-	}
-	if leaseID != 0 {
-		revokeCtx, cancelRevoke := context.WithTimeout(context.Background(), 5*time.Second)
-		if _, err := etcdService.etcdClient.Revoke(revokeCtx, leaseID); err != nil {
-			slog.Warn("revoke etcd lease failed", "leaseId", leaseID, "error", err)
-		}
-		cancelRevoke()
 	}
 	return etcdService.etcdClient.Close()
 }

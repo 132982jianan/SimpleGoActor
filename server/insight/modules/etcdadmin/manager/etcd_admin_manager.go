@@ -16,10 +16,11 @@ import (
 )
 
 const (
-	etcdOpTimeout      = 5 * time.Second //单次 etcd 管理请求超时时间
-	maxTreeKeysLimit   = 5000            //单次树形/列表查询返回的最大 Key 数上限
-	dangerNodeSubPath  = "/nodes/"       //集群节点租约注册敏感路径片段
-	dangerRouteSubPath = "/routing/"     //集群路由覆写敏感路径片段
+	etcdOpTimeout       = 5 * time.Second //单次 etcd 管理请求超时时间
+	maxTreeKeysLimit    = 5000            //单次树形/列表查询返回的最大 Key 数上限
+	dangerNodeSubPath   = "/nodes/"       //集群节点租约注册敏感路径片段
+	dangerRouteSubPath  = "/routing/"     //集群路由覆写敏感路径片段
+	dangerConfigSubPath = "/config/"      //配置中心托管 YAML 敏感路径片段
 )
 
 /*
@@ -211,7 +212,7 @@ func (etcdAdminManager *EtcdAdminManager) HandlePutKey(
 		return nil, httputil.BadRequest("ttl 不能为负数")
 	}
 	if etcdAdminManager.isDangerKey(key) && !putRequest.ConfirmDanger {
-		return nil, httputil.DangerConfirmRequired(fmt.Sprintf("Key %s 属于集群核心运行路径，请二次确认后再提交修改", key))
+		return nil, httputil.DangerConfirmRequired(etcdAdminManager.dangerConfirmMessage(key, false))
 	}
 
 	// 2. 获取客户端并执行 Put（带 TTL 时先申请 Lease 再绑定写入）
@@ -261,7 +262,7 @@ func (etcdAdminManager *EtcdAdminManager) HandleDeleteKey(
 		return 0, httputil.BadRequest("不允许删除空路径或根目录 /")
 	}
 	if (etcdAdminManager.isDangerKey(key) || deleteRequest.IsPrefix) && !deleteRequest.ConfirmDanger {
-		return 0, httputil.DangerConfirmRequired(fmt.Sprintf("删除 %s（递归=%v）属于高危操作，请二次确认", key, deleteRequest.IsPrefix))
+		return 0, httputil.DangerConfirmRequired(etcdAdminManager.dangerConfirmMessage(key, deleteRequest.IsPrefix))
 	}
 
 	// 2. 获取客户端并执行单键或前缀批量删除
@@ -345,10 +346,25 @@ func (etcdAdminManager *EtcdAdminManager) defaultEndpoint() string {
 }
 
 /*
-功能: isDangerKey 判断目标 Key 是否命中集群核心服务发现或热备路由路径
+功能: isDangerKey 判断目标 Key 是否命中集群核心服务发现、热备路由或配置中心托管路径
 */
 func (etcdAdminManager *EtcdAdminManager) isDangerKey(key string) bool {
-	return strings.Contains(key, dangerNodeSubPath) || strings.Contains(key, dangerRouteSubPath)
+	return strings.Contains(key, dangerNodeSubPath) ||
+		strings.Contains(key, dangerRouteSubPath) ||
+		strings.Contains(key, dangerConfigSubPath)
+}
+
+/*
+功能: dangerConfirmMessage 根据命中路径类型返回针对性的二次确认警告文案
+*/
+func (etcdAdminManager *EtcdAdminManager) dangerConfirmMessage(key string, isPrefix bool) string {
+	if strings.Contains(key, dangerConfigSubPath) {
+		return fmt.Sprintf("路径 %s 由配置中心托管，直接修改底层 KV 将绕过 YAML 强校验与历史版本记录，建议前往『配置中心』规范编辑", key)
+	}
+	if isPrefix {
+		return fmt.Sprintf("删除 %s（递归=true）属于高危操作，请二次确认", key)
+	}
+	return fmt.Sprintf("Key %s 属于集群核心运行路径，请二次确认后再提交修改", key)
 }
 
 /*

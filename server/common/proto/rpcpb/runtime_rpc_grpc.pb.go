@@ -19,7 +19,8 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	NodeRuntimeRpcService_GetRuntimeStats_FullMethodName = "/simplegoactor.rpc.NodeRuntimeRpcService/GetRuntimeStats"
+	NodeRuntimeRpcService_GetRuntimeStats_FullMethodName    = "/simplegoactor.rpc.NodeRuntimeRpcService/GetRuntimeStats"
+	NodeRuntimeRpcService_GetConfigSnapshots_FullMethodName = "/simplegoactor.rpc.NodeRuntimeRpcService/GetConfigSnapshots"
 )
 
 // NodeRuntimeRpcServiceClient is the client API for NodeRuntimeRpcService service.
@@ -30,6 +31,8 @@ const (
 type NodeRuntimeRpcServiceClient interface {
 	// 查询当前节点的运行时指标（内存、Goroutine 与各 ActorGroup 统计）
 	GetRuntimeStats(ctx context.Context, in *NodeGetRuntimeStatsAsk, opts ...grpc.CallOption) (*NodeGetRuntimeStatsAnswer, error)
+	// 查询当前节点所有已加载/监听的配置中心快照（对标 Nacos 监听查询）
+	GetConfigSnapshots(ctx context.Context, in *NodeGetConfigSnapshotsAsk, opts ...grpc.CallOption) (*NodeGetConfigSnapshotsAnswer, error)
 }
 
 type nodeRuntimeRpcServiceClient struct {
@@ -50,6 +53,16 @@ func (c *nodeRuntimeRpcServiceClient) GetRuntimeStats(ctx context.Context, in *N
 	return out, nil
 }
 
+func (c *nodeRuntimeRpcServiceClient) GetConfigSnapshots(ctx context.Context, in *NodeGetConfigSnapshotsAsk, opts ...grpc.CallOption) (*NodeGetConfigSnapshotsAnswer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NodeGetConfigSnapshotsAnswer)
+	err := c.cc.Invoke(ctx, NodeRuntimeRpcService_GetConfigSnapshots_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // NodeRuntimeRpcServiceServer is the server API for NodeRuntimeRpcService service.
 // All implementations must embed UnimplementedNodeRuntimeRpcServiceServer
 // for forward compatibility.
@@ -58,6 +71,8 @@ func (c *nodeRuntimeRpcServiceClient) GetRuntimeStats(ctx context.Context, in *N
 type NodeRuntimeRpcServiceServer interface {
 	// 查询当前节点的运行时指标（内存、Goroutine 与各 ActorGroup 统计）
 	GetRuntimeStats(context.Context, *NodeGetRuntimeStatsAsk) (*NodeGetRuntimeStatsAnswer, error)
+	// 查询当前节点所有已加载/监听的配置中心快照（对标 Nacos 监听查询）
+	GetConfigSnapshots(context.Context, *NodeGetConfigSnapshotsAsk) (*NodeGetConfigSnapshotsAnswer, error)
 	mustEmbedUnimplementedNodeRuntimeRpcServiceServer()
 }
 
@@ -70,6 +85,9 @@ type UnimplementedNodeRuntimeRpcServiceServer struct{}
 
 func (UnimplementedNodeRuntimeRpcServiceServer) GetRuntimeStats(context.Context, *NodeGetRuntimeStatsAsk) (*NodeGetRuntimeStatsAnswer, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetRuntimeStats not implemented")
+}
+func (UnimplementedNodeRuntimeRpcServiceServer) GetConfigSnapshots(context.Context, *NodeGetConfigSnapshotsAsk) (*NodeGetConfigSnapshotsAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetConfigSnapshots not implemented")
 }
 func (UnimplementedNodeRuntimeRpcServiceServer) mustEmbedUnimplementedNodeRuntimeRpcServiceServer() {}
 func (UnimplementedNodeRuntimeRpcServiceServer) testEmbeddedByValue()                               {}
@@ -110,6 +128,24 @@ func _NodeRuntimeRpcService_GetRuntimeStats_Handler(srv interface{}, ctx context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _NodeRuntimeRpcService_GetConfigSnapshots_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NodeGetConfigSnapshotsAsk)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NodeRuntimeRpcServiceServer).GetConfigSnapshots(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NodeRuntimeRpcService_GetConfigSnapshots_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NodeRuntimeRpcServiceServer).GetConfigSnapshots(ctx, req.(*NodeGetConfigSnapshotsAsk))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // NodeRuntimeRpcService_ServiceDesc is the grpc.ServiceDesc for NodeRuntimeRpcService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -120,6 +156,10 @@ var NodeRuntimeRpcService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetRuntimeStats",
 			Handler:    _NodeRuntimeRpcService_GetRuntimeStats_Handler,
+		},
+		{
+			MethodName: "GetConfigSnapshots",
+			Handler:    _NodeRuntimeRpcService_GetConfigSnapshots_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

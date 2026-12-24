@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -15,21 +16,47 @@ const (
 )
 
 /*
-全局节点部署配置（纯基础设施与网络参数，游戏数值配置统一由 Luban 策划表托管）
+全局节点部署配置（启动前由 bootstrap.yaml 加载身份与 etcd，接入配置中心后再填充冷/热 YAML 托管段）
 */
 type AppConfig struct {
-	Node    NodeConfig    `yaml:"node"`    //当前进程节点身份、端口与服号配置段
-	Log     LogConfig     `yaml:"log"`     //日志级别与输出配置段
-	Etcd    EtcdConfig    `yaml:"etcd"`    //etcd 服务发现相关配置段
-	Mongo   MongoConfig   `yaml:"mongo"`   //MongoDB 数据库连接与分库配置段
-	Insight InsightConfig `yaml:"insight"` //Insight 运维后台专属配置段
+	Node         NodeConfig                  `yaml:"node"`          //当前进程节点身份、端口与服号配置段
+	Etcd         EtcdConfig                  `yaml:"etcd"`          //etcd 服务发现与配置中心连接段
+	ConfigCenter ConfigCenterBootstrapConfig `yaml:"config_center"` //配置中心命名空间、分组与兜底目录引导段
+	Log          LogConfig                   `yaml:"log"`           //日志级别与输出配置段（由 log.yml 托管）
+	Mongo        MongoConfig                 `yaml:"mongo"`         //MongoDB 数据库连接与分库配置段（由 mongo.yml 托管）
+	Insight      InsightConfig               `yaml:"insight"`       //Insight 运维后台专属配置段（由 insight.yml 托管）
+	Debug        DebugConfig                 `yaml:"debug"`         //GM 调试与协议日志配置段（由 debug.yml 托管）
+	Deploy       DeployConfig                `yaml:"deploy"`        //区服部署元数据与维护文案段（由 deploy.yml 托管）
+
+	portOffsetOverriddenByEnv bool //标记 RPC_CONFIG_PORT_OFFSET 是否由宿主机环境变量显式覆盖（避免被 net.yml 覆盖）
 }
 
 /*
-功能: DefaultConfig 返回默认配置值
+功能: DefaultConfig 返回完整默认配置值
 */
 func DefaultConfig() *AppConfig {
-	return &AppConfig{
+	var netDefault NetConfig
+	netDefault.ApplyDefaults()
+	var mongoDefault MongoConfig
+	mongoDefault.ApplyDefaults()
+	var insightDefault InsightConfig
+	insightDefault.ApplyDefaults()
+	var logDefault LogConfig
+	logDefault.ApplyDefaults()
+	var debugDefault DebugConfig
+	debugDefault.ApplyDefaults()
+	var deployDefault DeployConfig
+	deployDefault.ApplyDefaults()
+
+	bootstrapDefault := ConfigCenterBootstrapConfig{
+		Namespace:         DefaultConfigNamespace,
+		Group:             DefaultConfigGroup,
+		OverrideGroup:     "",
+		ConfigDir:         "config",
+		RequestTimeoutSec: 5,
+	}
+
+	appConfig := &AppConfig{
 		Node: NodeConfig{
 			Kind:                "game",
 			ID:                  1,
@@ -37,20 +64,16 @@ func DefaultConfig() *AppConfig {
 			ServerMode:          ServerModeNormal,
 			PrivateIP:           "127.0.0.1",
 			PublicIP:            "127.0.0.1",
-			PortOffset:          0,
-			PortalBaseHTTPPort:  20000,
-			PortalBaseRPCPort:   21000,
-			GameBaseWSPort:      20100,
-			GameBaseRPCPort:     21200,
-			CenterBaseRPCPort:   21300,
-			AllianceBaseRPCPort: 21400,
-			AllianceShardCount:  4,
-			InsightBaseHTTPPort: 20500,
-			InsightBaseRPCPort:  21500,
-		},
-		Log: LogConfig{
-			Level:  "info",
-			Format: "text",
+			PortOffset:          netDefault.PortOffset,
+			PortalBaseHTTPPort:  netDefault.PortalBaseHTTPPort,
+			PortalBaseRPCPort:   netDefault.PortalBaseRPCPort,
+			GameBaseWSPort:      netDefault.GameBaseWSPort,
+			GameBaseRPCPort:     netDefault.GameBaseRPCPort,
+			CenterBaseRPCPort:   netDefault.CenterBaseRPCPort,
+			AllianceBaseRPCPort: netDefault.AllianceBaseRPCPort,
+			AllianceShardCount:  netDefault.AllianceShardCount,
+			InsightBaseHTTPPort: netDefault.InsightBaseHTTPPort,
+			InsightBaseRPCPort:  netDefault.InsightBaseRPCPort,
 		},
 		Etcd: EtcdConfig{
 			Endpoints:      []string{"127.0.0.1:42379"},
@@ -58,38 +81,44 @@ func DefaultConfig() *AppConfig {
 			DialTimeoutSec: 5,
 			LeaseTTLSec:    10,
 		},
-		Mongo: MongoConfig{
-			URI:               "mongodb://127.0.0.1:47017",
-			DatabasePrefix:    "simplegoactor",
-			ConnectTimeoutSec: 10,
-		},
-		Insight: InsightConfig{
-			AdminDistDir:      "/app/admin_dist",
-			JWTSecret:         "simplegoactor-insight-dev-secret",
-			JWTExpireHours:    24,
-			InitAdminPassword: "admin123",
-		},
+		ConfigCenter: bootstrapDefault,
+		Log:          logDefault,
+		Mongo:        mongoDefault,
+		Insight:      insightDefault,
+		Debug:        debugDefault,
+		Deploy:       deployDefault,
 	}
+	return appConfig
 }
 
 /*
-功能: Load 加载 YAML 配置文件并应用环境变量和命令行参数覆盖
+功能: LoadBootstrap 纯本地加载 bootstrap.yaml 并应用节点身份与引导类环境变量及 CLI 覆盖（绝不遮蔽配置中心托管业务项）
 */
-func Load(configPath string, overrideKind string, overrideID int32, overrideServerID int32, overrideServerMode string) (*AppConfig, error) {
+func LoadBootstrap(bootstrapPath string, overrideKind string, overrideID int32, overrideServerID int32, overrideServerMode string) (*AppConfig, error) {
+	// 1. 构建默认配置并按需读取本地 bootstrap.yaml 文件
 	appConfig := DefaultConfig()
-
-	if strings.TrimSpace(configPath) != "" {
-		rawBytes, err := os.ReadFile(configPath)
+	trimmedPath := strings.TrimSpace(bootstrapPath)
+	if trimmedPath != "" {
+		rawBytes, err := os.ReadFile(trimmedPath)
 		if err != nil {
-			return nil, fmt.Errorf("read config file %s failed: %w", configPath, err)
+			return nil, fmt.Errorf("read bootstrap file %s failed: %w", trimmedPath, err)
 		}
 		if err := yaml.Unmarshal(rawBytes, appConfig); err != nil {
-			return nil, fmt.Errorf("unmarshal config file %s failed: %w", configPath, err)
+			return nil, fmt.Errorf("unmarshal bootstrap file %s failed: %w", trimmedPath, err)
+		}
+		// 若未显式配置 config_dir 且引导文件位于某目录下，自动推导同目录作为本地外部兜底目录
+		if strings.TrimSpace(appConfig.ConfigCenter.ConfigDir) == "" || appConfig.ConfigCenter.ConfigDir == "config" {
+			parentDir := filepath.Dir(trimmedPath)
+			if parentDir != "" && parentDir != "." {
+				appConfig.ConfigCenter.ConfigDir = parentDir
+			}
 		}
 	}
 
-	applyEnvOverrides(appConfig)
+	// 2. 仅应用本机引导、网络身份与 etcd 接入类环境变量（不遮蔽远程托管的 mongo/log/debug/deploy/insight）
+	applyBootstrapEnvOverrides(appConfig)
 
+	// 3. 应用命令行显式参数覆盖
 	if strings.TrimSpace(overrideKind) != "" {
 		appConfig.Node.Kind = strings.ToLower(strings.TrimSpace(overrideKind))
 	}
@@ -103,6 +132,7 @@ func Load(configPath string, overrideKind string, overrideID int32, overrideServ
 		appConfig.Node.ServerMode = strings.ToLower(strings.TrimSpace(overrideServerMode))
 	}
 
+	// 4. 校验节点身份、服号、运行模式与引导段基础合法性
 	if appConfig.Node.ID <= 0 {
 		return nil, fmt.Errorf("node id must be positive integer, got %d", appConfig.Node.ID)
 	}
@@ -126,7 +156,33 @@ func Load(configPath string, overrideKind string, overrideID int32, overrideServ
 	if strings.TrimSpace(appConfig.Mongo.DatabasePrefix) == "" {
 		appConfig.Mongo.DatabasePrefix = "simplegoactor"
 	}
+	appConfig.ConfigCenter.Normalize()
 	return appConfig, nil
+}
+
+/*
+功能: Load 兼容旧入口别名，转发至 LoadBootstrap
+*/
+func Load(configPath string, overrideKind string, overrideID int32, overrideServerID int32, overrideServerMode string) (*AppConfig, error) {
+	return LoadBootstrap(configPath, overrideKind, overrideID, overrideServerID, overrideServerMode)
+}
+
+/*
+功能: ApplyNetConfig 将配置中心加载的 net.yml 应用到 AppConfig.Node（保留环境变量显式设置的 RPC_CONFIG_PORT_OFFSET）
+*/
+func (appConfig *AppConfig) ApplyNetConfig(netConfig NetConfig) {
+	if !appConfig.portOffsetOverriddenByEnv {
+		appConfig.Node.PortOffset = netConfig.PortOffset
+	}
+	appConfig.Node.PortalBaseHTTPPort = netConfig.PortalBaseHTTPPort
+	appConfig.Node.PortalBaseRPCPort = netConfig.PortalBaseRPCPort
+	appConfig.Node.GameBaseWSPort = netConfig.GameBaseWSPort
+	appConfig.Node.GameBaseRPCPort = netConfig.GameBaseRPCPort
+	appConfig.Node.CenterBaseRPCPort = netConfig.CenterBaseRPCPort
+	appConfig.Node.AllianceBaseRPCPort = netConfig.AllianceBaseRPCPort
+	appConfig.Node.AllianceShardCount = netConfig.AllianceShardCount
+	appConfig.Node.InsightBaseHTTPPort = netConfig.InsightBaseHTTPPort
+	appConfig.Node.InsightBaseRPCPort = netConfig.InsightBaseRPCPort
 }
 
 /*
@@ -137,20 +193,18 @@ func isPowerOfTwoInt32(value int32) bool {
 }
 
 /*
-功能: applyEnvOverrides 读取进程环境变量覆盖默认 YAML 配置中的端口、地址与节点参数
+功能: applyBootstrapEnvOverrides 仅读取本机引导、网络身份、etcd 与配置中心接入类环境变量
 */
-func applyEnvOverrides(appConfig *AppConfig) {
+func applyBootstrapEnvOverrides(appConfig *AppConfig) {
 	overrideString(&appConfig.Node.Kind, "NODE_KIND")
 	overrideInt32(&appConfig.Node.ID, "NODE_ID")
 	overrideInt32(&appConfig.Node.ServerID, "NODE_SERVER_ID")
 	overrideString(&appConfig.Node.ServerMode, "NODE_SERVER_MODE")
 	overrideString(&appConfig.Node.PrivateIP, "NODE_PRIVATE_IP")
 	overrideString(&appConfig.Node.PublicIP, "NODE_PUBLIC_IP")
-	overrideInt32(&appConfig.Node.PortOffset, "RPC_CONFIG_PORT_OFFSET")
-	overrideInt32(&appConfig.Node.AllianceShardCount, "ALLIANCE_SHARD_COUNT")
-
-	overrideString(&appConfig.Log.Level, "LOG_LEVEL")
-	overrideString(&appConfig.Log.Format, "LOG_FORMAT")
+	if overrideInt32(&appConfig.Node.PortOffset, "RPC_CONFIG_PORT_OFFSET") {
+		appConfig.portOffsetOverriddenByEnv = true
+	}
 
 	if endpointsRaw, exists := os.LookupEnv("ETCD_ENDPOINTS"); exists && strings.TrimSpace(endpointsRaw) != "" {
 		parts := strings.Split(endpointsRaw, ",")
@@ -170,53 +224,59 @@ func applyEnvOverrides(appConfig *AppConfig) {
 	overrideString(&appConfig.Etcd.Username, "ETCD_USERNAME")
 	overrideString(&appConfig.Etcd.Password, "ETCD_PASSWORD")
 
-	overrideString(&appConfig.Mongo.URI, "MONGO_URI")
-	overrideString(&appConfig.Mongo.DatabasePrefix, "MONGO_DB_PREFIX")
-
-	overrideString(&appConfig.Insight.AdminDistDir, "INSIGHT_ADMIN_DIST")
-	overrideString(&appConfig.Insight.JWTSecret, "INSIGHT_JWT_SECRET")
-	overrideInt(&appConfig.Insight.JWTExpireHours, "INSIGHT_JWT_EXPIRE_HOURS")
-	overrideString(&appConfig.Insight.InitAdminPassword, "INSIGHT_ADMIN_INIT_PASSWORD")
+	overrideString(&appConfig.ConfigCenter.Namespace, "CONFIG_NAMESPACE")
+	overrideString(&appConfig.ConfigCenter.Group, "CONFIG_GROUP")
+	overrideString(&appConfig.ConfigCenter.OverrideGroup, "CONFIG_OVERRIDE_GROUP")
+	overrideString(&appConfig.ConfigCenter.ConfigDir, "CONFIG_DIR")
+	overrideInt(&appConfig.ConfigCenter.RequestTimeoutSec, "CONFIG_REQUEST_TIMEOUT_SEC")
 }
 
 /*
 功能: overrideString 使用环境变量覆盖字符串配置项
 */
-func overrideString(target *string, envKey string) {
+func overrideString(target *string, envKey string) bool {
 	if envValue, exists := os.LookupEnv(envKey); exists && strings.TrimSpace(envValue) != "" {
 		*target = strings.TrimSpace(envValue)
+		return true
 	}
+	return false
 }
 
 /*
 功能: overrideInt 使用环境变量覆盖整型配置项
 */
-func overrideInt(target *int, envKey string) {
+func overrideInt(target *int, envKey string) bool {
 	if envValue, exists := os.LookupEnv(envKey); exists && strings.TrimSpace(envValue) != "" {
 		if parsed, err := strconv.Atoi(strings.TrimSpace(envValue)); err == nil {
 			*target = parsed
+			return true
 		}
 	}
+	return false
 }
 
 /*
 功能: overrideInt32 使用环境变量覆盖 32 位整型配置项
 */
-func overrideInt32(target *int32, envKey string) {
+func overrideInt32(target *int32, envKey string) bool {
 	if envValue, exists := os.LookupEnv(envKey); exists && strings.TrimSpace(envValue) != "" {
 		if parsed, err := strconv.ParseInt(strings.TrimSpace(envValue), 10, 32); err == nil {
 			*target = int32(parsed)
+			return true
 		}
 	}
+	return false
 }
 
 /*
 功能: overrideInt64 使用环境变量覆盖 64 位整型配置项
 */
-func overrideInt64(target *int64, envKey string) {
+func overrideInt64(target *int64, envKey string) bool {
 	if envValue, exists := os.LookupEnv(envKey); exists && strings.TrimSpace(envValue) != "" {
 		if parsed, err := strconv.ParseInt(strings.TrimSpace(envValue), 10, 64); err == nil {
 			*target = parsed
+			return true
 		}
 	}
+	return false
 }

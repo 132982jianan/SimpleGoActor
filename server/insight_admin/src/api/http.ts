@@ -1,5 +1,6 @@
 const TOKEN_STORAGE_KEY = 'insight_admin_token'
 
+export const CODE_CONFLICT = 40900
 export const CODE_DANGER_CONFIRM = 42800
 
 export interface AdminEnvelope<T> {
@@ -31,6 +32,22 @@ export function setStoredToken(token: string): void {
   }
 }
 
+function buildUrlWithQuery(
+  path: string,
+  query?: Record<string, string | number | boolean | undefined>
+): string {
+  if (!query) return path
+  const searchParams = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== '') {
+      searchParams.set(key, String(value))
+    }
+  }
+  const qs = searchParams.toString()
+  if (!qs) return path
+  return path + (path.includes('?') ? '&' : '?') + qs
+}
+
 export async function requestApi<T>(
   path: string,
   options: {
@@ -40,20 +57,7 @@ export async function requestApi<T>(
     skipAuthRedirect?: boolean
   } = {}
 ): Promise<T> {
-  let fullUrl = path
-  if (options.query) {
-    const searchParams = new URLSearchParams()
-    for (const [key, value] of Object.entries(options.query)) {
-      if (value !== undefined && value !== '') {
-        searchParams.set(key, String(value))
-      }
-    }
-    const qs = searchParams.toString()
-    if (qs) {
-      fullUrl += (fullUrl.includes('?') ? '&' : '?') + qs
-    }
-  }
-
+  const fullUrl = buildUrlWithQuery(path, options.query)
   const headers: Record<string, string> = {
     Accept: 'application/json'
   }
@@ -95,4 +99,76 @@ export async function requestApi<T>(
     )
   }
   return envelope.data
+}
+
+export async function uploadFormData<T>(path: string, formData: FormData): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json'
+  }
+  const token = getStoredToken()
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  }
+
+  const response = await fetch(path, {
+    method: 'POST',
+    headers,
+    body: formData
+  })
+
+  let envelope: AdminEnvelope<T> | null = null
+  try {
+    envelope = (await response.json()) as AdminEnvelope<T>
+  } catch {
+    throw new AdminApiError(response.status, `HTTP ${response.status}`, response.status)
+  }
+
+  if (response.status === 401) {
+    setStoredToken('')
+    if (window.location.pathname !== '/login') {
+      window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`
+    }
+  }
+
+  if (!response.ok || !envelope || envelope.code !== 0) {
+    throw new AdminApiError(
+      envelope?.code ?? response.status,
+      envelope?.message || `上传失败 (${response.status})`,
+      response.status
+    )
+  }
+  return envelope.data
+}
+
+export async function downloadBlob(
+  path: string,
+  query?: Record<string, string | number | boolean | undefined>,
+  fallbackFileName = 'export.zip'
+): Promise<{ blob: Blob; fileName: string }> {
+  const fullUrl = buildUrlWithQuery(path, query)
+  const headers: Record<string, string> = {}
+  const token = getStoredToken()
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  }
+
+  const response = await fetch(fullUrl, { method: 'GET', headers })
+  if (!response.ok) {
+    let message = `下载失败 (${response.status})`
+    let code = response.status
+    try {
+      const errBody = (await response.json()) as AdminEnvelope<unknown>
+      if (errBody?.message) message = errBody.message
+      if (errBody?.code) code = errBody.code
+    } catch {
+      // ignore non-json error body
+    }
+    throw new AdminApiError(code, message, response.status)
+  }
+
+  const disposition = response.headers.get('Content-Disposition') || ''
+  const match = disposition.match(/filename="?([^";]+)"?/i)
+  const fileName = match?.[1] || fallbackFileName
+  const blob = await response.blob()
+  return { blob, fileName }
 }

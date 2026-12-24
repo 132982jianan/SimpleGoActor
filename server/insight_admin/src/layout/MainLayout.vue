@@ -17,9 +17,13 @@
         active-text-color="#38bdf8"
         class="insight-menu"
       >
+        <el-menu-item index="/config">
+          <el-icon><Files /></el-icon>
+          <span>配置中心</span>
+        </el-menu-item>
         <el-menu-item index="/etcd">
           <el-icon><Connection /></el-icon>
-          <span>Etcd 配置管理</span>
+          <span>Etcd 键值浏览</span>
         </el-menu-item>
         <el-menu-item index="/nodes">
           <el-icon><Monitor /></el-icon>

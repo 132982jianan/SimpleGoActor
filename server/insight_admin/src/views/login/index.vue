@@ -70,7 +70,7 @@ async function handleLogin() {
   try {
     await authStore.login(form.username.trim(), form.password)
     ElMessage.success('登录成功')
-    const redirectPath = (route.query.redirect as string) || '/etcd'
+    const redirectPath = (route.query.redirect as string) || '/config'
     router.replace(redirectPath)
   } catch (err) {
     ElMessage.error((err as Error).message)

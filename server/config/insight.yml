@@ -1,0 +1,4 @@
+admin_dist_dir: /app/admin_dist
+jwt_secret: simplegoactor-insight-dev-secret
+jwt_expire_hours: 24
+init_admin_password: admin123

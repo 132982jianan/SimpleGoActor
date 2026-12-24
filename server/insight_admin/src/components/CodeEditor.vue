@@ -8,12 +8,13 @@ import { EditorState, Compartment } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { basicSetup } from 'codemirror'
 import { json } from '@codemirror/lang-json'
+import { yaml } from '@codemirror/lang-yaml'
 import { indentWithTab } from '@codemirror/commands'
 
 const props = withDefaults(
   defineProps<{
     modelValue: string
-    language?: 'json' | 'text'
+    language?: 'json' | 'yaml' | 'text'
     readonly?: boolean
   }>(),
   {
@@ -47,8 +48,10 @@ const editorTheme = EditorView.theme({
   }
 })
 
-function buildLanguageExtension(mode: 'json' | 'text') {
-  return mode === 'json' ? json() : []
+function buildLanguageExtension(mode: 'json' | 'yaml' | 'text') {
+  if (mode === 'json') return json()
+  if (mode === 'yaml') return yaml()
+  return []
 }
 
 onMounted(() => {
