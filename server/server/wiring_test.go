@@ -20,6 +20,7 @@ func TestAllNodeKindsDIWiring(t *testing.T) {
 		{name: "game_kvk_s1001", kind: etcd.NodeKindGame, nodeID: 3, serverID: 1001, serverMode: config.ServerModeKvk},
 		{name: "alliance", kind: etcd.NodeKindAlliance, nodeID: 1},
 		{name: "center", kind: etcd.NodeKindCenter, nodeID: 1},
+		{name: "insight", kind: etcd.NodeKindInsight, nodeID: 1},
 	}
 
 	for _, tc := range cases {

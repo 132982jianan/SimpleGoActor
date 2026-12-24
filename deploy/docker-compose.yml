@@ -359,6 +359,39 @@ services:
       mongodb:
         condition: service_healthy
 
+  insight:
+    <<: *gameserver-common
+    container_name: simplegoactor-insight
+    command: ["/app/gameserver", "--kind=insight", "--id=1", "--config=/app/config/default.yaml"]
+    environment:
+      NODE_KIND: insight
+      NODE_ID: "1"
+      NODE_SERVER_ID: "1"
+      NODE_PRIVATE_IP: insight
+      NODE_PUBLIC_IP: ${NODE_PUBLIC_IP:-127.0.0.1}
+      RPC_CONFIG_PORT_OFFSET: ${RPC_CONFIG_PORT_OFFSET:-10000}
+      ETCD_ENDPOINTS: etcd:2379
+      MONGO_URI: mongodb://mongodb:37017
+      MONGO_DB_PREFIX: simplegoactor
+      INSIGHT_ADMIN_DIST: /app/admin_dist
+      INSIGHT_ADMIN_INIT_PASSWORD: ${INSIGHT_ADMIN_INIT_PASSWORD:-admin123}
+      INSIGHT_JWT_SECRET: ${INSIGHT_JWT_SECRET:-simplegoactor-insight-dev-secret}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+    volumes:
+      - ./data/gameserver/bin/gameserver:/app/gameserver:ro
+      - ./data/gameserver/config/default.yaml:/app/config/default.yaml:ro
+      - ./data/gameserver/config/json:/app/config/json:ro
+      - ./data/insight/admin_dist:/app/admin_dist:ro
+    ports:
+      - "${INSIGHT_HTTP_HOST_PORT:-30500}:20500"
+      - "${INSIGHT_RPC_HOST_PORT:-31500}:21500"
+    depends_on:
+      etcd:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
 networks:
   simplegoactor-net:
     driver: bridge

@@ -237,6 +237,17 @@ func PostCenter[Req any, Resp any](
 }
 
 /*
+功能: CallRuntimeStats 向集群任意指定节点查询 Go 运行态内存、Goroutine 与各 ActorGroup 统计
+*/
+func CallRuntimeStats(nodeKind etcd.NodeKind, routingID int32) (*rpcpb.NodeGetRuntimeStatsAnswer, error) {
+	return CallNode(defaultCluster(), nodeKind, routingID, rpcpb.NewNodeRuntimeRpcServiceClient,
+		func(callContext context.Context, runtimeClient rpcpb.NodeRuntimeRpcServiceClient) (*rpcpb.NodeGetRuntimeStatsAnswer, error) {
+			return runtimeClient.GetRuntimeStats(callContext, &rpcpb.NodeGetRuntimeStatsAsk{})
+		},
+	)
+}
+
+/*
 功能: PostAsync 向全局 Cluster 投递异步保序任务
 */
 func PostAsync(label string, task func()) {

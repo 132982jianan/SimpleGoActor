@@ -23,6 +23,8 @@ type NodeConfig struct {
 	CenterBaseRPCPort   int32  `yaml:"center_base_rpc_port"`   //Center 跨服协调服基础 RPC 监听端口
 	AllianceBaseRPCPort int32  `yaml:"alliance_base_rpc_port"` //独立联盟服基础 RPC 监听端口
 	AllianceShardCount  int32  `yaml:"alliance_shard_count"`   //联盟服固定分片槽位数（必须为 2^n，对齐 LF modCount，默认 4）
+	InsightBaseHTTPPort int32  `yaml:"insight_base_http_port"` //Insight 运维后台基础 HTTP 监听端口
+	InsightBaseRPCPort  int32  `yaml:"insight_base_rpc_port"`  //Insight 运维后台基础 RPC 监听端口
 }
 
 /*
@@ -56,29 +58,37 @@ func (nodeConfig NodeConfig) ListenRPCPort() int32 {
 		return nodeConfig.CenterBaseRPCPort + offset
 	case "alliance":
 		return nodeConfig.AllianceBaseRPCPort + offset
+	case "insight":
+		return nodeConfig.InsightBaseRPCPort + offset
 	default:
 		return 0
 	}
 }
 
 /*
-功能: ListenHTTPPort 计算 Portal 对外 HTTP 监听端口：basePublicPort + id - 1
+功能: ListenHTTPPort 计算 Portal/Insight 对外 HTTP 监听端口：basePublicPort + id - 1
 */
 func (nodeConfig NodeConfig) ListenHTTPPort() int32 {
-	if nodeConfig.Kind != "portal" {
+	offset := nodeConfig.ID - 1
+	switch nodeConfig.Kind {
+	case "portal":
+		return nodeConfig.PortalBaseHTTPPort + offset
+	case "insight":
+		return nodeConfig.InsightBaseHTTPPort + offset
+	default:
 		return 0
 	}
-	return nodeConfig.PortalBaseHTTPPort + (nodeConfig.ID - 1)
 }
 
 /*
-功能: PublicHTTPPort 计算 etcd 注册的 Portal 对外暴露端口：basePublicPort + portOffset + id - 1
+功能: PublicHTTPPort 计算 etcd 注册的 Portal/Insight 对外暴露端口：basePublicPort + portOffset + id - 1
 */
 func (nodeConfig NodeConfig) PublicHTTPPort() int32 {
-	if nodeConfig.Kind != "portal" {
+	listenPort := nodeConfig.ListenHTTPPort()
+	if listenPort <= 0 {
 		return 0
 	}
-	return nodeConfig.PortalBaseHTTPPort + nodeConfig.PortOffset + (nodeConfig.ID - 1)
+	return listenPort + nodeConfig.PortOffset
 }
 
 /*

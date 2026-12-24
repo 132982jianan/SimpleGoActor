@@ -57,6 +57,8 @@ func (nodeSubscriber *NodeSubscriber) Init() error {
 			etcd.NodeKindGame,
 			etcd.NodeKindAlliance,
 			etcd.NodeKindCenter,
+			etcd.NodeKindPortal,
+			etcd.NodeKindInsight,
 		}
 	}
 	nodeSubscriber.nodeKey2ConnMap = make(map[nodeConnKey]*managedNodeConn)

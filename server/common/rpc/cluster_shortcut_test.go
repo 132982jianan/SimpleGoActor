@@ -74,6 +74,9 @@ func TestAllianceRouterReplaceSpecFailover(t *testing.T) {
 	if cleared, err := allianceRouter.ApplyReplaceSpec(""); err != nil || !cleared {
 		t.Fatalf("clear replace spec failed: changed=%v err=%v", cleared, err)
 	}
+	if clearedAgain, err := allianceRouter.ApplyReplaceSpec(""); err != nil || clearedAgain {
+		t.Fatalf("clearing empty spec again should return changed=false, got changed=%v err=%v", clearedAgain, err)
+	}
 	if gotNodeID, _ := allianceRouter.ResolveNodeID(2); gotNodeID != 2 {
 		t.Fatalf("after clear sector 2: want 2, got %d", gotNodeID)
 	}

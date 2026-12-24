@@ -18,10 +18,11 @@ const (
 全局节点部署配置（纯基础设施与网络参数，游戏数值配置统一由 Luban 策划表托管）
 */
 type AppConfig struct {
-	Node  NodeConfig  `yaml:"node"`  //当前进程节点身份、端口与服号配置段
-	Log   LogConfig   `yaml:"log"`   //日志级别与输出配置段
-	Etcd  EtcdConfig  `yaml:"etcd"`  //etcd 服务发现相关配置段
-	Mongo MongoConfig `yaml:"mongo"` //MongoDB 数据库连接与分库配置段
+	Node    NodeConfig    `yaml:"node"`    //当前进程节点身份、端口与服号配置段
+	Log     LogConfig     `yaml:"log"`     //日志级别与输出配置段
+	Etcd    EtcdConfig    `yaml:"etcd"`    //etcd 服务发现相关配置段
+	Mongo   MongoConfig   `yaml:"mongo"`   //MongoDB 数据库连接与分库配置段
+	Insight InsightConfig `yaml:"insight"` //Insight 运维后台专属配置段
 }
 
 /*
@@ -44,6 +45,8 @@ func DefaultConfig() *AppConfig {
 			CenterBaseRPCPort:   21300,
 			AllianceBaseRPCPort: 21400,
 			AllianceShardCount:  4,
+			InsightBaseHTTPPort: 20500,
+			InsightBaseRPCPort:  21500,
 		},
 		Log: LogConfig{
 			Level:  "info",
@@ -59,6 +62,12 @@ func DefaultConfig() *AppConfig {
 			URI:               "mongodb://127.0.0.1:47017",
 			DatabasePrefix:    "simplegoactor",
 			ConnectTimeoutSec: 10,
+		},
+		Insight: InsightConfig{
+			AdminDistDir:      "/app/admin_dist",
+			JWTSecret:         "simplegoactor-insight-dev-secret",
+			JWTExpireHours:    24,
+			InitAdminPassword: "admin123",
 		},
 	}
 }
@@ -163,6 +172,11 @@ func applyEnvOverrides(appConfig *AppConfig) {
 
 	overrideString(&appConfig.Mongo.URI, "MONGO_URI")
 	overrideString(&appConfig.Mongo.DatabasePrefix, "MONGO_DB_PREFIX")
+
+	overrideString(&appConfig.Insight.AdminDistDir, "INSIGHT_ADMIN_DIST")
+	overrideString(&appConfig.Insight.JWTSecret, "INSIGHT_JWT_SECRET")
+	overrideInt(&appConfig.Insight.JWTExpireHours, "INSIGHT_JWT_EXPIRE_HOURS")
+	overrideString(&appConfig.Insight.InitAdminPassword, "INSIGHT_ADMIN_INIT_PASSWORD")
 }
 
 /*

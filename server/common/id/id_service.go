@@ -16,6 +16,7 @@ const (
 	seqKeyBattleID   = "battle_id"   //实时团战战局 ID 自增序列键名
 	seqKeyRallyID    = "rally_id"    //联盟集结房间 ID 自增序列键名
 	seqKeyMailID     = "mail_id"     //跨服邮件 ID 自增序列键名
+	seqKeyAuditLogID = "audit_log_id" //GM 审计日志 ID 自增序列键名
 
 	playerIDBase   int64 = 10000  //玩家 ID 起始偏移基数
 	allianceIDBase int64 = 20000  //联盟 ID 起始偏移基数
@@ -24,6 +25,7 @@ const (
 	battleIDBase   int64 = 700000 //实时团战战局 ID 起始偏移基数
 	rallyIDBase    int64 = 800000 //联盟集结房间 ID 起始偏移基数
 	mailIDBase     int64 = 900000 //跨服邮件 ID 起始偏移基数
+	auditLogIDBase int64 = 1000000 //GM 审计日志 ID 起始偏移基数
 )
 
 /*
@@ -130,4 +132,15 @@ func (idService *IDService) NextMailID() (int64, error) {
 		return 0, err
 	}
 	return mailIDBase + seqValue, nil
+}
+
+/*
+功能: NextAuditLogID 分配全局唯一 GM 审计日志 ID
+*/
+func (idService *IDService) NextAuditLogID() (int64, error) {
+	seqValue, err := idService.nextSeq(seqKeyAuditLogID)
+	if err != nil {
+		return 0, err
+	}
+	return auditLogIDBase + seqValue, nil
 }

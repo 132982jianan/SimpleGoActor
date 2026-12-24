@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package simplegoactor.rpc;
+
+option go_package = "simplegoactor/server/common/proto/rpcpb;rpcpb";
+
+// 全集群通用节点运行时状态与 Actor 统计 gRPC 服务（5 类节点自动挂载）
+service NodeRuntimeRpcService {
+  // 查询当前节点的运行时指标（内存、Goroutine 与各 ActorGroup 统计）
+  rpc GetRuntimeStats(NodeGetRuntimeStatsAsk) returns (NodeGetRuntimeStatsAnswer);
+}
+
+message NodeGetRuntimeStatsAsk {
+}
+
+message ActorGroupRuntimeStat {
+  string actor_type       = 1;  // ActorID 类型名称
+  int32  active_count     = 2;  // 当前存活实例数
+  int64  mailbox_depth    = 3;  // 当前积压消息总数
+  int64  processed_count  = 4;  // 累计处理消息总数
+  int64  total_cost_us    = 5;  // 累计消息处理耗时（微秒）
+  int64  max_cost_us      = 6;  // 单条消息最大处理耗时（微秒）
+}
+
+message NodeGetRuntimeStatsAnswer {
+  string                         node_kind           = 1;   // 节点类型（portal/game/alliance/center/insight）
+  int32                          node_id             = 2;   // 实例槽位 ID
+  int32                          server_id           = 3;   // 业务服号
+  string                         server_mode         = 4;   // 运行模式（normal/kvk）
+  int64                          start_time_ms       = 5;   // 启动时间戳（毫秒）
+  int64                          uptime_ms           = 6;   // 已运行时长（毫秒）
+  uint64                         alloc_bytes         = 7;   // 当前堆分配字节数
+  uint64                         sys_bytes           = 8;   // 进程向系统申请的总内存字节数
+  int32                          goroutines          = 9;   // 当前 Goroutine 数量
+  int32                          total_actors        = 10;  // 存活 Actor 总数
+  int64                          total_mailbox_depth = 11;  // 邮箱积压消息总数
+  repeated ActorGroupRuntimeStat actor_groups        = 12;  // 各 Actor 分组明细
+}

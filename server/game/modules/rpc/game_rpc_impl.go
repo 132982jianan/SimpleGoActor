@@ -231,3 +231,66 @@ func (gameRpcImpl *GameRpcImpl) GmGrantPlayer(_ context.Context, gameGmGrantPlay
 	}
 	return &rpcpb.GameGmGrantPlayerAnswer{Ok: true, Message: fmt.Sprintf("granted offline player %d", playerID)}, nil
 }
+
+/*
+功能: GmGetPlayerSummary 查询本服指定玩家完整摘要信息（供 Insight 运维后台跨服只读）
+*/
+func (gameRpcImpl *GameRpcImpl) GmGetPlayerSummary(_ context.Context, gameGmGetPlayerSummaryAsk *rpcpb.GameGmGetPlayerSummaryAsk) (*rpcpb.GameGmGetPlayerSummaryAnswer, error) {
+	// 1. 校验单服玩家集合句柄可用并按 PlayerID 或 Account 定位玩家主档
+	if mongo.Db.DbPlayer == nil {
+		return &rpcpb.GameGmGetPlayerSummaryAnswer{Ok: false, Message: "player db unavailable"}, nil
+	}
+	var playerDoc *db.DbPlayer
+	var err error
+	if gameGmGetPlayerSummaryAsk.GetPlayerId() > 0 {
+		playerDoc, err = mongo.Db.DbPlayer.FindOne(gameGmGetPlayerSummaryAsk.GetPlayerId())
+	} else if trimmedAccount := strings.TrimSpace(gameGmGetPlayerSummaryAsk.GetAccount()); trimmedAccount != "" {
+		dbPlayerSchema := mongo.Schema[db.DbPlayer]()
+		playerDoc, err = mongo.Db.DbPlayer.FindFirst(mongo.Eq(dbPlayerSchema, &dbPlayerSchema.Account, trimmedAccount))
+	} else {
+		return &rpcpb.GameGmGetPlayerSummaryAnswer{Ok: false, Message: "playerId or account is required"}, nil
+	}
+	if err != nil {
+		return &rpcpb.GameGmGetPlayerSummaryAnswer{Ok: false, Message: err.Error()}, nil
+	}
+	if playerDoc == nil {
+		return &rpcpb.GameGmGetPlayerSummaryAnswer{Ok: false, Message: "player not found on this server"}, nil
+	}
+
+	// 2. 组装角色实时摘要、主城坐标、资源与兵力快照返回
+	playerModel := model.WrapPlayerDoc(playerDoc)
+	cityX := playerDoc.SlgCityX
+	cityY := playerDoc.SlgCityY
+	if playerDoc.InCrossServer > 0 && playerDoc.CrossCityObjID > 0 {
+		cityX = playerDoc.CrossCityX
+		cityY = playerDoc.CrossCityY
+	}
+	copiedItems := make(map[int32]int64, len(playerDoc.Items))
+	for itemID, itemCount := range playerDoc.Items {
+		copiedItems[itemID] = itemCount
+	}
+	copiedTroops := make(map[int32]int32, len(playerDoc.SlgData.IdleTroops))
+	for unitID, unitCount := range playerDoc.SlgData.IdleTroops {
+		copiedTroops[unitID] = unitCount
+	}
+	return &rpcpb.GameGmGetPlayerSummaryAnswer{
+		Ok:              true,
+		PlayerId:        playerDoc.PlayerID,
+		Account:         playerDoc.Account,
+		Nickname:        playerDoc.Nickname,
+		HomeSectorId:    playerDoc.HomeSectorID,
+		CurrentServerId: playerDoc.CurrentServerID,
+		InCrossServer:   playerDoc.InCrossServer,
+		Online:          gameRpcImpl.playerService.IsPlayerOnline(playerDoc.PlayerID),
+		CastleLevel:     playerModel.CastleLevel(),
+		Power:           playerDoc.SlgData.Power,
+		AllianceId:      playerDoc.AllianceID,
+		AllianceTag:     playerDoc.AllianceTag,
+		CityX:           cityX,
+		CityY:           cityY,
+		Stamina:         playerDoc.SlgData.Stamina,
+		UpdatedAt:       playerDoc.UpdatedAt,
+		Items:           copiedItems,
+		IdleTroops:      copiedTroops,
+	}, nil
+}

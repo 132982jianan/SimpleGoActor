@@ -30,6 +30,11 @@ const (
 	CollectionSlgMapObj = "db_slg_map_obj" //单服大地图城池、矿点、野怪与奇观集合
 	CollectionSlgTroop  = "db_slg_troop"   //单服大地图在途行军与驻守部队集合
 	CollectionSlgRank   = "db_slg_rank"    //单服内存跳表排行榜持久化快照集合
+
+	// 运维后台独占库 simplegoactor_insight 集合名
+	CollectionGmUser         = "db_gm_user"          //GM 后台账号主档集合
+	CollectionGmSession      = "db_gm_session"       //GM 后台在线会话吊销表集合
+	CollectionGmOperationLog = "db_gm_operation_log" //GM 后台关键操作审计日志集合
 )
 
 /*
@@ -56,6 +61,11 @@ type DbRegistry struct {
 	DbSlgMapObj *DbCollection[int64, db.DbSlgMapObj] //DbSlgMapObj 字段数据
 	DbSlgTroop  *DbCollection[int64, db.DbSlgTroop]  //DbSlgTroop 字段数据
 	DbSlgRank   *DbCollection[int32, db.DbSlgRank]   //DbSlgRank 字段数据
+
+	// 层 4：simplegoactor_insight（仅 insight 运维节点挂载）
+	DbGmUser         *DbCollection[string, db.DbGmUser]       //GM 后台账号集合句柄
+	DbGmSession      *DbCollection[string, db.DbGmSession]    //GM 后台在线会话集合句柄
+	DbGmOperationLog *DbCollection[int64, db.DbGmOperationLog] //GM 后台操作审计日志集合句柄
 }
 
 // Db 全局 MongoDB 集合单例，在 MongoService.Init 阶段按节点角色完成分库挂载
@@ -69,6 +79,7 @@ func initScopedCollections(
 	globalDB *mongodriver.Database,
 	allianceDB *mongodriver.Database,
 	serverDB *mongodriver.Database,
+	insightDB *mongodriver.Database,
 ) error {
 	// 重置句柄避免旧状态残留
 	*Db = DbRegistry{}
@@ -97,6 +108,12 @@ func initScopedCollections(
 		Db.DbAccount = NewDbCollection[string, db.DbAccount](globalDB, CollectionAccount)
 	case etcd.NodeKindAlliance:
 		// alliance 仅需全局发号表 db_id_seq（已在上方挂载）
+	case etcd.NodeKindInsight:
+		Db.DbSector = NewDbCollection[int32, db.DbSector](globalDB, CollectionSector)
+		Db.DbAccount = NewDbCollection[string, db.DbAccount](globalDB, CollectionAccount)
+		Db.DbKvkState = NewDbCollection[int32, db.DbKvkState](globalDB, CollectionKvkState)
+		Db.DbMail = NewDbCollection[int64, db.DbMail](globalDB, CollectionMail)
+		Db.DbGlobalClock = NewDbCollection[string, db.DbGlobalClock](globalDB, CollectionGlobalClock)
 	}
 
 	// 2. 挂载联盟独立库（仅 alliance 节点独占读写）
@@ -191,6 +208,40 @@ func initScopedCollections(
 		}
 		if err := Db.DbSlgTroop.CreateIndex("idx_troop_owner", SortBy(
 			Asc(dbSlgTroop, &dbSlgTroop.OwnerPlayerID),
+		)); err != nil {
+			return err
+		}
+	}
+
+	// 4. 挂载运维后台独占库 simplegoactor_insight（仅 insight 节点独占读写）
+	if nodeKind == etcd.NodeKindInsight {
+		if insightDB == nil {
+			return fmt.Errorf("insight database handle is nil")
+		}
+		Db.DbGmUser = NewDbCollection[string, db.DbGmUser](insightDB, CollectionGmUser)
+		Db.DbGmSession = NewDbCollection[string, db.DbGmSession](insightDB, CollectionGmSession)
+		Db.DbGmOperationLog = NewDbCollection[int64, db.DbGmOperationLog](insightDB, CollectionGmOperationLog)
+
+		dbGmSession := Schema[db.DbGmSession]()
+		dbGmOperationLog := Schema[db.DbGmOperationLog]()
+		if err := Db.DbGmSession.CreateIndex("idx_gm_session_user", SortBy(
+			Asc(dbGmSession, &dbGmSession.Username),
+		)); err != nil {
+			return err
+		}
+		if err := Db.DbGmSession.CreateIndex("idx_gm_session_expires", SortBy(
+			Asc(dbGmSession, &dbGmSession.ExpiresAt),
+		)); err != nil {
+			return err
+		}
+		if err := Db.DbGmOperationLog.CreateIndex("idx_gm_audit_created", SortBy(
+			Desc(dbGmOperationLog, &dbGmOperationLog.CreatedAt),
+		)); err != nil {
+			return err
+		}
+		if err := Db.DbGmOperationLog.CreateIndex("idx_gm_audit_module_created", SortBy(
+			Asc(dbGmOperationLog, &dbGmOperationLog.Module),
+			Desc(dbGmOperationLog, &dbGmOperationLog.CreatedAt),
 		)); err != nil {
 			return err
 		}

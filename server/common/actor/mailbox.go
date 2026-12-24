@@ -14,7 +14,8 @@ type UnboundedMailbox[T any] struct {
 	stub       unboundedMailboxNode[T]                 //无锁 MPSC 队列尾节点占位哨兵
 	notifyCh   chan struct{}                           //1 缓冲通道用于非阻塞唤醒休眠中的 Actor 消费协程
 	closed     atomic.Bool                             //标记邮箱、连接或 Actor 是否已关闭
-	activePush atomic.Int64                            //是否开启主动实时推送标记
+	activePush atomic.Int64                            //并发写入计数（供 Drain 安全等待）
+	pending    atomic.Int64                            //当前邮箱中尚未出队的积压消息数
 }
 
 /*
@@ -45,10 +46,22 @@ func (unboundedMailbox *UnboundedMailbox[T]) Push(value T) bool {
 	newNode := &unboundedMailboxNode[T]{value: value}
 	prevNode := unboundedMailbox.head.Swap(newNode)
 	prevNode.next.Store(newNode)
+	unboundedMailbox.pending.Add(1)
 
 	unboundedMailbox.signal()
 	unboundedMailbox.activePush.Add(-1)
 	return true
+}
+
+/*
+功能: Len 返回当前邮箱中尚未出队的消息积压估算数量
+*/
+func (unboundedMailbox *UnboundedMailbox[T]) Len() int64 {
+	depth := unboundedMailbox.pending.Load()
+	if depth < 0 {
+		return 0
+	}
+	return depth
 }
 
 /*
@@ -79,6 +92,7 @@ func (unboundedMailbox *UnboundedMailbox[T]) Pop() (T, bool) {
 		unboundedMailbox.tail = nextNode
 		value := tailNode.value
 		tailNode.value = zero
+		unboundedMailbox.pending.Add(-1)
 		return value, true
 	}
 
@@ -91,6 +105,7 @@ func (unboundedMailbox *UnboundedMailbox[T]) Pop() (T, bool) {
 		unboundedMailbox.tail = nextNode
 		value := tailNode.value
 		tailNode.value = zero
+		unboundedMailbox.pending.Add(-1)
 		return value, true
 	}
 
@@ -107,6 +122,7 @@ func (unboundedMailbox *UnboundedMailbox[T]) Pop() (T, bool) {
 	unboundedMailbox.tail = nextNode
 	value := tailNode.value
 	tailNode.value = zero
+	unboundedMailbox.pending.Add(-1)
 	return value, true
 }
 

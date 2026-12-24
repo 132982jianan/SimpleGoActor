@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// NodeKind 分布式集群节点类型（一服一进程 SLG 四类节点：portal / game / alliance / center）
+// NodeKind 分布式集群节点类型（一服一进程 SLG 五类节点：portal / game / alliance / center / insight）
 type NodeKind string
 
 const (
@@ -13,6 +13,7 @@ const (
 	NodeKindGame     NodeKind = "game"     //一服一进程 SLG 游戏逻辑服节点类型（含常规服与 KvK 服）
 	NodeKindAlliance NodeKind = "alliance" //独立水平分片联盟服节点类型
 	NodeKindCenter   NodeKind = "center"   //跨服协调、全局邮件、跨服排行与逻辑时钟中心服节点类型
+	NodeKindInsight  NodeKind = "insight"  //运维后台与 etcd 可视化管理节点类型
 )
 
 /*
@@ -28,6 +29,8 @@ func ParseNodeKind(raw string) (NodeKind, error) {
 		return NodeKindAlliance, nil
 	case string(NodeKindCenter):
 		return NodeKindCenter, nil
+	case string(NodeKindInsight):
+		return NodeKindInsight, nil
 	default:
 		return "", fmt.Errorf("unknown node kind: %q", raw)
 	}

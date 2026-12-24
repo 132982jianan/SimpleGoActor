@@ -176,6 +176,13 @@ func (playerService *PlayerService) OnlineCount() int32 {
 	return int32(actor.ActiveCount[playeractor.PlayerActorID]())
 }
 
+/*
+功能: IsPlayerOnline 判断指定玩家当前是否在本服在线
+*/
+func (playerService *PlayerService) IsPlayerOnline(playerID int64) bool {
+	return actor.IsActive(playeractor.PlayerActorID{PlayerID: playerID})
+}
+
 // ==================== ActorHandler 路由回调 ====================
 
 /*

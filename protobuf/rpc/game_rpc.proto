@@ -24,6 +24,8 @@ service GameRpcService {
   rpc GetNodeStats(GameGetNodeStatsAsk) returns (GameGetNodeStatsAnswer);
   // GM 给指定玩家发放资源/道具/兵力
   rpc GmGrantPlayer(GameGmGrantPlayerAsk) returns (GameGmGrantPlayerAnswer);
+  // GM 查询本服指定玩家实时详情摘要（Insight 运维后台跨服只读）
+  rpc GmGetPlayerSummary(GameGmGetPlayerSummaryAsk) returns (GameGmGetPlayerSummaryAnswer);
 }
 
 // 切服类型（对齐 LF ChangeServerType）
@@ -149,4 +151,31 @@ message GameGmGrantPlayerAsk {
 message GameGmGrantPlayerAnswer {
   bool   ok      = 1;  // 是否成功
   string message = 2;  // 反馈说明
+}
+
+// GM 查询本服玩家实时详情请求
+message GameGmGetPlayerSummaryAsk {
+  int64  player_id = 1;  // 目标玩家ID（0表示按 account 查找）
+  string account   = 2;  // 可选账号标识
+}
+message GameGmGetPlayerSummaryAnswer {
+  bool              ok                = 1;   // 是否查到玩家
+  string            message           = 2;   // 错误说明
+  int64             player_id         = 3;   // 玩家ID
+  string            account           = 4;   // 账号名
+  string            nickname          = 5;   // 角色昵称
+  int32             home_sector_id    = 6;   // 归属本服ID
+  int32             current_server_id = 7;   // 当前所在游戏服ID
+  int32             in_cross_server   = 8;   // 是否在跨服（0=本服，1001=KvK）
+  bool              online            = 9;   // 当前是否在线
+  int32             castle_level      = 10;  // 主城等级
+  int64             power             = 11;  // 综合战力
+  int64             alliance_id       = 12;  // 联盟ID
+  string            alliance_tag      = 13;  // 联盟简称
+  int32             city_x            = 14;  // 主城 X 坐标
+  int32             city_y            = 15;  // 主城 Y 坐标
+  int32             stamina           = 16;  // 当前体力
+  int64             updated_at        = 17;  // 最近更新时间戳（毫秒）
+  map<int32, int64> items             = 18;  // 道具/资源清单
+  map<int32, int32> idle_troops       = 19;  // 城内待命兵力清单
 }

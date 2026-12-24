@@ -11,27 +11,28 @@
 | 维度 | 选型与约定 |
 | --- | --- |
 | 服务端语言与运行时 | **Go 1.27.5**（静态编译 `CGO_ENABLED=0 GOOS=linux GOARCH=amd64`，内嵌 `_ "time/tzdata"`） |
-| 服务端模块组织 | `server/go.mod` 单模块多包聚合，编译为单一可执行文件 `gameserver`，按 `--kind / --id / --server-id / --server-mode` 启动 4 类节点 |
+| 服务端模块组织 | `server/go.mod` 单模块多包聚合，编译为单一可执行文件 `gameserver`，按 `--kind / --id / --server-id / --server-mode` 启动 5 类节点（`portal / game / alliance / center / insight`） |
 | 并发与 Actor 模型 | **组合式 Go Actor 框架**：`Actor[ID, State]` + `ActorGroup` + `ActorManager`，单 goroutine 串行消费 **无锁 MPSC 无界队列 + 1 缓冲 `chan struct{}` 唤醒信号**，业务层**严禁使用分布式锁** |
 | 依赖注入与生命周期 | 轻量级结构体字段自动注入容器 `common/di`（小写私有字段 `` `inject:""` `` + 接口自动匹配 + 零 `init()` 注册）+ 各子模块 `*_start.go` 集中注册 + `Lifecycle` 顺序启动/逆序优雅停服 |
 | 跨进程通信 | 显式 Protobuf + gRPC（`google.golang.org/grpc` + `google.golang.org/protobuf`），经 `rpc` 门面提供同步 `CallGame / CallAlliance / CallCenter` 与 64 分片保序异步 `PostGame / PostAlliance / PostCenter` |
 | 客户端长连接网关 | `github.com/gorilla/websocket`（`/ws`），`varint32` 长度分帧 + 首帧 `RSA/ECB/PKCS1Padding` 密钥交换 + `AES-128/ECB/PKCS5Padding` 全帧加密 + `ClientMsg` Protobuf |
 | 入口服 Portal | Go 标准库 `net/http`（`/health`、`/api/sectors?account=xxx` 直连路由与 `/api/gm/*` 调试接口，JSON + CORS） |
 | 服务注册与发现 | **etcd v3.5.17** + `go.etcd.io/etcd/client/v3`（基于 Lease/KeepAlive 临时注册与 Prefix Watch 订阅，`game` 节点按 `ServerID` 路由） |
-| 数据库（零 Redis） | **MongoDB 5.0.14** + `go.mongodb.org/mongo-driver/v2/mongo`，严格三层逻辑分库：`simplegoactor_global`、`simplegoactor_alliance`、`simplegoactor_s<serverId>`（按节点权限强制隔离集合句柄） |
+| 数据库（零 Redis） | **MongoDB 5.0.14** + `go.mongodb.org/mongo-driver/v2/mongo`，严格四层逻辑分库：`simplegoactor_global`、`simplegoactor_alliance`、`simplegoactor_s<serverId>`、`simplegoactor_insight`（按节点权限强制隔离集合句柄） |
 | 策划数值与逻辑时钟 | 部署配置使用 YAML（`server/config/default.yaml`）+ 环境变量覆盖；游戏内 11 张 SLG 数值表由 **Luban 4.11.0** 统一导出 Go 代码（`server/common/xls`）、JSON 与前端 TS（`client/src/config/gen`）；全局分布式逻辑时钟 `common/clock` 支持 GM 集群级快进 |
 | 前端客户端 | **Vue 3 + Vite + TypeScript + Pinia + protobufjs + node-forge**，2.5D 等距 7 层 Canvas 无极缩放渲染器（`slgWorldRenderer.ts`）+ 38 张美术精灵，独立运行于 `http://127.0.0.1:5190` |
-| 编译、测试与部署 | **纯 Docker 编译与运行**（宿主机无需安装 Go）：华为云 SWR 镜像 + `GOTOOLCHAIN=auto` 自动启用 **Go 1.27.5** 容器执行 `go vet` / `go test` / 交叉编译，产物挂载至 `alpine:3.20` 容器，`deploy/start.bat` / `stop.bat` 一键管理 **14 容器集群** |
+| 编译、测试与部署 | **纯 Docker 编译与运行**（宿主机无需安装 Go）：华为云 SWR 镜像 + `GOTOOLCHAIN=auto` 自动启用 **Go 1.27.5** 容器执行 `go vet` / `go test` / 交叉编译，产物挂载至 `alpine:3.20` 容器，`deploy/start.bat` / `stop.bat` 一键管理 **15 容器集群**（含 `insight` 运维后台与内置 Etcd 可视化管理） |
 
 ---
 
-## 2. 四类节点拓扑、14 容器端口规划与三层分库
+## 2. 五类节点拓扑、15 容器端口规划与四层分库
 
 默认宿主机端口采用 `+10000` 偏移（`RPC_CONFIG_PORT_OFFSET=10000`），容器名以 `simplegoactor-*` 命名，与同机其他项目零端口冲突：
 
 | 容器服务 | 启动参数 | 宿主机对外端口 | 宿主机 RPC 端口 | 独占/授权 MongoDB 分库 | 核心职责与承载 Actor |
 | --- | --- | :---: | :---: | --- | --- |
-| `portal` | `--kind=portal --id=1` | HTTP `30000` | `31000` | `global`（`db_sector/db_account`） | 选服直连路由 `/api/sectors`（1~5服）、GM 调试 `/api/gm/*` |
+| `portal` | `--kind=portal --id=1` | HTTP `30000` | `31000` | `global`（`db_sector/db_account`） | 选服直连路由 `/api/sectors`（1~5服）、本地调试 `/api/gm/*` |
+| `insight` | `--kind=insight --id=1` | HTTP `30500` | `31500` | `insight`（独占）+ `global`（元数据） | 运维后台 `/api/admin/*`（JWT+Session 双重鉴权与审计）、Etcd 可视化管理、全集群节点/Actor 监控、时钟/KvK/联盟路由/玩家/区服管理，并直挂 `insight_admin` 静态 SPA 产物 |
 | `game1` ~ `game5` | `--kind=game --id=1..5 --server-id=1..5 --server-mode=normal` | WS `30100`~`30104` | `31200`~`31204` | `s1`~`s5` + `global(sector/account)` | 1~5 常规服内城+大地图合一（100% 同构）：`Session/Account/Player/SlgMap/SlgRally/SlgBattle/ServerRank/ServerChat` |
 | `game1001` | `--kind=game --id=6 --server-id=1001 --server-mode=kvk` | WS `30105` | `31205` | `s1001` + `global(sector/account)` | KvK 跨服战场（与常规服完全同构，进程内零 RPC 运行内城+战场大地图） |
 | `alliance1` ~ `alliance4` | `--kind=alliance --id=1..4` | — | `31400`~`31403` | `simplegoactor_alliance` | 4 节点独立联盟服集群：对齐 LF `AllianceRemoteService` 固定 $2^n$ 槽位路由（`node.alliance_shard_count=4`，`(sectorId-1) & (shardCount-1)`，不随宕机缩容漂移），支持经 etcd `routing/alliance_replace`（`/api/gm/alliance/replace`）将故障槽位定向切至热备节点（编号 `>= 99`）；拆分为 `alliancemgr`（`AllianceMgrActor`）与 `alliance`（`AllianceActor`）两个独立 Actor 包，支持向玩家当前所在服（含 1001）主动回推帮助与科技升级 |

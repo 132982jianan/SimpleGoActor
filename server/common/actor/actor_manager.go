@@ -3,6 +3,7 @@ package actor
 import (
 	"fmt"
 	"reflect"
+	"sort"
 	"sync"
 	"sync/atomic"
 
@@ -278,4 +279,50 @@ func ActiveCountWith[ID ActorID](actorManager *ActorManager) int {
 		return 0
 	}
 	return actorGroup.activeCount()
+}
+
+/*
+功能: IsActive 判断默认 ActorManager 中指定 ActorID 实例当前是否处于存活状态
+*/
+func IsActive(actorID ActorKey) bool {
+	if !HasDefaultActorManager() || actorID == nil {
+		return false
+	}
+	actorManager := defaultActorManager()
+	actorIDType := reflect.TypeOf(actorID)
+	actorManager.mu.RLock()
+	actorGroup := actorManager.idType2GroupMap[actorIDType]
+	actorManager.mu.RUnlock()
+	if actorGroup == nil {
+		return false
+	}
+	return actorGroup.hasActive(actorID)
+}
+
+/*
+功能: SnapshotGroupStats 汇总当前节点全部已注册 ActorGroup 的存活实例、邮箱积压与消息耗时快照
+*/
+func (actorManager *ActorManager) SnapshotGroupStats() []ActorGroupStats {
+	if actorManager == nil {
+		return nil
+	}
+	actorManager.mu.RLock()
+	typeNames := make([]string, 0, len(actorManager.idType2GroupMap))
+	name2Group := make(map[string]actorGroupRuntime, len(actorManager.idType2GroupMap))
+	for idType, groupRuntime := range actorManager.idType2GroupMap {
+		typeName := idType.Name()
+		if typeName == "" {
+			typeName = idType.String()
+		}
+		typeNames = append(typeNames, typeName)
+		name2Group[typeName] = groupRuntime
+	}
+	actorManager.mu.RUnlock()
+
+	sort.Strings(typeNames)
+	snapshots := make([]ActorGroupStats, 0, len(typeNames))
+	for _, typeName := range typeNames {
+		snapshots = append(snapshots, name2Group[typeName].statsSnapshot(typeName))
+	}
+	return snapshots
 }

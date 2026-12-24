@@ -19,15 +19,16 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	GameRpcService_KickAccount_FullMethodName      = "/simplegoactor.rpc.GameRpcService/KickAccount"
-	GameRpcService_TransferPlayerIn_FullMethodName = "/simplegoactor.rpc.GameRpcService/TransferPlayerIn"
-	GameRpcService_SetCrossShadow_FullMethodName   = "/simplegoactor.rpc.GameRpcService/SetCrossShadow"
-	GameRpcService_ForceKvkReturn_FullMethodName   = "/simplegoactor.rpc.GameRpcService/ForceKvkReturn"
-	GameRpcService_PushClientMsg_FullMethodName    = "/simplegoactor.rpc.GameRpcService/PushClientMsg"
-	GameRpcService_AllianceNotify_FullMethodName   = "/simplegoactor.rpc.GameRpcService/AllianceNotify"
-	GameRpcService_SyncClockOffset_FullMethodName  = "/simplegoactor.rpc.GameRpcService/SyncClockOffset"
-	GameRpcService_GetNodeStats_FullMethodName     = "/simplegoactor.rpc.GameRpcService/GetNodeStats"
-	GameRpcService_GmGrantPlayer_FullMethodName    = "/simplegoactor.rpc.GameRpcService/GmGrantPlayer"
+	GameRpcService_KickAccount_FullMethodName        = "/simplegoactor.rpc.GameRpcService/KickAccount"
+	GameRpcService_TransferPlayerIn_FullMethodName   = "/simplegoactor.rpc.GameRpcService/TransferPlayerIn"
+	GameRpcService_SetCrossShadow_FullMethodName     = "/simplegoactor.rpc.GameRpcService/SetCrossShadow"
+	GameRpcService_ForceKvkReturn_FullMethodName     = "/simplegoactor.rpc.GameRpcService/ForceKvkReturn"
+	GameRpcService_PushClientMsg_FullMethodName      = "/simplegoactor.rpc.GameRpcService/PushClientMsg"
+	GameRpcService_AllianceNotify_FullMethodName     = "/simplegoactor.rpc.GameRpcService/AllianceNotify"
+	GameRpcService_SyncClockOffset_FullMethodName    = "/simplegoactor.rpc.GameRpcService/SyncClockOffset"
+	GameRpcService_GetNodeStats_FullMethodName       = "/simplegoactor.rpc.GameRpcService/GetNodeStats"
+	GameRpcService_GmGrantPlayer_FullMethodName      = "/simplegoactor.rpc.GameRpcService/GmGrantPlayer"
+	GameRpcService_GmGetPlayerSummary_FullMethodName = "/simplegoactor.rpc.GameRpcService/GmGetPlayerSummary"
 )
 
 // GameRpcServiceClient is the client API for GameRpcService service.
@@ -54,6 +55,8 @@ type GameRpcServiceClient interface {
 	GetNodeStats(ctx context.Context, in *GameGetNodeStatsAsk, opts ...grpc.CallOption) (*GameGetNodeStatsAnswer, error)
 	// GM 给指定玩家发放资源/道具/兵力
 	GmGrantPlayer(ctx context.Context, in *GameGmGrantPlayerAsk, opts ...grpc.CallOption) (*GameGmGrantPlayerAnswer, error)
+	// GM 查询本服指定玩家实时详情摘要（Insight 运维后台跨服只读）
+	GmGetPlayerSummary(ctx context.Context, in *GameGmGetPlayerSummaryAsk, opts ...grpc.CallOption) (*GameGmGetPlayerSummaryAnswer, error)
 }
 
 type gameRpcServiceClient struct {
@@ -154,6 +157,16 @@ func (c *gameRpcServiceClient) GmGrantPlayer(ctx context.Context, in *GameGmGran
 	return out, nil
 }
 
+func (c *gameRpcServiceClient) GmGetPlayerSummary(ctx context.Context, in *GameGmGetPlayerSummaryAsk, opts ...grpc.CallOption) (*GameGmGetPlayerSummaryAnswer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GameGmGetPlayerSummaryAnswer)
+	err := c.cc.Invoke(ctx, GameRpcService_GmGetPlayerSummary_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // GameRpcServiceServer is the server API for GameRpcService service.
 // All implementations must embed UnimplementedGameRpcServiceServer
 // for forward compatibility.
@@ -178,6 +191,8 @@ type GameRpcServiceServer interface {
 	GetNodeStats(context.Context, *GameGetNodeStatsAsk) (*GameGetNodeStatsAnswer, error)
 	// GM 给指定玩家发放资源/道具/兵力
 	GmGrantPlayer(context.Context, *GameGmGrantPlayerAsk) (*GameGmGrantPlayerAnswer, error)
+	// GM 查询本服指定玩家实时详情摘要（Insight 运维后台跨服只读）
+	GmGetPlayerSummary(context.Context, *GameGmGetPlayerSummaryAsk) (*GameGmGetPlayerSummaryAnswer, error)
 	mustEmbedUnimplementedGameRpcServiceServer()
 }
 
@@ -214,6 +229,9 @@ func (UnimplementedGameRpcServiceServer) GetNodeStats(context.Context, *GameGetN
 }
 func (UnimplementedGameRpcServiceServer) GmGrantPlayer(context.Context, *GameGmGrantPlayerAsk) (*GameGmGrantPlayerAnswer, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GmGrantPlayer not implemented")
+}
+func (UnimplementedGameRpcServiceServer) GmGetPlayerSummary(context.Context, *GameGmGetPlayerSummaryAsk) (*GameGmGetPlayerSummaryAnswer, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GmGetPlayerSummary not implemented")
 }
 func (UnimplementedGameRpcServiceServer) mustEmbedUnimplementedGameRpcServiceServer() {}
 func (UnimplementedGameRpcServiceServer) testEmbeddedByValue()                        {}
@@ -398,6 +416,24 @@ func _GameRpcService_GmGrantPlayer_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _GameRpcService_GmGetPlayerSummary_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GameGmGetPlayerSummaryAsk)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GameRpcServiceServer).GmGetPlayerSummary(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GameRpcService_GmGetPlayerSummary_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GameRpcServiceServer).GmGetPlayerSummary(ctx, req.(*GameGmGetPlayerSummaryAsk))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // GameRpcService_ServiceDesc is the grpc.ServiceDesc for GameRpcService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -440,6 +476,10 @@ var GameRpcService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GmGrantPlayer",
 			Handler:    _GameRpcService_GmGrantPlayer_Handler,
+		},
+		{
+			MethodName: "GmGetPlayerSummary",
+			Handler:    _GameRpcService_GmGetPlayerSummary_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

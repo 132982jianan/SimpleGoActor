@@ -19,6 +19,7 @@ import (
 	"simplegoactor/server/common/etcd"
 	"simplegoactor/server/common/rpc"
 	"simplegoactor/server/game"
+	"simplegoactor/server/insight"
 	"simplegoactor/server/portal"
 )
 
@@ -34,7 +35,7 @@ func main() {
 		serverModeFlag string
 		configPath     string
 	)
-	flag.StringVar(&nodeKindFlag, "kind", "", "node kind: portal | game | alliance | center")
+	flag.StringVar(&nodeKindFlag, "kind", "", "node kind: portal | game | alliance | center | insight")
 	flag.IntVar(&nodeIDFlag, "id", 0, "positive integer node id (port increment index)")
 	flag.IntVar(&serverIDFlag, "server-id", 0, "business game server id (e.g. 1, 2, 1001)")
 	flag.StringVar(&serverModeFlag, "server-mode", "", "game server mode: normal | kvk")
@@ -93,6 +94,8 @@ func buildNodeContainer(appConfig *config.AppConfig) (*di.Container, etcd.NodeKi
 		alliance.Init(container)
 	case etcd.NodeKindCenter:
 		center.Init(container)
+	case etcd.NodeKindInsight:
+		insight.Init(container)
 	default:
 		return nil, "", fmt.Errorf("unsupported node kind: %s", nodeKind)
 	}

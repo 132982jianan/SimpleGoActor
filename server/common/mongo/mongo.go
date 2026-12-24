@@ -27,7 +27,7 @@ func newDBContext() (context.Context, context.CancelFunc) {
 }
 
 /*
-MongoDB 三层逻辑分库连接管理服务，实现统一 Lifecycle 接口 - simplegoactor_global：全局账号/区服/发号/KvK/邮件/逻辑时钟库 - simplegoactor_alliance：独立联盟服独占库 - simplegoactor_s<serverId>：各游戏服一服一库独占（s1 / s2 / s1001）
+MongoDB 四层逻辑分库连接管理服务，实现统一 Lifecycle 接口 - simplegoactor_global：全局账号/区服/发号/KvK/邮件/逻辑时钟库 - simplegoactor_alliance：独立联盟服独占库 - simplegoactor_s<serverId>：各游戏服一服一库独占（s1 / s2 / s1001） - simplegoactor_insight：运维后台独占库
 */
 type MongoService struct {
 	appConfig *config.AppConfig `inject:""` //读取当前节点配置、业务服号、监听端口与运行模式
@@ -36,6 +36,7 @@ type MongoService struct {
 	globalDB    *mongodriver.Database //全局共享 MongoDB 数据库句柄（simplegoactor_global）
 	allianceDB  *mongodriver.Database //独立联盟服独占 MongoDB 数据库句柄
 	serverDB    *mongodriver.Database //当前游戏服独占 MongoDB 数据库句柄（simplegoactor_s<serverId>）
+	insightDB   *mongodriver.Database //运维后台独占 MongoDB 数据库句柄（simplegoactor_insight）
 }
 
 /*
@@ -102,8 +103,13 @@ func (mongoService *MongoService) Init() error {
 		mongoService.serverDB = mongoClient.Database(serverDBName)
 		mountedNames = append(mountedNames, serverDBName)
 	}
+	if nodeKind == etcd.NodeKindInsight {
+		insightDBName := prefix + "_insight"
+		mongoService.insightDB = mongoClient.Database(insightDBName)
+		mountedNames = append(mountedNames, insightDBName)
+	}
 
-	if err := initScopedCollections(nodeKind, mongoService.globalDB, mongoService.allianceDB, mongoService.serverDB); err != nil {
+	if err := initScopedCollections(nodeKind, mongoService.globalDB, mongoService.allianceDB, mongoService.serverDB, mongoService.insightDB); err != nil {
 		return fmt.Errorf("init scoped mongodb collections failed: %w", err)
 	}
 

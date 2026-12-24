@@ -23,6 +23,8 @@ type actorGroupRuntime interface {
 	broadcastPost(askMessage proto.Message, descriptor *handlerDescriptor)
 	finalize(shutdownAskMessage proto.Message, descriptor *handlerDescriptor) error
 	activeCount() int
+	hasActive(actorIDAny any) bool
+	statsSnapshot(actorTypeName string) ActorGroupStats
 }
 
 /*
@@ -54,6 +56,46 @@ func (actorGroup *ActorGroup[ID, State]) activeCount() int {
 	actorGroup.mu.Lock()
 	defer actorGroup.mu.Unlock()
 	return len(actorGroup.actorID2ActorMap)
+}
+
+/*
+功能: hasActive 判断指定 ActorID 对应的实例当前是否存活且未关闭
+*/
+func (actorGroup *ActorGroup[ID, State]) hasActive(actorIDAny any) bool {
+	actorID, ok := actorIDAny.(ID)
+	if !ok {
+		return false
+	}
+	actorGroup.mu.Lock()
+	existingActor, exists := actorGroup.actorID2ActorMap[actorID]
+	actorGroup.mu.Unlock()
+	return exists && existingActor != nil && !existingActor.IsClosed()
+}
+
+/*
+功能: statsSnapshot 汇总当前 ActorGroup 全部存活实例的邮箱积压与消息处理耗时快照
+*/
+func (actorGroup *ActorGroup[ID, State]) statsSnapshot(actorTypeName string) ActorGroupStats {
+	actorGroup.mu.Lock()
+	activeActors := make([]*Actor[ID, State], 0, len(actorGroup.actorID2ActorMap))
+	for _, currentActor := range actorGroup.actorID2ActorMap {
+		activeActors = append(activeActors, currentActor)
+	}
+	actorGroup.mu.Unlock()
+
+	stats := ActorGroupStats{
+		ActorType:   actorTypeName,
+		ActiveCount: int32(len(activeActors)),
+	}
+	for _, currentActor := range activeActors {
+		stats.MailboxDepth += currentActor.mailbox.Len()
+		stats.ProcessedCount += currentActor.processedCount.Load()
+		stats.TotalCostUs += currentActor.totalCostMicros.Load()
+		if actorMax := currentActor.maxCostMicros.Load(); actorMax > stats.MaxCostUs {
+			stats.MaxCostUs = actorMax
+		}
+	}
+	return stats
 }
 
 /*

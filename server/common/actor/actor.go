@@ -7,6 +7,7 @@ import (
 	"runtime/debug"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -51,9 +52,12 @@ type Actor[ID ActorID, State any] struct {
 	closeCh    chan struct{}                       //通知 Actor 主循环退出的关闭信号通道
 	doneCh     chan struct{}                       //后台任务或协程退出完成信号通道
 	closed     atomic.Bool                         //标记邮箱、连接或 Actor 是否已关闭
-	hooksMu    sync.Mutex                          //保护动态回调钩子列表读写的互斥锁
-	closeHooks []func()                            //Actor 关闭前需要回调执行的清理钩子列表
-	onExit     func()                              //Actor 退出后通知 ActorGroup 清理实例表的回调函数
+	hooksMu         sync.Mutex   //保护动态回调钩子列表读写的互斥锁
+	closeHooks      []func()     //Actor 关闭前需要回调执行的清理钩子列表
+	onExit          func()       //Actor 退出后通知 ActorGroup 清理实例表的回调函数
+	processedCount  atomic.Int64 //当前 Actor 累计已消费的消息总数
+	totalCostMicros atomic.Int64 //当前 Actor 累计消息消费总耗时（微秒）
+	maxCostMicros   atomic.Int64 //当前 Actor 单条消息最大消费耗时（微秒）
 }
 
 /*
@@ -149,6 +153,7 @@ func (actor *Actor[ID, State]) processEnvelope(envelope *messageEnvelope) {
 		err    error
 	)
 
+	startTime := time.Now()
 	func() {
 		defer func() {
 			if recovered := recover(); recovered != nil {
@@ -165,6 +170,15 @@ func (actor *Actor[ID, State]) processEnvelope(envelope *messageEnvelope) {
 
 		answer, err = envelope.invoke(actor, envelope.ask, envelope.spawning)
 	}()
+	costMicros := time.Since(startTime).Microseconds()
+	actor.processedCount.Add(1)
+	actor.totalCostMicros.Add(costMicros)
+	for {
+		previousMax := actor.maxCostMicros.Load()
+		if costMicros <= previousMax || actor.maxCostMicros.CompareAndSwap(previousMax, costMicros) {
+			break
+		}
+	}
 
 	// 若首次 Spawn 失败且业务未手动关闭，自动关闭避免留下半初始化僵尸实例
 	if envelope.spawning && err != nil && !actor.IsClosed() {

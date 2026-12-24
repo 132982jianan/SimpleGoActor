@@ -56,12 +56,22 @@ func (dbCollection *DbCollection[ID, Data]) FindFirst(filter Filter[Data]) (*Dat
 功能: FindMany 按强类型条件查询多条文档（可选强类型排序和条数限制）
 */
 func (dbCollection *DbCollection[ID, Data]) FindMany(filter Filter[Data], sortSpec Sort[Data], limit int64) ([]*Data, error) {
+	return dbCollection.FindPage(filter, sortSpec, 0, limit)
+}
+
+/*
+功能: FindPage 按强类型条件分页查询多条文档（支持 skip 偏移量与 limit 上限）
+*/
+func (dbCollection *DbCollection[ID, Data]) FindPage(filter Filter[Data], sortSpec Sort[Data], skip int64, limit int64) ([]*Data, error) {
 	dbContext, cancel := newDBContext()
 	defer cancel()
 
 	findOptions := options.Find()
 	if len(sortSpec.Doc) > 0 {
 		findOptions.SetSort(sortSpec.Doc)
+	}
+	if skip > 0 {
+		findOptions.SetSkip(skip)
 	}
 	if limit > 0 {
 		findOptions.SetLimit(limit)

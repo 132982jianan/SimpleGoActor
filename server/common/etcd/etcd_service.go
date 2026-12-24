@@ -54,6 +54,22 @@ func (etcdService *EtcdService) SelfInfo() NodeInfo {
 }
 
 /*
+功能: Client 返回当前进程已连接的底层 etcd v3 客户端实例（供 Insight 复用长连接）
+*/
+func (etcdService *EtcdService) Client() *clientv3.Client {
+	return etcdService.etcdClient
+}
+
+/*
+功能: Endpoints 返回当前集群配置的 etcd 端点地址列表副本
+*/
+func (etcdService *EtcdService) Endpoints() []string {
+	copiedEndpoints := make([]string, len(etcdService.etcdConfig.Endpoints))
+	copy(copiedEndpoints, etcdService.etcdConfig.Endpoints)
+	return copiedEndpoints
+}
+
+/*
 功能: keyPrefix 返回当前 etcd 注册前缀路径
 */
 func (etcdService *EtcdService) keyPrefix() string {

@@ -11,19 +11,19 @@ if "%DEPLOY_DIR:~-1%"=="\" set "DEPLOY_DIR=%DEPLOY_DIR:~0,-1%"
 pushd "%DEPLOY_DIR%"
 
 echo ==================================================
-echo [1/4] 优雅停止入口服 portal...
+echo [1/4] 优雅停止运维后台 insight 与入口服 portal...
 echo ==================================================
-docker compose stop -t 20 portal
+docker compose stop -t 20 insight portal
 
 echo ==================================================
-echo [2/4] 优雅停止同构游戏服 game1 / game2 / game1001（等待大地图与玩家全量刷盘）...
+echo [2/4] 优雅停止同构游戏服 game1~5 / game1001（等待大地图与玩家全量刷盘）...
 echo ==================================================
-docker compose stop -t 25 game1 game2 game1001
+docker compose stop -t 25 game1 game2 game3 game4 game5 game1001
 
 echo ==================================================
-echo [3/4] 优雅停止独立联盟服 alliance 与跨服协调服 center...
+echo [3/4] 优雅停止独立联盟服 alliance1~4 与跨服协调服 center...
 echo ==================================================
-docker compose stop -t 20 alliance center
+docker compose stop -t 20 alliance1 alliance2 alliance3 alliance4 center
 
 echo ==================================================
 echo [4/4] 停止基础设施 mongodb 与 etcd 并清理容器...
@@ -32,7 +32,7 @@ docker compose down
 
 popd
 echo ==================================================
-echo SimpleGoActor SLG 8 容器集群已按依赖逆序优雅停止！
+echo SimpleGoActor SLG 15 容器集群已按依赖逆序优雅停止！
 echo ==================================================
 echo.
 if not defined NO_PAUSE pause
