@@ -5,10 +5,19 @@ import (
 	"simplegoactor/server/insight/modules/auth"
 	authcontroller "simplegoactor/server/insight/modules/auth/controller"
 	authmanager "simplegoactor/server/insight/modules/auth/manager"
+	"simplegoactor/server/insight/modules/block"
+	blockcontroller "simplegoactor/server/insight/modules/block/controller"
+	blockmanager "simplegoactor/server/insight/modules/block/manager"
+	"simplegoactor/server/insight/modules/bulletin"
+	bulletincontroller "simplegoactor/server/insight/modules/bulletin/controller"
+	bulletinmanager "simplegoactor/server/insight/modules/bulletin/manager"
 	"simplegoactor/server/insight/modules/etcdadmin"
 	etcdcontroller "simplegoactor/server/insight/modules/etcdadmin/controller"
 	etcdmanager "simplegoactor/server/insight/modules/etcdadmin/manager"
 	"simplegoactor/server/insight/modules/gateway"
+	"simplegoactor/server/insight/modules/mail"
+	mailcontroller "simplegoactor/server/insight/modules/mail/controller"
+	mailmanager "simplegoactor/server/insight/modules/mail/manager"
 	"simplegoactor/server/insight/modules/nodestatus"
 	nodecontroller "simplegoactor/server/insight/modules/nodestatus/controller"
 	nodemanager "simplegoactor/server/insight/modules/nodestatus/manager"
@@ -21,6 +30,9 @@ import (
 	"simplegoactor/server/insight/modules/sector"
 	sectorcontroller "simplegoactor/server/insight/modules/sector/controller"
 	sectormanager "simplegoactor/server/insight/modules/sector/manager"
+	"simplegoactor/server/insight/modules/whitelist"
+	whitelistcontroller "simplegoactor/server/insight/modules/whitelist/controller"
+	whitelistmanager "simplegoactor/server/insight/modules/whitelist/manager"
 )
 
 /*
@@ -58,6 +70,26 @@ func Init(container *di.Container) {
 		&sectormanager.SectorAdminManager{},      //查询区服列表与实时在线数并更新区服状态与迁入开关
 		&sector.SectorAdminService{},             //区服管理领域对外唯一服务入口
 		&sectorcontroller.SectorAdminController{}, //提供 /api/admin/sectors 与 /status 路由
+
+		////////// 系统邮件调度领域（3）//////////
+		&mailmanager.MailTaskManager{},     //管理邮件调度任务 CRUD、到期扫描与经 Center 批量投递
+		&mail.MailTaskService{},            //邮件调度领域对外唯一服务入口与定时调度生命周期托管
+		&mailcontroller.MailTaskController{}, //提供 /api/admin/mail/* 路由
+
+		////////// 登录与滚屏公告管理领域（3）//////////
+		&bulletinmanager.BulletinManager{},     //管理登录/滚屏公告 CRUD、下线与定时游戏内滚屏播报
+		&bulletin.BulletinService{},            //公告管理领域对外唯一服务入口与滚屏播报生命周期托管
+		&bulletincontroller.BulletinController{}, //提供 /api/admin/bulletins/* 路由
+
+		////////// 封禁与禁言管理领域（3）//////////
+		&blockmanager.BlockManager{},     //执行账号/角色/IP 封号与禁言、旧记录覆盖与在线踢下线
+		&block.BlockService{},            //封禁管理领域对外唯一服务入口
+		&blockcontroller.BlockController{}, //提供 /api/admin/blocks/* 路由
+
+		////////// 维护期白名单管理领域（3）//////////
+		&whitelistmanager.WhitelistManager{},     //管理账号/IP 维护期放行白名单与角色反查账号
+		&whitelist.WhitelistService{},            //白名单管理领域对外唯一服务入口
+		&whitelistcontroller.WhitelistController{}, //提供 /api/admin/whitelist/* 路由
 
 		////////// Insight HTTP 网关与 SPA 静态托管（1）//////////
 		&gateway.GatewayService{}, //统一托管 /api/admin/* 控制器与前端 dist 静态产物

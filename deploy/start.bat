@@ -64,7 +64,7 @@ echo ==================================================
 echo [2/4] 检查 Insight 运维后台前端静态产物...
 echo ==================================================
 if defined REBUILD_ADMIN (
-    call "%ROOT_DIR%\insight_admin\build.bat" --no-pause
+    call "%ROOT_DIR%\server\insight_admin\build.bat" --no-pause
     if errorlevel 1 (
         echo [错误] Insight 前端构建失败！
         set "EXIT_CODE=1"
@@ -72,7 +72,7 @@ if defined REBUILD_ADMIN (
     )
 ) else if not exist "%DEPLOY_DIR%\data\insight\admin_dist\index.html" (
     echo 未检测到 Insight 前端静态产物，自动触发首次构建...
-    call "%ROOT_DIR%\insight_admin\build.bat" --no-pause
+    call "%ROOT_DIR%\server\insight_admin\build.bat" --no-pause
     if errorlevel 1 (
         echo [错误] Insight 前端构建失败！
         set "EXIT_CODE=1"

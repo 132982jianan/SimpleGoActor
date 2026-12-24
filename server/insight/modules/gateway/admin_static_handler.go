@@ -39,7 +39,7 @@ func (adminStaticHandler *AdminStaticHandler) ServeHTTP(responseWriter http.Resp
 		return
 	}
 	if adminStaticHandler.distDir == "" {
-		http.Error(responseWriter, "insight_admin dist not mounted (run insight_admin/build.bat)", http.StatusServiceUnavailable)
+		http.Error(responseWriter, "insight_admin dist not mounted (run server/insight_admin/build.bat)", http.StatusServiceUnavailable)
 		return
 	}
 
@@ -84,8 +84,9 @@ func resolveAdminDistDir(configuredDir string) string {
 		strings.TrimSpace(configuredDir),
 		"/app/admin_dist",
 		"admin_dist",
+		"insight_admin/dist",
 		"../insight_admin/dist",
-		"../../insight_admin/dist",
+		"../../server/insight_admin/dist",
 	}
 	for _, candidate := range candidates {
 		if candidate == "" {

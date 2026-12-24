@@ -5,6 +5,9 @@ import (
 	"simplegoactor/server/portal/modules/account"
 	accountcontroller "simplegoactor/server/portal/modules/account/controller"
 	accountmanager "simplegoactor/server/portal/modules/account/manager"
+	"simplegoactor/server/portal/modules/bulletin"
+	bulletincontroller "simplegoactor/server/portal/modules/bulletin/controller"
+	bulletinmanager "simplegoactor/server/portal/modules/bulletin/manager"
 	"simplegoactor/server/portal/modules/gateway"
 	"simplegoactor/server/portal/modules/gm"
 	gmcontroller "simplegoactor/server/portal/modules/gm/controller"
@@ -36,6 +39,11 @@ func Init(container *di.Container) {
 		&sectormanager.SectorManager{},       //初始化默认 1~5 区服元数据并组装角色摘要与直连 WS 地址
 		&sector.SectorService{},              //Portal 选服路由领域对外唯一服务入口
 		&sectorcontroller.SectorController{}, //提供 /api/sectors 选服列表声明式 HTTP 路由
+
+		////////// 公开公告查询领域（3）//////////
+		&bulletinmanager.BulletinManager{},       //读取全局当前生效中的登录与滚屏公告列表
+		&bulletin.BulletinService{},              //Portal 公告查询领域对外唯一服务入口
+		&bulletincontroller.BulletinController{}, //提供 /api/bulletins 声明式 HTTP 路由
 
 		////////// GM 调试与运维领域（3）//////////
 		&gmmanager.GmManager{},       //执行时钟快进、KvK 阶段推进、GM 发奖与集群节点负载采集

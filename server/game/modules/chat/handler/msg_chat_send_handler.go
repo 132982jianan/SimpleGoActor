@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"simplegoactor/server/common/access"
+	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/proto/clientpb"
 	"simplegoactor/server/game/modules/chat"
 	"simplegoactor/server/game/modules/player"
@@ -20,6 +22,12 @@ type MsgChatSendHandler struct {
 */
 func (msgChatSendHandler *MsgChatSendHandler) Handle(playerActor *playeractor.PlayerActor, chatSendReq *clientpb.ChatSendReq) {
 	playerModel := playerActor.State.Player
+	if muteDoc, err := access.CheckChatMuted(playerModel.Doc.Account, playerModel.Doc.PlayerID, clock.NowMillis()); err == nil && muteDoc != nil {
+		msgChatSendHandler.playerService.SendToActor(playerActor, clientpb.MsgId_CHAT_SEND_RESP, &clientpb.ChatSendResp{
+			Code: clientpb.ErrorCode_CHAT_CHANNEL_FORBIDDEN,
+		})
+		return
+	}
 	chatSendResp := msgChatSendHandler.chatService.Send(
 		chatSendReq.GetChannel(),
 		playerModel.Doc.PlayerID,

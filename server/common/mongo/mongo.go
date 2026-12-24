@@ -114,7 +114,6 @@ func (mongoService *MongoService) Init() error {
 	}
 
 	slog.Info("mongodb connected with strict logical database isolation",
-		"nodeKind", nodeKind,
 		"serverId", mongoService.appConfig.Node.EffectiveServerID(),
 		"databases", mountedNames,
 	)

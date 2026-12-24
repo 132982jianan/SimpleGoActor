@@ -1,8 +1,10 @@
 package manager
 
 import (
+	"fmt"
 	"strings"
 
+	"simplegoactor/server/common/access"
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/db"
 	"simplegoactor/server/common/db/account"
@@ -31,8 +33,17 @@ func (accountManager *AccountManager) HandleAccountLogin(accountLoginRequest *mo
 		return nil, httputil.BadRequest("请输入 1~32 字符的有效账号名")
 	}
 
-	// 2. 查询全局账号库，若为新账号则初始化并落库空角色列表文档
+	// 2. 校验全局账号封禁状态（命中封号记录时直接拒绝登录并返回原因）
 	nowMillis := clock.NowMillis()
+	if blockDoc, err := access.CheckLoginBlocked(accountName, 0, "", nowMillis); err == nil && blockDoc != nil {
+		reasonText := strings.TrimSpace(blockDoc.Reason)
+		if reasonText == "" {
+			reasonText = "违反游戏规范"
+		}
+		return nil, httputil.Forbidden(fmt.Sprintf("账号已被封禁，原因：%s", reasonText))
+	}
+
+	// 3. 查询全局账号库，若为新账号则初始化并落库空角色列表文档
 	if mongo.Db.DbAccount != nil {
 		existingAccount, err := mongo.Db.DbAccount.FindOne(accountName)
 		if err == nil && existingAccount == nil {

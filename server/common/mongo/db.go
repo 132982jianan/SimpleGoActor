@@ -17,6 +17,9 @@ const (
 	CollectionKvkState    = "db_kvk_state"    //KvK 跨服赛季五阶段状态集合
 	CollectionMail        = "db_mail"         //跨服全局战报、侦查与系统邮件集合
 	CollectionGlobalClock = "db_global_clock" //全集群分布式逻辑时钟偏移量持久化集合
+	CollectionGmBulletin  = "db_gm_bulletin"  //登录公告与滚屏公告全局配置集合
+	CollectionGmBlock     = "db_gm_block"     //账号/角色/IP 封禁与禁言全局集合
+	CollectionGmWhitelist = "db_gm_whitelist" //维护期放行白名单全局集合
 
 	// 联盟独立库 simplegoactor_alliance 集合名
 	CollectionAlliance       = "db_alliance"        //联盟主档、科技等级与领地配额集合
@@ -35,6 +38,7 @@ const (
 	CollectionGmUser         = "db_gm_user"          //GM 后台账号主档集合
 	CollectionGmSession      = "db_gm_session"       //GM 后台在线会话吊销表集合
 	CollectionGmOperationLog = "db_gm_operation_log" //GM 后台关键操作审计日志集合
+	CollectionGmMailTask     = "db_gm_mail_task"     //GM 定时/定向/全服系统邮件调度任务集合
 )
 
 /*
@@ -48,6 +52,9 @@ type DbRegistry struct {
 	DbKvkState    *DbCollection[int32, db.DbKvkState]     //DbKvkState 字段数据
 	DbMail        *DbCollection[int64, db.DbMail]         //DbMail 字段数据
 	DbGlobalClock *DbCollection[string, db.DbGlobalClock] //DbGlobalClock 字段数据
+	DbGmBulletin  *DbCollection[int64, db.DbGmBulletin]   //全局公告配置集合句柄
+	DbGmBlock     *DbCollection[int64, db.DbGmBlock]      //全局封禁与禁言记录集合句柄
+	DbGmWhitelist *DbCollection[int64, db.DbGmWhitelist]  //全局白名单集合句柄
 
 	// 层 2：simplegoactor_alliance（仅 alliance 节点挂载）
 	DbAlliance       *DbCollection[int64, db.DbAlliance]       //DbAlliance 字段数据
@@ -66,6 +73,7 @@ type DbRegistry struct {
 	DbGmUser         *DbCollection[string, db.DbGmUser]       //GM 后台账号集合句柄
 	DbGmSession      *DbCollection[string, db.DbGmSession]    //GM 后台在线会话集合句柄
 	DbGmOperationLog *DbCollection[int64, db.DbGmOperationLog] //GM 后台操作审计日志集合句柄
+	DbGmMailTask     *DbCollection[int64, db.DbGmMailTask]     //GM 系统邮件调度任务集合句柄
 }
 
 // Db 全局 MongoDB 集合单例，在 MongoService.Init 阶段按节点角色完成分库挂载
@@ -90,6 +98,9 @@ func initScopedCollections(
 	case etcd.NodeKindPortal:
 		Db.DbSector = NewDbCollection[int32, db.DbSector](globalDB, CollectionSector)
 		Db.DbAccount = NewDbCollection[string, db.DbAccount](globalDB, CollectionAccount)
+		Db.DbGmBulletin = NewDbCollection[int64, db.DbGmBulletin](globalDB, CollectionGmBulletin)
+		Db.DbGmBlock = NewDbCollection[int64, db.DbGmBlock](globalDB, CollectionGmBlock)
+		Db.DbGmWhitelist = NewDbCollection[int64, db.DbGmWhitelist](globalDB, CollectionGmWhitelist)
 	case etcd.NodeKindCenter:
 		Db.DbSector = NewDbCollection[int32, db.DbSector](globalDB, CollectionSector)
 		Db.DbAccount = NewDbCollection[string, db.DbAccount](globalDB, CollectionAccount)
@@ -106,6 +117,8 @@ func initScopedCollections(
 	case etcd.NodeKindGame:
 		Db.DbSector = NewDbCollection[int32, db.DbSector](globalDB, CollectionSector)
 		Db.DbAccount = NewDbCollection[string, db.DbAccount](globalDB, CollectionAccount)
+		Db.DbGmBlock = NewDbCollection[int64, db.DbGmBlock](globalDB, CollectionGmBlock)
+		Db.DbGmWhitelist = NewDbCollection[int64, db.DbGmWhitelist](globalDB, CollectionGmWhitelist)
 	case etcd.NodeKindAlliance:
 		// alliance 仅需全局发号表 db_id_seq（已在上方挂载）
 	case etcd.NodeKindInsight:
@@ -114,6 +127,39 @@ func initScopedCollections(
 		Db.DbKvkState = NewDbCollection[int32, db.DbKvkState](globalDB, CollectionKvkState)
 		Db.DbMail = NewDbCollection[int64, db.DbMail](globalDB, CollectionMail)
 		Db.DbGlobalClock = NewDbCollection[string, db.DbGlobalClock](globalDB, CollectionGlobalClock)
+		Db.DbGmBulletin = NewDbCollection[int64, db.DbGmBulletin](globalDB, CollectionGmBulletin)
+		Db.DbGmBlock = NewDbCollection[int64, db.DbGmBlock](globalDB, CollectionGmBlock)
+		Db.DbGmWhitelist = NewDbCollection[int64, db.DbGmWhitelist](globalDB, CollectionGmWhitelist)
+
+		dbGmBulletin := Schema[db.DbGmBulletin]()
+		if err := Db.DbGmBulletin.CreateIndex("idx_bulletin_type_weight", SortBy(
+			Asc(dbGmBulletin, &dbGmBulletin.Type),
+			Desc(dbGmBulletin, &dbGmBulletin.Weight),
+			Desc(dbGmBulletin, &dbGmBulletin.BeginTime),
+		)); err != nil {
+			return err
+		}
+		dbGmBlock := Schema[db.DbGmBlock]()
+		if err := Db.DbGmBlock.CreateIndex("idx_block_target_active", SortBy(
+			Asc(dbGmBlock, &dbGmBlock.TargetType),
+			Asc(dbGmBlock, &dbGmBlock.TargetValue),
+			Asc(dbGmBlock, &dbGmBlock.BlockType),
+			Asc(dbGmBlock, &dbGmBlock.Removed),
+		)); err != nil {
+			return err
+		}
+		if err := Db.DbGmBlock.CreateIndex("idx_block_created", SortBy(
+			Desc(dbGmBlock, &dbGmBlock.CreatedAt),
+		)); err != nil {
+			return err
+		}
+		dbGmWhitelist := Schema[db.DbGmWhitelist]()
+		if err := Db.DbGmWhitelist.CreateUniqueIndex("uniq_whitelist_target", SortBy(
+			Asc(dbGmWhitelist, &dbGmWhitelist.TargetType),
+			Asc(dbGmWhitelist, &dbGmWhitelist.TargetValue),
+		)); err != nil {
+			return err
+		}
 	}
 
 	// 2. 挂载联盟独立库（仅 alliance 节点独占读写）
@@ -221,9 +267,11 @@ func initScopedCollections(
 		Db.DbGmUser = NewDbCollection[string, db.DbGmUser](insightDB, CollectionGmUser)
 		Db.DbGmSession = NewDbCollection[string, db.DbGmSession](insightDB, CollectionGmSession)
 		Db.DbGmOperationLog = NewDbCollection[int64, db.DbGmOperationLog](insightDB, CollectionGmOperationLog)
+		Db.DbGmMailTask = NewDbCollection[int64, db.DbGmMailTask](insightDB, CollectionGmMailTask)
 
 		dbGmSession := Schema[db.DbGmSession]()
 		dbGmOperationLog := Schema[db.DbGmOperationLog]()
+		dbGmMailTask := Schema[db.DbGmMailTask]()
 		if err := Db.DbGmSession.CreateIndex("idx_gm_session_user", SortBy(
 			Asc(dbGmSession, &dbGmSession.Username),
 		)); err != nil {
@@ -242,6 +290,12 @@ func initScopedCollections(
 		if err := Db.DbGmOperationLog.CreateIndex("idx_gm_audit_module_created", SortBy(
 			Asc(dbGmOperationLog, &dbGmOperationLog.Module),
 			Desc(dbGmOperationLog, &dbGmOperationLog.CreatedAt),
+		)); err != nil {
+			return err
+		}
+		if err := Db.DbGmMailTask.CreateIndex("idx_mail_task_status_planned", SortBy(
+			Asc(dbGmMailTask, &dbGmMailTask.Status),
+			Asc(dbGmMailTask, &dbGmMailTask.PlannedAt),
 		)); err != nil {
 			return err
 		}

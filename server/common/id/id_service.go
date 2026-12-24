@@ -15,17 +15,25 @@ const (
 	seqKeyTroopID    = "troop_id"    //大地图行军部队 ID 自增序列键名
 	seqKeyBattleID   = "battle_id"   //实时团战战局 ID 自增序列键名
 	seqKeyRallyID    = "rally_id"    //联盟集结房间 ID 自增序列键名
-	seqKeyMailID     = "mail_id"     //跨服邮件 ID 自增序列键名
-	seqKeyAuditLogID = "audit_log_id" //GM 审计日志 ID 自增序列键名
+	seqKeyMailID      = "mail_id"      //跨服邮件 ID 自增序列键名
+	seqKeyAuditLogID  = "audit_log_id" //GM 审计日志 ID 自增序列键名
+	seqKeyBulletinID  = "bulletin_id"  //GM 公告 ID 自增序列键名
+	seqKeyBlockID     = "block_id"     //GM 封禁记录 ID 自增序列键名
+	seqKeyWhitelistID = "whitelist_id" //GM 白名单 ID 自增序列键名
+	seqKeyMailTaskID  = "mail_task_id" //GM 邮件调度任务 ID 自增序列键名
 
-	playerIDBase   int64 = 10000  //玩家 ID 起始偏移基数
-	allianceIDBase int64 = 20000  //联盟 ID 起始偏移基数
-	mapObjIDBase   int64 = 100000 //大地图静态对象 ID 起始偏移基数
-	troopIDBase    int64 = 500000 //大地图行军部队 ID 起始偏移基数
-	battleIDBase   int64 = 700000 //实时团战战局 ID 起始偏移基数
-	rallyIDBase    int64 = 800000 //联盟集结房间 ID 起始偏移基数
-	mailIDBase     int64 = 900000 //跨服邮件 ID 起始偏移基数
-	auditLogIDBase int64 = 1000000 //GM 审计日志 ID 起始偏移基数
+	playerIDBase    int64 = 10000   //玩家 ID 起始偏移基数
+	allianceIDBase  int64 = 20000   //联盟 ID 起始偏移基数
+	mapObjIDBase    int64 = 100000  //大地图静态对象 ID 起始偏移基数
+	troopIDBase     int64 = 500000  //大地图行军部队 ID 起始偏移基数
+	battleIDBase    int64 = 700000  //实时团战战局 ID 起始偏移基数
+	rallyIDBase     int64 = 800000  //联盟集结房间 ID 起始偏移基数
+	mailIDBase      int64 = 900000  //跨服邮件 ID 起始偏移基数
+	auditLogIDBase  int64 = 1000000 //GM 审计日志 ID 起始偏移基数
+	bulletinIDBase  int64 = 2000000 //GM 公告 ID 起始偏移基数
+	blockIDBase     int64 = 3000000 //GM 封禁记录 ID 起始偏移基数
+	whitelistIDBase int64 = 4000000 //GM 白名单 ID 起始偏移基数
+	mailTaskIDBase  int64 = 5000000 //GM 邮件调度任务 ID 起始偏移基数
 )
 
 /*
@@ -143,4 +151,48 @@ func (idService *IDService) NextAuditLogID() (int64, error) {
 		return 0, err
 	}
 	return auditLogIDBase + seqValue, nil
+}
+
+/*
+功能: NextBulletinID 分配全局唯一 GM 公告 ID
+*/
+func (idService *IDService) NextBulletinID() (int64, error) {
+	seqValue, err := idService.nextSeq(seqKeyBulletinID)
+	if err != nil {
+		return 0, err
+	}
+	return bulletinIDBase + seqValue, nil
+}
+
+/*
+功能: NextBlockID 分配全局唯一 GM 封禁记录 ID
+*/
+func (idService *IDService) NextBlockID() (int64, error) {
+	seqValue, err := idService.nextSeq(seqKeyBlockID)
+	if err != nil {
+		return 0, err
+	}
+	return blockIDBase + seqValue, nil
+}
+
+/*
+功能: NextWhitelistID 分配全局唯一 GM 白名单 ID
+*/
+func (idService *IDService) NextWhitelistID() (int64, error) {
+	seqValue, err := idService.nextSeq(seqKeyWhitelistID)
+	if err != nil {
+		return 0, err
+	}
+	return whitelistIDBase + seqValue, nil
+}
+
+/*
+功能: NextMailTaskID 分配全局唯一 GM 邮件调度任务 ID
+*/
+func (idService *IDService) NextMailTaskID() (int64, error) {
+	seqValue, err := idService.nextSeq(seqKeyMailTaskID)
+	if err != nil {
+		return 0, err
+	}
+	return mailTaskIDBase + seqValue, nil
 }

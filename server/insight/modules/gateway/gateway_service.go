@@ -11,12 +11,16 @@ import (
 	"simplegoactor/server/common/config"
 	"simplegoactor/server/common/di"
 	authcontroller "simplegoactor/server/insight/modules/auth/controller"
+	blockcontroller "simplegoactor/server/insight/modules/block/controller"
+	bulletincontroller "simplegoactor/server/insight/modules/bulletin/controller"
 	etcdcontroller "simplegoactor/server/insight/modules/etcdadmin/controller"
 	"simplegoactor/server/insight/modules/gateway/httputil"
+	mailcontroller "simplegoactor/server/insight/modules/mail/controller"
 	nodecontroller "simplegoactor/server/insight/modules/nodestatus/controller"
 	opscontroller "simplegoactor/server/insight/modules/ops/controller"
 	playercontroller "simplegoactor/server/insight/modules/player/controller"
 	sectorcontroller "simplegoactor/server/insight/modules/sector/controller"
+	whitelistcontroller "simplegoactor/server/insight/modules/whitelist/controller"
 )
 
 /*
@@ -28,8 +32,12 @@ type GatewayService struct {
 	etcdAdminController   *etcdcontroller.EtcdAdminController     `inject:""` //注册 etcd 可视化浏览与读写路由
 	nodeStatusController  *nodecontroller.NodeStatusController    `inject:""` //注册全集群节点健康与 Actor 监控路由
 	opsController         *opscontroller.OpsController            `inject:""` //注册逻辑时钟、KvK 赛程与联盟热备路由接口
-	playerAdminController *playercontroller.PlayerAdminController `inject:""` //注册跨服玩家查询与 GM 发奖路由
-	sectorAdminController *sectorcontroller.SectorAdminController `inject:""` //注册区服列表与状态开关管理路由
+	playerAdminController *playercontroller.PlayerAdminController   `inject:""` //注册跨服玩家查询与 GM 发奖路由
+	sectorAdminController *sectorcontroller.SectorAdminController   `inject:""` //注册区服列表与状态开关管理路由
+	mailTaskController    *mailcontroller.MailTaskController        `inject:""` //注册系统邮件调度任务 CRUD 与投递路由
+	bulletinController    *bulletincontroller.BulletinController    `inject:""` //注册登录/滚屏公告管理与播报路由
+	blockController       *blockcontroller.BlockController          `inject:""` //注册封号、禁言与历史封禁日志路由
+	whitelistController   *whitelistcontroller.WhitelistController  `inject:""` //注册维护期放行白名单管理与反查路由
 
 	httpServer *http.Server //Go 标准库 HTTP 服务器实例
 }
@@ -61,6 +69,10 @@ func (gatewayService *GatewayService) Init() error {
 	gatewayService.opsController.RegisterRoutes(serveMux)
 	gatewayService.playerAdminController.RegisterRoutes(serveMux)
 	gatewayService.sectorAdminController.RegisterRoutes(serveMux)
+	gatewayService.mailTaskController.RegisterRoutes(serveMux)
+	gatewayService.bulletinController.RegisterRoutes(serveMux)
+	gatewayService.blockController.RegisterRoutes(serveMux)
+	gatewayService.whitelistController.RegisterRoutes(serveMux)
 
 	staticHandler := NewAdminStaticHandler(gatewayService.appConfig.Insight.AdminDistDir)
 	serveMux.Handle("/", staticHandler)

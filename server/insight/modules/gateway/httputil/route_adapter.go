@@ -165,6 +165,28 @@ func HandleWriteOptionalJSON[Req any, Resp any](
 }
 
 /*
+功能: HandleWriteAction 封装需写操作权限（operator / super_admin）的无体写接口（POST/DELETE 等）
+*/
+func HandleWriteAction[Resp any](
+	authenticator Authenticator,
+	handler func(adminContext *AdminContext) (Resp, error),
+) http.HandlerFunc {
+	return func(responseWriter http.ResponseWriter, httpRequest *http.Request) {
+		adminContext, err := buildAuthContext(authenticator, httpRequest, true, false)
+		if err != nil {
+			WriteError(responseWriter, err)
+			return
+		}
+		responseData, err := handler(adminContext)
+		if err != nil {
+			WriteError(responseWriter, err)
+			return
+		}
+		WriteSuccess(responseWriter, responseData)
+	}
+}
+
+/*
 功能: HandleSuperAdminGet 封装仅超级管理员可调用的无体 GET/DELETE 接口
 */
 func HandleSuperAdminAction[Resp any](

@@ -7,6 +7,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"simplegoactor/server/common/access"
 	"simplegoactor/server/common/actor"
 	"simplegoactor/server/common/clock"
 	"simplegoactor/server/common/config"
@@ -267,6 +268,28 @@ func (accountManager *AccountManager) HandleAccountLogin(
 			}
 		} else {
 			playerID, _ = accountManager.idService.NextPlayerID()
+		}
+	}
+
+	// 1.5 校验账号与角色封禁状态及维护期白名单放行（切服返乡不因维护拦截但仍校验封号）
+	if blockDoc, err := access.CheckLoginBlocked(accountName, playerID, "", nowMs); err == nil && blockDoc != nil {
+		slog.Info("login rejected by active block",
+			"account", accountName,
+			"playerId", playerID,
+			"blockId", blockDoc.BlockID,
+			"targetType", blockDoc.TargetType,
+		)
+		return accountManager.failAccountLogin(accountActor, clientpb.ErrorCode_LOGIN_INVALID_ACCOUNT)
+	}
+	if !fromTransfer && !isKvk && mongo.Db.DbSector != nil {
+		if sectorDoc, err := mongo.Db.DbSector.FindOne(homeSectorID); err == nil && sectorDoc != nil && sectorDoc.Status == access.SectorStatusMaintenance {
+			if !access.IsWhitelisted(accountName, "", nowMs) {
+				slog.Info("login rejected: sector under maintenance and account not whitelisted",
+					"account", accountName,
+					"sectorId", homeSectorID,
+				)
+				return accountManager.failAccountLogin(accountActor, clientpb.ErrorCode_LOGIN_SECTOR_NOT_FOUND)
+			}
 		}
 	}
 

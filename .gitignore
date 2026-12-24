@@ -5,8 +5,8 @@ deploy/data/
 # Frontend build & dependencies
 client/node_modules/
 client/dist/
-insight_admin/node_modules/
-insight_admin/dist/
+server/insight_admin/node_modules/
+server/insight_admin/dist/
 
 # IDE & OS
 .idea/

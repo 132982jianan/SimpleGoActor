@@ -3,6 +3,7 @@ package di
 import (
 	"fmt"
 	"log/slog"
+	"net/http"
 	"reflect"
 	"sort"
 	"strings"
@@ -65,6 +66,13 @@ type GRPCServerProvider interface {
 */
 type GRPCRegistrar interface {
 	RegisterGRPC(grpcServer *grpc.Server)
+}
+
+/*
+可选接口：对外 HTTP 路由控制器（供启动摘要自动统计挂载的控制器数量）
+*/
+type HTTPRouteRegistrar interface {
+	RegisterRoutes(serveMux *http.ServeMux)
 }
 
 /*
@@ -354,8 +362,39 @@ func (container *Container) Start() error {
 	}
 
 	container.started = true
-	slog.Info("di container started", "beans", len(container.beans), "services", len(services))
+	summary := container.Summary()
+	slog.Info("di container started",
+		"beans", summary.Beans,
+		"services", summary.Services,
+		"actorHandlers", summary.ActorHandlers,
+		"grpcServices", summary.GRPCServices,
+		"httpControllers", summary.HTTPControllers,
+	)
 	return nil
+}
+
+/*
+功能: Summary 统计当前 DI 容器内已注册的 Bean、受管服务、Actor 处理器、gRPC 服务与 HTTP 控制器数量
+*/
+func (container *Container) Summary() ContainerSummary {
+	summary := ContainerSummary{
+		Beans: len(container.beans),
+	}
+	for _, entry := range container.beans {
+		if _, ok := entry.instance.(lifecycle.IService); ok {
+			summary.Services++
+		}
+		if _, ok := entry.instance.(ActorHandler); ok {
+			summary.ActorHandlers++
+		}
+		if _, ok := entry.instance.(GRPCRegistrar); ok {
+			summary.GRPCServices++
+		}
+		if _, ok := entry.instance.(HTTPRouteRegistrar); ok {
+			summary.HTTPControllers++
+		}
+	}
+	return summary
 }
 
 /*

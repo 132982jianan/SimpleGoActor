@@ -25,6 +25,13 @@ func BadRequest(message string) error {
 }
 
 /*
+功能: Forbidden 构造 403 禁止访问错误
+*/
+func Forbidden(message string) error {
+	return &HttpError{StatusCode: http.StatusForbidden, Message: message}
+}
+
+/*
 功能: ServiceUnavailable 构造 503 下游服务不可用错误
 */
 func ServiceUnavailable(message string) error {

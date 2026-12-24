@@ -79,10 +79,10 @@ func (nodeSubscriber *NodeSubscriber) Start() error {
 	for _, watchKind := range nodeSubscriber.watchKinds {
 		targetKind := watchKind
 		if nodes, err := nodeSubscriber.etcdService.SelectHealthyNodes(targetKind); err == nil {
-			nodeSubscriber.reconcileKind(targetKind, nodes)
+			nodeSubscriber.reconcileKind(targetKind, nodes, true)
 		}
 		if err := nodeSubscriber.etcdService.WatchKind(targetKind, func(nodes []etcd.NodeInfo) {
-			nodeSubscriber.reconcileKind(targetKind, nodes)
+			nodeSubscriber.reconcileKind(targetKind, nodes, false)
 		}); err != nil {
 			slog.Warn("watch etcd kind failed, will rely on periodic sync", "kind", targetKind, "error", err)
 		}
@@ -144,7 +144,7 @@ func (nodeSubscriber *NodeSubscriber) periodicSyncLoop() {
 			for _, watchKind := range nodeSubscriber.watchKinds {
 				nodes, err := nodeSubscriber.etcdService.SelectHealthyNodes(watchKind)
 				if err == nil {
-					nodeSubscriber.reconcileKind(watchKind, nodes)
+					nodeSubscriber.reconcileKind(watchKind, nodes, false)
 				}
 			}
 			replaceKey := nodeSubscriber.etcdService.AllianceReplaceRoutingKey()
@@ -275,9 +275,9 @@ func (nodeSubscriber *NodeSubscriber) UpdateAllianceReplaceSpec(rawSpec string) 
 }
 
 /*
-功能: reconcileKind 根据 etcd 最新快照增量刷新指定节点类型的本地健康连接池
+功能: reconcileKind 根据 etcd 最新快照增量刷新指定节点类型的本地健康连接池（启动初刷仅记 Debug 避免刷屏）
 */
-func (nodeSubscriber *NodeSubscriber) reconcileKind(nodeKind etcd.NodeKind, nodes []etcd.NodeInfo) {
+func (nodeSubscriber *NodeSubscriber) reconcileKind(nodeKind etcd.NodeKind, nodes []etcd.NodeInfo, quietInitial bool) {
 	desiredByKey := make(map[nodeConnKey]etcd.NodeInfo, len(nodes))
 	for _, nodeInfo := range nodes {
 		desiredByKey[nodeConnKey{kind: nodeKind, routingID: nodeInfo.RoutingID()}] = nodeInfo
@@ -318,7 +318,11 @@ func (nodeSubscriber *NodeSubscriber) reconcileKind(nodeKind etcd.NodeKind, node
 			nodeInfo: desiredNode,
 			grpcConn: grpcConn,
 		}
-		slog.Info("建立节点 gRPC 连接", "kind", nodeKind, "process", desiredNode.ProcessName, "routingId", desiredNode.RoutingID(), "addr", targetAddr)
+		if quietInitial {
+			slog.Debug("建立节点 gRPC 连接", "kind", nodeKind, "process", desiredNode.ProcessName, "routingId", desiredNode.RoutingID(), "addr", targetAddr)
+		} else {
+			slog.Info("建立节点 gRPC 连接", "kind", nodeKind, "process", desiredNode.ProcessName, "routingId", desiredNode.RoutingID(), "addr", targetAddr)
+		}
 	}
 
 	sortedNodes := make([]etcd.NodeInfo, 0, len(nodes))
