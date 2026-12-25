@@ -1,5 +1,4 @@
 # Deploy runtime data and local env
-deploy/.env
 deploy/data/
 
 # Frontend build & dependencies
